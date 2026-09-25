@@ -1,0 +1,47 @@
+// Lightweight row types used by BalanceEngine — completely decoupled from drift.
+// The repository maps drift data classes to these before passing to the engine.
+// Kept in a separate file to avoid naming collisions with drift-generated classes.
+
+class EngineExpenseRow {
+  const EngineExpenseRow({
+    required this.id,
+    required this.payerPersonId,
+    required this.amount,
+    this.groupId,
+  });
+
+  final String id;
+  final String payerPersonId;
+  final double amount;
+  final String? groupId;
+}
+
+class EngineParticipantRow {
+  const EngineParticipantRow({
+    required this.expenseId,
+    required this.personId,
+    required this.shareAmount,
+    this.percentage,
+  });
+
+  final String expenseId;
+  final String personId;
+  final double shareAmount;
+  final double? percentage;
+}
+
+class EngineSettlementRow {
+  const EngineSettlementRow({
+    required this.id,
+    required this.fromPersonId,
+    required this.toPersonId,
+    required this.amount,
+    this.groupId,
+  });
+
+  final String id;
+  final String fromPersonId;
+  final String toPersonId;
+  final double amount;
+  final String? groupId;
+}
