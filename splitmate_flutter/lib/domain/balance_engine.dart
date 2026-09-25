@@ -64,8 +64,16 @@ abstract final class BalanceEngine {
     required List<String> participantIds,
     Map<String, double> exactAmounts = const {},
     Map<String, double> percentages = const {},
+    // SHARES: units per person (2 = twice a 1-unit share).
+    Map<String, double> shareUnits = const {},
+    // ADJUSTMENT: +/- ₹ on top of an equal split of (total - sum of adjustments).
+    Map<String, double> adjustments = const {},
   }) {
     switch (splitType) {
+      case 'SHARES':
+        return _computeSharesSplit(totalAmount, participantIds, shareUnits);
+      case 'ADJUSTMENT':
+        return _computeAdjustmentSplit(totalAmount, participantIds, adjustments);
       case 'EQUAL':
         return calculateEqualSplit(totalAmount, participantIds);
       case 'EXACT':
@@ -91,6 +99,60 @@ abstract final class BalanceEngine {
     }
   }
 
+  /// SHARES: total × units_i / sum(units). The last participant absorbs the
+  /// rounding remainder. All-zero (or no) units returns an empty map.
+  static Map<String, double> _computeSharesSplit(
+    double totalAmount,
+    List<String> participantIds,
+    Map<String, double> shareUnits,
+  ) {
+    if (participantIds.isEmpty) return {};
+    final units = {for (final id in participantIds) id: shareUnits[id] ?? 0.0};
+    final totalUnits = units.values.fold(0.0, (a, b) => a + b);
+    if (totalUnits <= 0) return {};
+
+    final shares = <String, double>{};
+    var assigned = 0.0;
+    for (var i = 0; i < participantIds.length; i++) {
+      final id = participantIds[i];
+      if (i == participantIds.length - 1) {
+        shares[id] = roundToTwoDecimals(totalAmount - assigned);
+      } else {
+        final share = roundToTwoDecimals(totalAmount * (units[id]! / totalUnits));
+        shares[id] = share;
+        assigned += share;
+      }
+    }
+    return shares;
+  }
+
+  /// ADJUSTMENT: (total − Σadjustments) / n + adjustment_i. The last
+  /// participant absorbs the rounding remainder.
+  static Map<String, double> _computeAdjustmentSplit(
+    double totalAmount,
+    List<String> participantIds,
+    Map<String, double> adjustments,
+  ) {
+    if (participantIds.isEmpty) return {};
+    final adj = {for (final id in participantIds) id: adjustments[id] ?? 0.0};
+    final sumAdj = adj.values.fold(0.0, (a, b) => a + b);
+    final base = (totalAmount - sumAdj) / participantIds.length;
+
+    final shares = <String, double>{};
+    var assigned = 0.0;
+    for (var i = 0; i < participantIds.length; i++) {
+      final id = participantIds[i];
+      if (i == participantIds.length - 1) {
+        shares[id] = roundToTwoDecimals(totalAmount - assigned);
+      } else {
+        final share = roundToTwoDecimals(base + adj[id]!);
+        shares[id] = share;
+        assigned += share;
+      }
+    }
+    return shares;
+  }
+
   /// Computes raw pairwise net debts from expenses, participants, and settlements.
   static List<PairwiseDebt> computePairwiseDebts({
     required List<EngineExpenseRow> expenses,
@@ -107,14 +169,55 @@ abstract final class BalanceEngine {
     // net debt map: (debtorId, creditorId) -> netAmount
     final netPairwiseMap = <(String, String), double>{};
 
+    // Per-expense net settlement: net_i = paid_i − share_i. Debtors (negative
+    // net) owe each creditor (positive net) proportionally to that creditor's
+    // share of the total positive net. With a single payer whose net is the
+    // only positive one, this reduces to the old payer-gets-everything logic.
     for (final expense in expenses) {
-      final payerId = expense.payerPersonId;
       final parts = participantsByExpense[expense.id] ?? [];
+
+      final paidMap = <String, double>{};
+      final shareMap = <String, double>{};
       for (final part in parts) {
-        final debtorId = part.personId;
-        final share = part.shareAmount;
-        if (debtorId != payerId && share > 0.001) {
-          _addDebt(netPairwiseMap, fromId: debtorId, toId: payerId, amount: share);
+        shareMap[part.personId] = (shareMap[part.personId] ?? 0.0) + part.shareAmount;
+        paidMap[part.personId] = (paidMap[part.personId] ?? 0.0) + part.paidAmount;
+      }
+
+      // Legacy rows: no paidAmount recorded anywhere for this expense, so the
+      // expense's payerPersonId is treated as having paid the full amount.
+      final anyPaid = paidMap.values.any((v) => v.abs() > 0.001);
+      if (!anyPaid) {
+        paidMap[expense.payerPersonId] =
+            (paidMap[expense.payerPersonId] ?? 0.0) + expense.amount;
+      }
+
+      final allIds = <String>{...paidMap.keys, ...shareMap.keys};
+      final creditors = <String, double>{};
+      final debtors = <String, double>{};
+      var sumPositive = 0.0;
+      for (final personId in allIds) {
+        final net = (paidMap[personId] ?? 0.0) - (shareMap[personId] ?? 0.0);
+        if (net > 0.001) {
+          creditors[personId] = net;
+          sumPositive += net;
+        } else if (net < -0.001) {
+          debtors[personId] = -net;
+        }
+      }
+
+      if (sumPositive <= 0) continue;
+
+      for (final debtorEntry in debtors.entries) {
+        for (final creditorEntry in creditors.entries) {
+          final amount = debtorEntry.value * creditorEntry.value / sumPositive;
+          if (amount > 0.001) {
+            _addDebt(
+              netPairwiseMap,
+              fromId: debtorEntry.key,
+              toId: creditorEntry.key,
+              amount: amount,
+            );
+          }
         }
       }
     }

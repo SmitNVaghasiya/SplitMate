@@ -58,6 +58,16 @@ final allPeopleProvider = StreamProvider<List<PeopleRow>>((ref) {
   return ref.watch(repositoryProvider).allPeopleStream;
 });
 
+// Non-group totals for the last row on the Groups tab.
+final nonGroupSummaryProvider = StreamProvider<NonGroupSummary>((ref) {
+  return ref.watch(repositoryProvider).nonGroupSummaryStream;
+});
+
+// Per-person non-group balances for the Non-group page.
+final nonGroupBalancesProvider = StreamProvider<List<FriendBalance>>((ref) {
+  return ref.watch(repositoryProvider).nonGroupBalancesStream;
+});
+
 // Current user — derived from allPeopleProvider, avoids a separate DB query.
 final currentUserProvider = Provider<PeopleRow?>((ref) {
   return ref.watch(allPeopleProvider).when(

@@ -15,6 +15,7 @@ import 'screens/friend_detail_screen.dart';
 import 'screens/friends_screen.dart';
 import 'screens/group_detail_screen.dart';
 import 'screens/groups_screen.dart';
+import 'screens/non_group_screen.dart';
 import 'screens/settle_up_screen.dart';
 import 'widgets/shared_widgets.dart';
 
@@ -24,6 +25,7 @@ abstract final class Routes {
   static const activity = '/activity';
   static const account = '/account';
   static const createGroup = '/create-group';
+  static const nonGroup = '/non-group';
 
   static String groupDetail(String groupId) => '/group/$groupId';
   static String friendDetail(String friendId) => '/friend/$friendId';
@@ -68,6 +70,7 @@ final appRouter = GoRouter(
       ],
     ),
     GoRoute(path: Routes.createGroup, builder: (_, _) => const CreateGroupScreen()),
+    GoRoute(path: Routes.nonGroup, builder: (_, _) => const NonGroupScreen()),
     GoRoute(
       path: '/group/:groupId',
       builder: (_, state) => GroupDetailScreen(groupId: state.pathParameters['groupId']!),

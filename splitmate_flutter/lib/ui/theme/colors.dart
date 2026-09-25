@@ -22,4 +22,23 @@ abstract final class AppColors {
   static const categoryPurple = Color(0xFFA855F7);
   static const categoryAmber = Color(0xFFFBBF24);
   static const categoryPink = Color(0xFFF43F5E);
+
+  // Generated group thumbnail base colors (Groups tab, GroupThumbnail).
+  // The same group id always maps to the same index, so its thumbnail is stable.
+  static const thumbnailPalette = <Color>[
+    Color(0xFFF97316), // orange
+    Color(0xFF1E3A8A), // navy
+    Color(0xFF0D9488), // teal
+    Color(0xFF7C3AED), // purple
+    Color(0xFFDB2777), // pink
+    Color(0xFF2563EB), // blue
+    Color(0xFFD97706), // amber
+    Color(0xFF16A34A), // green
+  ];
+
+  // Fixed palette for the Non-group expenses row's thumbnail (teal/green base
+  // with an orange/purple triangle mix).
+  static const nonGroupThumbnailBase = Color(0xFF0D9488);
+  static const nonGroupThumbnailAccentA = Color(0xFFF97316);
+  static const nonGroupThumbnailAccentB = Color(0xFF7C3AED);
 }

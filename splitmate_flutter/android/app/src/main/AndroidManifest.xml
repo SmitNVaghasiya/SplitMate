@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Read-only: used by the "With you and:" picker and add-person dialog to
+         suggest existing phone contacts. We never write to the device's contacts. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS"/>
     <application
         android:label="splitmate_flutter"
         android:name="${applicationName}"

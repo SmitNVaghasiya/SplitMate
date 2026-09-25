@@ -24,6 +24,7 @@ class ActivityScreen extends ConsumerWidget {
         child: const SplitMateTopBar(title: 'Activity'),
       ),
       backgroundColor: AppColors.canvas,
+      floatingActionButton: const AddExpenseFab(),
       body: activitiesAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => Center(child: Text('Failed to load: $error')),
@@ -45,7 +46,7 @@ class ActivityScreen extends ConsumerWidget {
           }
 
           return ListView.separated(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
             itemCount: activities.length,
             separatorBuilder: (_, _) => const SizedBox(height: 10),
             itemBuilder: (context, index) {

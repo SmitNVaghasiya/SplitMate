@@ -252,6 +252,136 @@ void main() {
     });
   });
 
+  group('BalanceEngine.computeShares SHARES', () {
+    test('splits proportionally to units, last participant absorbs rounding', () {
+      final shares = BalanceEngine.computeShares(
+        splitType: 'SHARES', totalAmount: 100, participantIds: ['A', 'B', 'C'],
+        shareUnits: {'A': 1, 'B': 1, 'C': 1},
+      );
+      expect(shares['A'], equals(33.33));
+      expect(shares['B'], equals(33.33));
+      expect(shares['C'], equals(33.34));
+      final total = shares.values.fold(0.0, (a, b) => a + b);
+      expect(BalanceEngine.roundToTwoDecimals(total), equals(100.0));
+    });
+
+    test('twice a share gets twice the amount', () {
+      final shares = BalanceEngine.computeShares(
+        splitType: 'SHARES', totalAmount: 90, participantIds: ['A', 'B'],
+        shareUnits: {'A': 2, 'B': 1},
+      );
+      expect(shares['A'], equals(60.0));
+      expect(shares['B'], equals(30.0));
+    });
+
+    test('all-zero units returns an empty map', () {
+      final shares = BalanceEngine.computeShares(
+        splitType: 'SHARES', totalAmount: 100, participantIds: ['A', 'B'],
+      );
+      expect(shares, isEmpty);
+    });
+  });
+
+  group('BalanceEngine.computeShares ADJUSTMENT', () {
+    test('adjustments are added on top of an equal split of the remainder', () {
+      // total 100, A gets +10 adjustment, remainder 90 split equally among 3.
+      final shares = BalanceEngine.computeShares(
+        splitType: 'ADJUSTMENT', totalAmount: 100, participantIds: ['A', 'B', 'C'],
+        adjustments: {'A': 10.0},
+      );
+      expect(shares['A'], equals(40.0));
+      expect(shares['B'], equals(30.0));
+      expect(shares['C'], equals(30.0));
+      final total = shares.values.fold(0.0, (a, b) => a + b);
+      expect(BalanceEngine.roundToTwoDecimals(total), equals(100.0));
+    });
+
+    test('no adjustments behaves like an equal split', () {
+      final shares = BalanceEngine.computeShares(
+        splitType: 'ADJUSTMENT', totalAmount: 100, participantIds: ['A', 'B', 'C'],
+      );
+      expect(shares['A'], equals(33.33));
+      expect(shares['B'], equals(33.33));
+      expect(shares['C'], equals(33.34));
+    });
+
+    test('negative adjustments reduce a share', () {
+      final shares = BalanceEngine.computeShares(
+        splitType: 'ADJUSTMENT', totalAmount: 100, participantIds: ['A', 'B'],
+        adjustments: {'A': -20.0},
+      );
+      expect(shares['A'], equals(40.0));
+      expect(shares['B'], equals(60.0));
+      final total = shares.values.fold(0.0, (a, b) => a + b);
+      expect(BalanceEngine.roundToTwoDecimals(total), equals(100.0));
+    });
+  });
+
+  group('BalanceEngine.computePairwiseDebts multi-payer', () {
+    test('A paid 600, B paid 400, split equally among A,B,C,D', () {
+      // Total 1000, equal share = 250 each.
+      // net: A=+350, B=+150, C=-250, D=-250.
+      // C and D each owe A and B proportionally to A/B's share of sumPositive(500).
+      final expenses = [
+        EngineExpenseRow(id: 'exp1', payerPersonId: 'A', amount: 1000.0),
+      ];
+      final participants = [
+        EngineParticipantRow(expenseId: 'exp1', personId: 'A', shareAmount: 250.0, paidAmount: 600.0),
+        EngineParticipantRow(expenseId: 'exp1', personId: 'B', shareAmount: 250.0, paidAmount: 400.0),
+        EngineParticipantRow(expenseId: 'exp1', personId: 'C', shareAmount: 250.0),
+        EngineParticipantRow(expenseId: 'exp1', personId: 'D', shareAmount: 250.0),
+      ];
+
+      final debts = BalanceEngine.computePairwiseDebts(
+        expenses: expenses,
+        participants: participants,
+        settlements: [],
+        peopleMap: peopleMap,
+      );
+
+      double amountBetween(String from, String to) => debts
+          .firstWhere((d) => d.fromPerson.id == from && d.toPerson.id == to,
+              orElse: () => throw TestFailure('$from->$to debt not found'))
+          .amount;
+
+      expect(debts.length, equals(4));
+      expect(amountBetween('C', 'A'), equals(175.0));
+      expect(amountBetween('C', 'B'), equals(75.0));
+      expect(amountBetween('D', 'A'), equals(175.0));
+      expect(amountBetween('D', 'B'), equals(75.0));
+
+      // A's net (owed) should be 350, B's net (owed) should be 150.
+      final aReceives = debts.where((d) => d.toPerson.id == 'A').fold(0.0, (s, d) => s + d.amount);
+      final bReceives = debts.where((d) => d.toPerson.id == 'B').fold(0.0, (s, d) => s + d.amount);
+      expect(BalanceEngine.roundToTwoDecimals(aReceives), equals(350.0));
+      expect(BalanceEngine.roundToTwoDecimals(bReceives), equals(150.0));
+    });
+
+    test('legacy single-payer rows (all paidAmount 0) behave exactly as before', () {
+      final expenses = [
+        EngineExpenseRow(id: 'exp1', payerPersonId: 'A', amount: 90.0),
+      ];
+      final participants = [
+        EngineParticipantRow(expenseId: 'exp1', personId: 'A', shareAmount: 30.0),
+        EngineParticipantRow(expenseId: 'exp1', personId: 'B', shareAmount: 30.0),
+        EngineParticipantRow(expenseId: 'exp1', personId: 'C', shareAmount: 30.0),
+      ];
+
+      final debts = BalanceEngine.computePairwiseDebts(
+        expenses: expenses,
+        participants: participants,
+        settlements: [],
+        peopleMap: peopleMap,
+      );
+
+      expect(debts.length, equals(2));
+      final bOwesA = debts.firstWhere((d) => d.fromPerson.id == 'B' && d.toPerson.id == 'A');
+      final cOwesA = debts.firstWhere((d) => d.fromPerson.id == 'C' && d.toPerson.id == 'A');
+      expect(bOwesA.amount, equals(30.0));
+      expect(cOwesA.amount, equals(30.0));
+    });
+  });
+
   group('BalanceEngine.roundToTwoDecimals', () {
     test('Rounds correctly to 2 decimal places', () {
       // 1.005 in IEEE 754 double is ~1.004999..., so both Kotlin and Dart round it to 1.00

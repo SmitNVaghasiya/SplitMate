@@ -27,4 +27,25 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(milliseconds: 100));
   });
+
+  testWidgets('Groups tab shows the Add expense FAB, Account tab does not', (tester) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [databaseProvider.overrideWithValue(db)],
+      child: const SplitMateApp(),
+    ));
+    await tester.pump(const Duration(milliseconds: 100));
+
+    // Starts on the Groups tab.
+    expect(find.widgetWithText(FloatingActionButton, 'Add expense'), findsOneWidget);
+
+    await tester.tap(find.text('Account'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.widgetWithText(FloatingActionButton, 'Add expense'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 100));
+  });
 }

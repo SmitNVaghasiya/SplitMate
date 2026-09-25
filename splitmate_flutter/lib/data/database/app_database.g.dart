@@ -55,6 +55,15 @@ class $PeopleTable extends People with TableInfo<$PeopleTable, PeopleRow> {
     requiredDuringInsert: false,
     defaultValue: const Constant('#10B981'),
   );
+  static const VerificationMeta _phoneMeta = const VerificationMeta('phone');
+  @override
+  late final GeneratedColumn<String> phone = GeneratedColumn<String>(
+    'phone',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -72,6 +81,7 @@ class $PeopleTable extends People with TableInfo<$PeopleTable, PeopleRow> {
     displayName,
     isCurrentUser,
     avatarColorHex,
+    phone,
     createdAt,
   ];
   @override
@@ -120,6 +130,12 @@ class $PeopleTable extends People with TableInfo<$PeopleTable, PeopleRow> {
         ),
       );
     }
+    if (data.containsKey('phone')) {
+      context.handle(
+        _phoneMeta,
+        phone.isAcceptableOrUnknown(data['phone']!, _phoneMeta),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -153,6 +169,10 @@ class $PeopleTable extends People with TableInfo<$PeopleTable, PeopleRow> {
         DriftSqlType.string,
         data['${effectivePrefix}avatar_color_hex'],
       )!,
+      phone: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}phone'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}created_at'],
@@ -171,12 +191,14 @@ class PeopleRow extends DataClass implements Insertable<PeopleRow> {
   final String displayName;
   final bool isCurrentUser;
   final String avatarColorHex;
+  final String? phone;
   final int createdAt;
   const PeopleRow({
     required this.id,
     required this.displayName,
     required this.isCurrentUser,
     required this.avatarColorHex,
+    this.phone,
     required this.createdAt,
   });
   @override
@@ -186,6 +208,9 @@ class PeopleRow extends DataClass implements Insertable<PeopleRow> {
     map['display_name'] = Variable<String>(displayName);
     map['is_current_user'] = Variable<bool>(isCurrentUser);
     map['avatar_color_hex'] = Variable<String>(avatarColorHex);
+    if (!nullToAbsent || phone != null) {
+      map['phone'] = Variable<String>(phone);
+    }
     map['created_at'] = Variable<int>(createdAt);
     return map;
   }
@@ -196,6 +221,9 @@ class PeopleRow extends DataClass implements Insertable<PeopleRow> {
       displayName: Value(displayName),
       isCurrentUser: Value(isCurrentUser),
       avatarColorHex: Value(avatarColorHex),
+      phone: phone == null && nullToAbsent
+          ? const Value.absent()
+          : Value(phone),
       createdAt: Value(createdAt),
     );
   }
@@ -210,6 +238,7 @@ class PeopleRow extends DataClass implements Insertable<PeopleRow> {
       displayName: serializer.fromJson<String>(json['displayName']),
       isCurrentUser: serializer.fromJson<bool>(json['isCurrentUser']),
       avatarColorHex: serializer.fromJson<String>(json['avatarColorHex']),
+      phone: serializer.fromJson<String?>(json['phone']),
       createdAt: serializer.fromJson<int>(json['createdAt']),
     );
   }
@@ -221,6 +250,7 @@ class PeopleRow extends DataClass implements Insertable<PeopleRow> {
       'displayName': serializer.toJson<String>(displayName),
       'isCurrentUser': serializer.toJson<bool>(isCurrentUser),
       'avatarColorHex': serializer.toJson<String>(avatarColorHex),
+      'phone': serializer.toJson<String?>(phone),
       'createdAt': serializer.toJson<int>(createdAt),
     };
   }
@@ -230,12 +260,14 @@ class PeopleRow extends DataClass implements Insertable<PeopleRow> {
     String? displayName,
     bool? isCurrentUser,
     String? avatarColorHex,
+    Value<String?> phone = const Value.absent(),
     int? createdAt,
   }) => PeopleRow(
     id: id ?? this.id,
     displayName: displayName ?? this.displayName,
     isCurrentUser: isCurrentUser ?? this.isCurrentUser,
     avatarColorHex: avatarColorHex ?? this.avatarColorHex,
+    phone: phone.present ? phone.value : this.phone,
     createdAt: createdAt ?? this.createdAt,
   );
   PeopleRow copyWithCompanion(PeopleCompanion data) {
@@ -250,6 +282,7 @@ class PeopleRow extends DataClass implements Insertable<PeopleRow> {
       avatarColorHex: data.avatarColorHex.present
           ? data.avatarColorHex.value
           : this.avatarColorHex,
+      phone: data.phone.present ? data.phone.value : this.phone,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -261,14 +294,21 @@ class PeopleRow extends DataClass implements Insertable<PeopleRow> {
           ..write('displayName: $displayName, ')
           ..write('isCurrentUser: $isCurrentUser, ')
           ..write('avatarColorHex: $avatarColorHex, ')
+          ..write('phone: $phone, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, displayName, isCurrentUser, avatarColorHex, createdAt);
+  int get hashCode => Object.hash(
+    id,
+    displayName,
+    isCurrentUser,
+    avatarColorHex,
+    phone,
+    createdAt,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -277,6 +317,7 @@ class PeopleRow extends DataClass implements Insertable<PeopleRow> {
           other.displayName == this.displayName &&
           other.isCurrentUser == this.isCurrentUser &&
           other.avatarColorHex == this.avatarColorHex &&
+          other.phone == this.phone &&
           other.createdAt == this.createdAt);
 }
 
@@ -285,6 +326,7 @@ class PeopleCompanion extends UpdateCompanion<PeopleRow> {
   final Value<String> displayName;
   final Value<bool> isCurrentUser;
   final Value<String> avatarColorHex;
+  final Value<String?> phone;
   final Value<int> createdAt;
   final Value<int> rowid;
   const PeopleCompanion({
@@ -292,6 +334,7 @@ class PeopleCompanion extends UpdateCompanion<PeopleRow> {
     this.displayName = const Value.absent(),
     this.isCurrentUser = const Value.absent(),
     this.avatarColorHex = const Value.absent(),
+    this.phone = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -300,6 +343,7 @@ class PeopleCompanion extends UpdateCompanion<PeopleRow> {
     required String displayName,
     this.isCurrentUser = const Value.absent(),
     this.avatarColorHex = const Value.absent(),
+    this.phone = const Value.absent(),
     required int createdAt,
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -310,6 +354,7 @@ class PeopleCompanion extends UpdateCompanion<PeopleRow> {
     Expression<String>? displayName,
     Expression<bool>? isCurrentUser,
     Expression<String>? avatarColorHex,
+    Expression<String>? phone,
     Expression<int>? createdAt,
     Expression<int>? rowid,
   }) {
@@ -318,6 +363,7 @@ class PeopleCompanion extends UpdateCompanion<PeopleRow> {
       if (displayName != null) 'display_name': displayName,
       if (isCurrentUser != null) 'is_current_user': isCurrentUser,
       if (avatarColorHex != null) 'avatar_color_hex': avatarColorHex,
+      if (phone != null) 'phone': phone,
       if (createdAt != null) 'created_at': createdAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -328,6 +374,7 @@ class PeopleCompanion extends UpdateCompanion<PeopleRow> {
     Value<String>? displayName,
     Value<bool>? isCurrentUser,
     Value<String>? avatarColorHex,
+    Value<String?>? phone,
     Value<int>? createdAt,
     Value<int>? rowid,
   }) {
@@ -336,6 +383,7 @@ class PeopleCompanion extends UpdateCompanion<PeopleRow> {
       displayName: displayName ?? this.displayName,
       isCurrentUser: isCurrentUser ?? this.isCurrentUser,
       avatarColorHex: avatarColorHex ?? this.avatarColorHex,
+      phone: phone ?? this.phone,
       createdAt: createdAt ?? this.createdAt,
       rowid: rowid ?? this.rowid,
     );
@@ -356,6 +404,9 @@ class PeopleCompanion extends UpdateCompanion<PeopleRow> {
     if (avatarColorHex.present) {
       map['avatar_color_hex'] = Variable<String>(avatarColorHex.value);
     }
+    if (phone.present) {
+      map['phone'] = Variable<String>(phone.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<int>(createdAt.value);
     }
@@ -372,6 +423,7 @@ class PeopleCompanion extends UpdateCompanion<PeopleRow> {
           ..write('displayName: $displayName, ')
           ..write('isCurrentUser: $isCurrentUser, ')
           ..write('avatarColorHex: $avatarColorHex, ')
+          ..write('phone: $phone, ')
           ..write('createdAt: $createdAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -1731,6 +1783,29 @@ class $ExpenseParticipantsTable extends ExpenseParticipants
     type: DriftSqlType.double,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _paidAmountMeta = const VerificationMeta(
+    'paidAmount',
+  );
+  @override
+  late final GeneratedColumn<double> paidAmount = GeneratedColumn<double>(
+    'paid_amount',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _splitInputMeta = const VerificationMeta(
+    'splitInput',
+  );
+  @override
+  late final GeneratedColumn<double> splitInput = GeneratedColumn<double>(
+    'split_input',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1738,6 +1813,8 @@ class $ExpenseParticipantsTable extends ExpenseParticipants
     personId,
     shareAmount,
     percentage,
+    paidAmount,
+    splitInput,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1789,6 +1866,18 @@ class $ExpenseParticipantsTable extends ExpenseParticipants
         percentage.isAcceptableOrUnknown(data['percentage']!, _percentageMeta),
       );
     }
+    if (data.containsKey('paid_amount')) {
+      context.handle(
+        _paidAmountMeta,
+        paidAmount.isAcceptableOrUnknown(data['paid_amount']!, _paidAmountMeta),
+      );
+    }
+    if (data.containsKey('split_input')) {
+      context.handle(
+        _splitInputMeta,
+        splitInput.isAcceptableOrUnknown(data['split_input']!, _splitInputMeta),
+      );
+    }
     return context;
   }
 
@@ -1818,6 +1907,14 @@ class $ExpenseParticipantsTable extends ExpenseParticipants
         DriftSqlType.double,
         data['${effectivePrefix}percentage'],
       ),
+      paidAmount: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}paid_amount'],
+      )!,
+      splitInput: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}split_input'],
+      ),
     );
   }
 
@@ -1834,12 +1931,16 @@ class ExpenseParticipantRow extends DataClass
   final String personId;
   final double shareAmount;
   final double? percentage;
+  final double paidAmount;
+  final double? splitInput;
   const ExpenseParticipantRow({
     required this.id,
     required this.expenseId,
     required this.personId,
     required this.shareAmount,
     this.percentage,
+    required this.paidAmount,
+    this.splitInput,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1850,6 +1951,10 @@ class ExpenseParticipantRow extends DataClass
     map['share_amount'] = Variable<double>(shareAmount);
     if (!nullToAbsent || percentage != null) {
       map['percentage'] = Variable<double>(percentage);
+    }
+    map['paid_amount'] = Variable<double>(paidAmount);
+    if (!nullToAbsent || splitInput != null) {
+      map['split_input'] = Variable<double>(splitInput);
     }
     return map;
   }
@@ -1863,6 +1968,10 @@ class ExpenseParticipantRow extends DataClass
       percentage: percentage == null && nullToAbsent
           ? const Value.absent()
           : Value(percentage),
+      paidAmount: Value(paidAmount),
+      splitInput: splitInput == null && nullToAbsent
+          ? const Value.absent()
+          : Value(splitInput),
     );
   }
 
@@ -1877,6 +1986,8 @@ class ExpenseParticipantRow extends DataClass
       personId: serializer.fromJson<String>(json['personId']),
       shareAmount: serializer.fromJson<double>(json['shareAmount']),
       percentage: serializer.fromJson<double?>(json['percentage']),
+      paidAmount: serializer.fromJson<double>(json['paidAmount']),
+      splitInput: serializer.fromJson<double?>(json['splitInput']),
     );
   }
   @override
@@ -1888,6 +1999,8 @@ class ExpenseParticipantRow extends DataClass
       'personId': serializer.toJson<String>(personId),
       'shareAmount': serializer.toJson<double>(shareAmount),
       'percentage': serializer.toJson<double?>(percentage),
+      'paidAmount': serializer.toJson<double>(paidAmount),
+      'splitInput': serializer.toJson<double?>(splitInput),
     };
   }
 
@@ -1897,12 +2010,16 @@ class ExpenseParticipantRow extends DataClass
     String? personId,
     double? shareAmount,
     Value<double?> percentage = const Value.absent(),
+    double? paidAmount,
+    Value<double?> splitInput = const Value.absent(),
   }) => ExpenseParticipantRow(
     id: id ?? this.id,
     expenseId: expenseId ?? this.expenseId,
     personId: personId ?? this.personId,
     shareAmount: shareAmount ?? this.shareAmount,
     percentage: percentage.present ? percentage.value : this.percentage,
+    paidAmount: paidAmount ?? this.paidAmount,
+    splitInput: splitInput.present ? splitInput.value : this.splitInput,
   );
   ExpenseParticipantRow copyWithCompanion(ExpenseParticipantsCompanion data) {
     return ExpenseParticipantRow(
@@ -1915,6 +2032,12 @@ class ExpenseParticipantRow extends DataClass
       percentage: data.percentage.present
           ? data.percentage.value
           : this.percentage,
+      paidAmount: data.paidAmount.present
+          ? data.paidAmount.value
+          : this.paidAmount,
+      splitInput: data.splitInput.present
+          ? data.splitInput.value
+          : this.splitInput,
     );
   }
 
@@ -1925,14 +2048,23 @@ class ExpenseParticipantRow extends DataClass
           ..write('expenseId: $expenseId, ')
           ..write('personId: $personId, ')
           ..write('shareAmount: $shareAmount, ')
-          ..write('percentage: $percentage')
+          ..write('percentage: $percentage, ')
+          ..write('paidAmount: $paidAmount, ')
+          ..write('splitInput: $splitInput')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, expenseId, personId, shareAmount, percentage);
+  int get hashCode => Object.hash(
+    id,
+    expenseId,
+    personId,
+    shareAmount,
+    percentage,
+    paidAmount,
+    splitInput,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1941,7 +2073,9 @@ class ExpenseParticipantRow extends DataClass
           other.expenseId == this.expenseId &&
           other.personId == this.personId &&
           other.shareAmount == this.shareAmount &&
-          other.percentage == this.percentage);
+          other.percentage == this.percentage &&
+          other.paidAmount == this.paidAmount &&
+          other.splitInput == this.splitInput);
 }
 
 class ExpenseParticipantsCompanion
@@ -1951,6 +2085,8 @@ class ExpenseParticipantsCompanion
   final Value<String> personId;
   final Value<double> shareAmount;
   final Value<double?> percentage;
+  final Value<double> paidAmount;
+  final Value<double?> splitInput;
   final Value<int> rowid;
   const ExpenseParticipantsCompanion({
     this.id = const Value.absent(),
@@ -1958,6 +2094,8 @@ class ExpenseParticipantsCompanion
     this.personId = const Value.absent(),
     this.shareAmount = const Value.absent(),
     this.percentage = const Value.absent(),
+    this.paidAmount = const Value.absent(),
+    this.splitInput = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ExpenseParticipantsCompanion.insert({
@@ -1966,6 +2104,8 @@ class ExpenseParticipantsCompanion
     required String personId,
     required double shareAmount,
     this.percentage = const Value.absent(),
+    this.paidAmount = const Value.absent(),
+    this.splitInput = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        expenseId = Value(expenseId),
@@ -1977,6 +2117,8 @@ class ExpenseParticipantsCompanion
     Expression<String>? personId,
     Expression<double>? shareAmount,
     Expression<double>? percentage,
+    Expression<double>? paidAmount,
+    Expression<double>? splitInput,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1985,6 +2127,8 @@ class ExpenseParticipantsCompanion
       if (personId != null) 'person_id': personId,
       if (shareAmount != null) 'share_amount': shareAmount,
       if (percentage != null) 'percentage': percentage,
+      if (paidAmount != null) 'paid_amount': paidAmount,
+      if (splitInput != null) 'split_input': splitInput,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1995,6 +2139,8 @@ class ExpenseParticipantsCompanion
     Value<String>? personId,
     Value<double>? shareAmount,
     Value<double?>? percentage,
+    Value<double>? paidAmount,
+    Value<double?>? splitInput,
     Value<int>? rowid,
   }) {
     return ExpenseParticipantsCompanion(
@@ -2003,6 +2149,8 @@ class ExpenseParticipantsCompanion
       personId: personId ?? this.personId,
       shareAmount: shareAmount ?? this.shareAmount,
       percentage: percentage ?? this.percentage,
+      paidAmount: paidAmount ?? this.paidAmount,
+      splitInput: splitInput ?? this.splitInput,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2025,6 +2173,12 @@ class ExpenseParticipantsCompanion
     if (percentage.present) {
       map['percentage'] = Variable<double>(percentage.value);
     }
+    if (paidAmount.present) {
+      map['paid_amount'] = Variable<double>(paidAmount.value);
+    }
+    if (splitInput.present) {
+      map['split_input'] = Variable<double>(splitInput.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2039,6 +2193,8 @@ class ExpenseParticipantsCompanion
           ..write('personId: $personId, ')
           ..write('shareAmount: $shareAmount, ')
           ..write('percentage: $percentage, ')
+          ..write('paidAmount: $paidAmount, ')
+          ..write('splitInput: $splitInput, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2691,6 +2847,7 @@ typedef $$PeopleTableCreateCompanionBuilder =
       required String displayName,
       Value<bool> isCurrentUser,
       Value<String> avatarColorHex,
+      Value<String?> phone,
       required int createdAt,
       Value<int> rowid,
     });
@@ -2700,6 +2857,7 @@ typedef $$PeopleTableUpdateCompanionBuilder =
       Value<String> displayName,
       Value<bool> isCurrentUser,
       Value<String> avatarColorHex,
+      Value<String?> phone,
       Value<int> createdAt,
       Value<int> rowid,
     });
@@ -2730,6 +2888,11 @@ class $$PeopleTableFilterComposer
 
   ColumnFilters<String> get avatarColorHex => $composableBuilder(
     column: $table.avatarColorHex,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get phone => $composableBuilder(
+    column: $table.phone,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2768,6 +2931,11 @@ class $$PeopleTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get phone => $composableBuilder(
+    column: $table.phone,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -2800,6 +2968,9 @@ class $$PeopleTableAnnotationComposer
     column: $table.avatarColorHex,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get phone =>
+      $composableBuilder(column: $table.phone, builder: (column) => column);
 
   GeneratedColumn<int> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -2837,6 +3008,7 @@ class $$PeopleTableTableManager
                 Value<String> displayName = const Value.absent(),
                 Value<bool> isCurrentUser = const Value.absent(),
                 Value<String> avatarColorHex = const Value.absent(),
+                Value<String?> phone = const Value.absent(),
                 Value<int> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PeopleCompanion(
@@ -2844,6 +3016,7 @@ class $$PeopleTableTableManager
                 displayName: displayName,
                 isCurrentUser: isCurrentUser,
                 avatarColorHex: avatarColorHex,
+                phone: phone,
                 createdAt: createdAt,
                 rowid: rowid,
               ),
@@ -2853,6 +3026,7 @@ class $$PeopleTableTableManager
                 required String displayName,
                 Value<bool> isCurrentUser = const Value.absent(),
                 Value<String> avatarColorHex = const Value.absent(),
+                Value<String?> phone = const Value.absent(),
                 required int createdAt,
                 Value<int> rowid = const Value.absent(),
               }) => PeopleCompanion.insert(
@@ -2860,6 +3034,7 @@ class $$PeopleTableTableManager
                 displayName: displayName,
                 isCurrentUser: isCurrentUser,
                 avatarColorHex: avatarColorHex,
+                phone: phone,
                 createdAt: createdAt,
                 rowid: rowid,
               ),
@@ -3569,6 +3744,8 @@ typedef $$ExpenseParticipantsTableCreateCompanionBuilder =
       required String personId,
       required double shareAmount,
       Value<double?> percentage,
+      Value<double> paidAmount,
+      Value<double?> splitInput,
       Value<int> rowid,
     });
 typedef $$ExpenseParticipantsTableUpdateCompanionBuilder =
@@ -3578,6 +3755,8 @@ typedef $$ExpenseParticipantsTableUpdateCompanionBuilder =
       Value<String> personId,
       Value<double> shareAmount,
       Value<double?> percentage,
+      Value<double> paidAmount,
+      Value<double?> splitInput,
       Value<int> rowid,
     });
 
@@ -3612,6 +3791,16 @@ class $$ExpenseParticipantsTableFilterComposer
 
   ColumnFilters<double> get percentage => $composableBuilder(
     column: $table.percentage,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get paidAmount => $composableBuilder(
+    column: $table.paidAmount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get splitInput => $composableBuilder(
+    column: $table.splitInput,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -3649,6 +3838,16 @@ class $$ExpenseParticipantsTableOrderingComposer
     column: $table.percentage,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<double> get paidAmount => $composableBuilder(
+    column: $table.paidAmount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get splitInput => $composableBuilder(
+    column: $table.splitInput,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$ExpenseParticipantsTableAnnotationComposer
@@ -3676,6 +3875,16 @@ class $$ExpenseParticipantsTableAnnotationComposer
 
   GeneratedColumn<double> get percentage => $composableBuilder(
     column: $table.percentage,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get paidAmount => $composableBuilder(
+    column: $table.paidAmount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get splitInput => $composableBuilder(
+    column: $table.splitInput,
     builder: (column) => column,
   );
 }
@@ -3728,6 +3937,8 @@ class $$ExpenseParticipantsTableTableManager
                 Value<String> personId = const Value.absent(),
                 Value<double> shareAmount = const Value.absent(),
                 Value<double?> percentage = const Value.absent(),
+                Value<double> paidAmount = const Value.absent(),
+                Value<double?> splitInput = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ExpenseParticipantsCompanion(
                 id: id,
@@ -3735,6 +3946,8 @@ class $$ExpenseParticipantsTableTableManager
                 personId: personId,
                 shareAmount: shareAmount,
                 percentage: percentage,
+                paidAmount: paidAmount,
+                splitInput: splitInput,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -3744,6 +3957,8 @@ class $$ExpenseParticipantsTableTableManager
                 required String personId,
                 required double shareAmount,
                 Value<double?> percentage = const Value.absent(),
+                Value<double> paidAmount = const Value.absent(),
+                Value<double?> splitInput = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ExpenseParticipantsCompanion.insert(
                 id: id,
@@ -3751,6 +3966,8 @@ class $$ExpenseParticipantsTableTableManager
                 personId: personId,
                 shareAmount: shareAmount,
                 percentage: percentage,
+                paidAmount: paidAmount,
+                splitInput: splitInput,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

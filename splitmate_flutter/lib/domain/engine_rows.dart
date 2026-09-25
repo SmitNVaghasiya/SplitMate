@@ -22,12 +22,16 @@ class EngineParticipantRow {
     required this.personId,
     required this.shareAmount,
     this.percentage,
+    this.paidAmount = 0,
   });
 
   final String expenseId;
   final String personId;
   final double shareAmount;
   final double? percentage;
+  // If every row of an expense has paidAmount 0 (legacy data), the expense's
+  // payerPersonId is treated as having paid the full amount.
+  final double paidAmount;
 }
 
 class EngineSettlementRow {

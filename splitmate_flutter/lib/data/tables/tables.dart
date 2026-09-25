@@ -10,6 +10,8 @@ class People extends Table {
   TextColumn get displayName => text()();
   BoolColumn get isCurrentUser => boolean().withDefault(const Constant(false))();
   TextColumn get avatarColorHex => text().withDefault(const Constant('#10B981'))();
+  // Normalized digits (last 10 for Indian numbers); null for manually typed people.
+  TextColumn get phone => text().nullable()();
   IntColumn get createdAt => integer()();
 
   @override
@@ -55,7 +57,7 @@ class Expenses extends Table {
   TextColumn get payerPersonId => text()();
   TextColumn get description => text()();
   RealColumn get amount => real()();
-  // EQUAL, EXACT, PERCENTAGE
+  // EQUAL, EXACT, PERCENTAGE, SHARES, ADJUSTMENT
   TextColumn get splitType => text().withDefault(const Constant('EQUAL'))();
   TextColumn get category => text().withDefault(const Constant('Food'))();
   IntColumn get dateMillis => integer()();
@@ -76,6 +78,10 @@ class ExpenseParticipants extends Table {
   TextColumn get personId => text()();
   RealColumn get shareAmount => real()();
   RealColumn get percentage => real().nullable()();
+  // How much this person paid toward the expense (multi-payer support).
+  RealColumn get paidAmount => real().withDefault(const Constant(0))();
+  // Raw form input for SHARES (units) and ADJUSTMENT (+/- ₹); null otherwise.
+  RealColumn get splitInput => real().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};

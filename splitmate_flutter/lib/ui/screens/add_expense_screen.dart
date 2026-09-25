@@ -1,4 +1,6 @@
-// Port of ui/screens/AddExpenseScreen.kt.
+// Splitwise-style Add Expense (Phases D/E/F revised 2026-09-26, D21-D25/D30-D31).
+// Port of ui/screens/AddExpenseScreen.kt, then rewritten to match
+// Images/Screenshot_20260926_04480*_Splitwise.jpg.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,14 +13,19 @@ import '../../domain/models.dart';
 import '../../providers/providers.dart';
 import '../theme/colors.dart';
 import '../widgets/shared_widgets.dart';
-
-// Kotlin's AddExpenseScreen took allGroups as a plain list; there is no
-// dedicated provider for it elsewhere, so it is defined privately here.
-final _allGroupsProvider = StreamProvider<List<GroupRow>>((ref) {
-  return ref.watch(repositoryProvider).allGroupsStream;
-});
+import '../widgets/with_you_and_picker.dart';
+import 'adjust_split_screen.dart';
+import 'paid_by_screen.dart';
 
 const _categories = ['Food', 'Travel', 'Stay', 'Groceries', 'Entertainment', 'General'];
+
+const _splitTypeLabels = {
+  'EQUAL': 'equally',
+  'EXACT': 'unequally',
+  'PERCENTAGE': 'by percentages',
+  'SHARES': 'by shares',
+  'ADJUSTMENT': 'by adjustment',
+};
 
 class AddExpenseScreen extends ConsumerStatefulWidget {
   const AddExpenseScreen({super.key, this.preselectedGroupId, this.preselectedFriendId, this.editExpenseId});
@@ -35,125 +42,165 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   final _descriptionController = TextEditingController();
   final _amountController = TextEditingController();
   final _noteController = TextEditingController();
-
-  String? _selectedGroupId;
-  String _selectedPayerId = '';
-  final Map<String, bool> _selectedParticipantIds = {};
-  int _splitTab = 0;
-  String _selectedCategory = 'Food';
-
-  final Map<String, TextEditingController> _exactControllers = {};
-  final Map<String, TextEditingController> _percentControllers = {};
+  final _withYouAndFocusNode = FocusNode();
 
   bool _initialized = false;
+  bool _saving = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _selectedGroupId = widget.preselectedGroupId;
-    for (final controller in [_descriptionController, _amountController, _noteController]) {
-      controller.addListener(_onFieldChanged);
-    }
-  }
+  // Everyone besides the current user who is part of this expense.
+  List<Person> _participants = [];
+  String? _selectedGroupId;
+  bool _groupsOnly = false;
+
+  String _selectedCategory = 'Food';
+  DateTime _date = DateTime.now();
+
+  String _splitType = 'EQUAL';
+  List<String> _equalParticipantIds = const []; // empty means "everyone"
+  Map<String, double> _exactAmounts = {};
+  Map<String, double> _percentages = {};
+  Map<String, double> _shareUnits = {};
+  Map<String, double> _adjustments = {};
+
+  String _singlePayerId = '';
+  Map<String, double> _paidAmounts = {};
 
   @override
   void dispose() {
     _descriptionController.dispose();
     _amountController.dispose();
     _noteController.dispose();
-    for (final controller in _exactControllers.values) {
-      controller.dispose();
-    }
-    for (final controller in _percentControllers.values) {
-      controller.dispose();
-    }
+    _withYouAndFocusNode.dispose();
     super.dispose();
   }
 
-  void _onFieldChanged() => setState(() {});
-
-  TextEditingController _exactController(String personId) {
-    return _exactControllers.putIfAbsent(personId, () {
-      final controller = TextEditingController();
-      controller.addListener(_onFieldChanged);
-      return controller;
-    });
+  Group? _findGroup(List<Group> groups, String? id) {
+    if (id == null) return null;
+    for (final g in groups) {
+      if (g.id == id) return g;
+    }
+    return null;
   }
 
-  TextEditingController _percentController(String personId) {
-    return _percentControllers.putIfAbsent(personId, () {
-      final controller = TextEditingController();
-      controller.addListener(_onFieldChanged);
-      return controller;
-    });
+  Set<String> get _groupMemberIds {
+    final group = _findGroup(ref.read(groupsProvider).value ?? const [], _selectedGroupId);
+    return (group?.members ?? const <Person>[]).map((m) => m.id).toSet();
   }
 
-  // Prefills the form once, either from the expense being edited or with
-  // sensible defaults, mirroring MainActivity's Screen.EditExpense branch.
-  void _maybeInitialize(List<PeopleRow> allPeople, Expense? existing) {
+  Set<String> get _guestIds {
+    if (_selectedGroupId == null) return {};
+    final memberIds = _groupMemberIds;
+    return _participants.where((p) => !memberIds.contains(p.id)).map((p) => p.id).toSet();
+  }
+
+  void _maybeInitialize(PeopleRow currentUser, List<Group> allGroups, Expense? existing) {
     if (_initialized) return;
     _initialized = true;
+    _singlePayerId = currentUser.id;
 
     if (existing != null) {
       _descriptionController.text = existing.description;
       _amountController.text = existing.amount > 0 ? existing.amount.toStringAsFixed(2) : '';
       _selectedGroupId = existing.groupId;
-      _selectedPayerId = existing.payer.id;
       _selectedCategory = existing.category;
       _noteController.text = existing.note ?? '';
+      _date = DateTime.fromMillisecondsSinceEpoch(existing.dateMillis);
 
-      final initialShares = {for (final p in existing.participants) p.person.id: p.shareAmount};
-      for (final p in allPeople) {
-        _selectedParticipantIds[p.id] = initialShares.containsKey(p.id);
+      _participants = existing.participants
+          .map((s) => s.person)
+          .where((p) => p.id != currentUser.id)
+          .toList();
+
+      _splitType = existing.splitType.toUpperCase();
+      if (!_splitTypeLabels.containsKey(_splitType)) _splitType = 'EQUAL';
+      _equalParticipantIds = existing.participants.map((s) => s.person.id).toList();
+
+      for (final share in existing.participants) {
+        switch (_splitType) {
+          case 'EXACT':
+            _exactAmounts[share.person.id] = share.shareAmount;
+            break;
+          case 'PERCENTAGE':
+            _percentages[share.person.id] = share.percentage ?? 0;
+            break;
+          case 'SHARES':
+            _shareUnits[share.person.id] = share.splitInput ?? 0;
+            break;
+          case 'ADJUSTMENT':
+            _adjustments[share.person.id] = share.splitInput ?? 0;
+            break;
+        }
       }
 
-      switch (existing.splitType.toUpperCase()) {
-        case 'EXACT':
-          _splitTab = 1;
-          break;
-        case 'PERCENTAGE':
-          _splitTab = 2;
-          break;
-        default:
-          _splitTab = 0;
+      final paidEntries = {
+        for (final s in existing.participants)
+          if (s.paidAmount > 0) s.person.id: s.paidAmount,
+      };
+      if (paidEntries.length > 1) {
+        _paidAmounts = paidEntries;
+      } else {
+        _singlePayerId = existing.payer.id;
       }
-
-      if (existing.splitType.toUpperCase() == 'EXACT') {
-        initialShares.forEach((personId, share) {
-          _exactController(personId).text = share.toStringAsFixed(2);
-        });
-      }
-    } else {
-      final currentUser = allPeople.firstWhere((p) => p.isCurrentUser, orElse: () => allPeople.first);
-      _selectedPayerId = currentUser.id;
-      for (final p in allPeople) {
-        _selectedParticipantIds[p.id] = true;
-      }
+    } else if (widget.preselectedFriendId != null) {
+      _selectedGroupId = null;
+      final friend = ref.read(friendsProvider).value?.firstWhere(
+            (f) => f.person.id == widget.preselectedFriendId,
+            orElse: () => FriendBalance(person: Person(id: widget.preselectedFriendId!, displayName: 'Friend'), netBalance: 0, statusText: ''),
+          );
+      if (friend != null) _participants = [friend.person];
+    } else if (widget.preselectedGroupId != null) {
+      _selectedGroupId = widget.preselectedGroupId;
+      final group = _findGroup(allGroups, widget.preselectedGroupId);
+      _participants = (group?.members ?? const <Person>[]).where((m) => m.id != currentUser.id).toList();
     }
+  }
+
+  List<Person> _allInvolved(PeopleRow currentUser) {
+    final currentPerson = Person(
+      id: currentUser.id,
+      displayName: currentUser.displayName,
+      isCurrentUser: true,
+      avatarColorHex: currentUser.avatarColorHex,
+    );
+    return [currentPerson, ..._participants];
+  }
+
+  Map<String, double> _computeShares(List<Person> allInvolved) {
+    final ids = allInvolved.map((p) => p.id).toList();
+    final total = double.tryParse(_amountController.text) ?? 0.0;
+    return BalanceEngine.computeShares(
+      splitType: _splitType,
+      totalAmount: total,
+      participantIds: _splitType == 'EQUAL' && _equalParticipantIds.isNotEmpty
+          ? _equalParticipantIds
+          : ids,
+      exactAmounts: _exactAmounts,
+      percentages: _percentages,
+      shareUnits: _shareUnits,
+      adjustments: _adjustments,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final peopleAsync = ref.watch(allPeopleProvider);
-    final groupsAsync = ref.watch(_allGroupsProvider);
+    final groupsAsync = ref.watch(groupsProvider);
     final isEdit = widget.editExpenseId != null;
 
     return peopleAsync.when(
       loading: () => _scaffold(const Center(child: CircularProgressIndicator())),
       error: (error, _) => _scaffold(Center(child: Text('Error: $error', style: const TextStyle(color: AppColors.textSecondary)))),
       data: (allPeople) {
-        if (allPeople.isEmpty) {
-          return _scaffold(const Center(child: CircularProgressIndicator()));
-        }
+        if (allPeople.isEmpty) return _scaffold(const Center(child: CircularProgressIndicator()));
+        final currentUser = allPeople.firstWhere((p) => p.isCurrentUser, orElse: () => allPeople.first);
+
         return groupsAsync.when(
           loading: () => _scaffold(const Center(child: CircularProgressIndicator())),
           error: (error, _) => _scaffold(Center(child: Text('Error: $error', style: const TextStyle(color: AppColors.textSecondary)))),
           data: (allGroups) {
             if (isEdit) {
               final activityAsync = ref.watch(activityFeedProvider);
-              if (!activityAsync.hasValue) {
-                return _scaffold(const Center(child: CircularProgressIndicator()));
-              }
+              if (!activityAsync.hasValue) return _scaffold(const Center(child: CircularProgressIndicator()));
               Expense? existing;
               for (final item in activityAsync.value!) {
                 if (item is ExpenseActivityItem && item.expense.id == widget.editExpenseId) {
@@ -161,11 +208,11 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                   break;
                 }
               }
-              _maybeInitialize(allPeople, existing);
+              _maybeInitialize(currentUser, allGroups, existing);
             } else {
-              _maybeInitialize(allPeople, null);
+              _maybeInitialize(currentUser, allGroups, null);
             }
-            return _buildForm(context, allPeople, allGroups);
+            return _buildForm(context, currentUser, allGroups, isEdit);
           },
         );
       },
@@ -173,43 +220,20 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   }
 
   Widget _scaffold(Widget body) {
-    return Scaffold(
-      backgroundColor: AppColors.canvas,
-      body: SafeArea(child: body),
-    );
+    return Scaffold(backgroundColor: AppColors.canvas, body: SafeArea(child: body));
   }
 
-  Widget _buildForm(BuildContext context, List<PeopleRow> allPeople, List<GroupRow> allGroups) {
+  Widget _buildForm(BuildContext context, PeopleRow currentUser, List<Group> allGroups, bool isEdit) {
     final textTheme = Theme.of(context).textTheme;
-    final totalAmount = double.tryParse(_amountController.text) ?? 0.0;
-    final activeParticipants = allPeople.where((p) => _selectedParticipantIds[p.id] == true).toList();
-    final participantIds = activeParticipants.map((p) => p.id).toList();
+    final allInvolved = _allInvolved(currentUser);
+    final selectedGroup = _findGroup(allGroups, _selectedGroupId);
+    final shares = _computeShares(allInvolved);
 
-    final splitType = _splitTab == 1 ? 'EXACT' : (_splitTab == 2 ? 'PERCENTAGE' : 'EQUAL');
-    final computedShares = BalanceEngine.computeShares(
-      splitType: splitType,
-      totalAmount: totalAmount,
-      participantIds: participantIds,
-      exactAmounts: {for (final id in participantIds) id: double.tryParse(_exactController(id).text) ?? 0.0},
-      percentages: {for (final id in participantIds) id: double.tryParse(_percentController(id).text) ?? 0.0},
-    );
-
-    double remainingAmount;
-    if (_splitTab == 1) {
-      remainingAmount = BalanceEngine.validateExactSplit(totalAmount, computedShares);
-    } else if (_splitTab == 2) {
-      final currentPct = activeParticipants.fold<double>(
-          0.0, (sum, p) => sum + (double.tryParse(_percentController(p.id).text) ?? 0.0));
-      remainingAmount = BalanceEngine.roundToTwoDecimals(100.0 - currentPct);
-    } else {
-      remainingAmount = 0.0;
-    }
-
-    final isFormValid = _descriptionController.text.trim().isNotEmpty &&
-        totalAmount > 0 &&
-        activeParticipants.isNotEmpty &&
-        _selectedPayerId.isNotEmpty &&
-        (_splitTab == 0 || remainingAmount.abs() < 0.01);
+    final payerLabel = _paidAmounts.length > 1
+        ? '${_paidAmounts.length} people'
+        : (_singlePayerId == currentUser.id
+            ? 'you'
+            : (allInvolved.firstWhere((p) => p.id == _singlePayerId, orElse: () => Person(id: _singlePayerId, displayName: 'someone')).displayName));
 
     return Scaffold(
       backgroundColor: AppColors.canvas,
@@ -219,59 +243,41 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
             Material(
               color: AppColors.surface,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
                 child: Row(
                   children: [
-                    IconButton(
-                      onPressed: () => context.pop(),
-                      icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
+                    IconButton(onPressed: () => context.pop(), icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary)),
+                    Expanded(
+                      child: Text(
+                        isEdit ? 'Edit expense' : 'Add expense',
+                        style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                      ),
                     ),
-                    Text(
-                      'Add Expense',
-                      style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                    IconButton(
+                      key: const Key('saveExpenseButton'),
+                      onPressed: _saving ? null : () => _save(currentUser, shares),
+                      icon: Icon(Icons.check, color: _saving ? AppColors.textMuted : AppColors.brand),
                     ),
                   ],
                 ),
               ),
             ),
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  _whatAndAmountCard(textTheme),
-                  const SizedBox(height: 16),
-                  _groupSelector(textTheme, allGroups),
-                  const SizedBox(height: 16),
-                  _paidBySelector(textTheme, allPeople),
-                  const SizedBox(height: 16),
-                  _splitSection(textTheme, allPeople, activeParticipants, computedShares, remainingAmount),
-                  const SizedBox(height: 16),
-                  _categorySelector(textTheme),
-                  const SizedBox(height: 16),
-                  _noteField(),
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: ElevatedButton(
-                      onPressed: isFormValid
-                          ? () => _save(splitType, totalAmount, computedShares)
-                          : null,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.brand,
-                        foregroundColor: AppColors.canvas,
-                        disabledBackgroundColor: AppColors.border,
-                        disabledForegroundColor: AppColors.textMuted,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                      ),
-                      child: Text(
-                        'Save Expense',
-                        style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                ],
+              child: WithYouAndPicker(
+                focusNode: _withYouAndFocusNode,
+                participants: _participants,
+                guestIds: _guestIds,
+                onParticipantsChanged: (people) => setState(() => _participants = people),
+                selectedGroup: selectedGroup,
+                groupsOnly: _groupsOnly,
+                onGroupsOnlyHandled: () {
+                  if (_groupsOnly) setState(() => _groupsOnly = false);
+                },
+                onGroupChanged: (group, merged) => setState(() {
+                  _selectedGroupId = group?.id;
+                  _participants = merged;
+                }),
+                child: _mainFormBody(context, textTheme, currentUser, allInvolved, shares, payerLabel, selectedGroup),
               ),
             ),
           ],
@@ -280,342 +286,341 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
     );
   }
 
-  Future<void> _save(String splitType, double totalAmount, Map<String, double> shares) async {
-    await runAction(
+  Widget _mainFormBody(
+    BuildContext context,
+    TextTheme textTheme,
+    PeopleRow currentUser,
+    List<Person> allInvolved,
+    Map<String, double> shares,
+    String payerLabel,
+    Group? selectedGroup,
+  ) {
+    return Column(
+      children: [
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _iconButton(icon: Icons.receipt_long, onTap: _pickCategory),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: TextField(
+                      key: const Key('descriptionField'),
+                      controller: _descriptionController,
+                      onChanged: (_) => setState(() {}),
+                      style: textTheme.titleLarge?.copyWith(color: AppColors.textPrimary),
+                      decoration: InputDecoration(
+                        hintText: 'Enter a description',
+                        hintStyle: const TextStyle(color: AppColors.textMuted),
+                        enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: AppColors.border)),
+                        focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: AppColors.brand)),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _iconButton(icon: Icons.currency_rupee, onTap: null),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: TextField(
+                      key: const Key('amountField'),
+                      controller: _amountController,
+                      onChanged: (_) => setState(() {}),
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: [_DecimalInputFormatter()],
+                      style: textTheme.displaySmall?.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.bold),
+                      decoration: const InputDecoration(
+                        hintText: '0',
+                        enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: AppColors.border)),
+                        focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: AppColors.brand)),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  Text('Paid by', style: textTheme.bodyLarge?.copyWith(color: AppColors.textPrimary)),
+                  _outlinedButton(payerLabel, () => _openPaidBy(allInvolved), key: const Key('paidByButton')),
+                  Text('and split', style: textTheme.bodyLarge?.copyWith(color: AppColors.textPrimary)),
+                  _outlinedButton(_splitTypeLabels[_splitType] ?? 'equally', () => _openAdjustSplit(allInvolved), key: const Key('splitButton')),
+                ],
+              ),
+            ],
+          ),
+        ),
+        _bottomBar(textTheme, selectedGroup),
+      ],
+    );
+  }
+
+  Widget _iconButton({required IconData icon, VoidCallback? onTap}) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        width: 44,
+        height: 44,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          border: Border.all(color: AppColors.border),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Icon(icon, color: AppColors.textSecondary),
+      ),
+    );
+  }
+
+  Widget _outlinedButton(String label, VoidCallback onTap, {Key? key}) {
+    return OutlinedButton(
+      key: key,
+      onPressed: onTap,
+      style: OutlinedButton.styleFrom(
+        foregroundColor: AppColors.textPrimary,
+        side: const BorderSide(color: AppColors.border),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+      child: Text(label),
+    );
+  }
+
+  Widget _bottomBar(TextTheme textTheme, Group? selectedGroup) {
+    return Material(
+      color: AppColors.surface,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(
+          children: [
+            Expanded(
+              child: InkWell(
+                onTap: () {
+                  setState(() => _groupsOnly = true);
+                  FocusScope.of(context).requestFocus(_withYouAndFocusNode);
+                },
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(selectedGroup == null ? Icons.group_outlined : Icons.group, color: AppColors.brand, size: 20),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        selectedGroup?.name ?? 'No group',
+                        style: const TextStyle(color: AppColors.brand),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            IconButton(onPressed: _pickDate, icon: const Icon(Icons.calendar_today_outlined, color: AppColors.brand)),
+            IconButton(onPressed: _editNote, icon: const Icon(Icons.notes, color: AppColors.brand)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickCategory() async {
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      builder: (sheetContext) => SafeArea(
+        child: GridView.count(
+          crossAxisCount: 3,
+          shrinkWrap: true,
+          padding: const EdgeInsets.all(20),
+          children: [
+            for (final category in _categories)
+              InkWell(
+                onTap: () => Navigator.of(sheetContext).pop(category),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(categoryIcon(category), color: AppColors.brand, size: 28),
+                    const SizedBox(height: 6),
+                    Text(category, style: const TextStyle(color: AppColors.textPrimary, fontSize: 12)),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (selected != null) setState(() => _selectedCategory = selected);
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(2000),
+      lastDate: DateTime.now(),
+    );
+    if (picked != null) setState(() => _date = picked);
+  }
+
+  Future<void> _editNote() async {
+    final controller = TextEditingController(text: _noteController.text);
+    final result = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(sheetContext).viewInsets.bottom, left: 16, right: 16, top: 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: controller,
+              autofocus: true,
+              maxLines: 3,
+              style: const TextStyle(color: AppColors.textPrimary),
+              decoration: const InputDecoration(hintText: 'Add a note or receipt details'),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () => Navigator.of(sheetContext).pop(controller.text),
+                child: const Text('Save note'),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+    if (result != null) setState(() => _noteController.text = result);
+  }
+
+  Future<void> _openPaidBy(List<Person> allInvolved) async {
+    final total = double.tryParse(_amountController.text) ?? 0.0;
+    final result = await Navigator.of(context).push<PaidByResult>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => PaidByScreen(
+          people: allInvolved,
+          totalAmount: total,
+          currentSinglePayerId: _singlePayerId,
+          currentPaidAmounts: _paidAmounts,
+        ),
+      ),
+    );
+    if (result == null) return;
+    setState(() {
+      if (result.payerId != null) {
+        _singlePayerId = result.payerId!;
+        _paidAmounts = {};
+      } else {
+        _paidAmounts = result.paidAmounts;
+        if (_paidAmounts.isNotEmpty) {
+          _singlePayerId = _paidAmounts.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
+        }
+      }
+    });
+  }
+
+  Future<void> _openAdjustSplit(List<Person> allInvolved) async {
+    final total = double.tryParse(_amountController.text) ?? 0.0;
+    final result = await Navigator.of(context).push<AdjustSplitResult>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => AdjustSplitScreen(
+          people: allInvolved,
+          totalAmount: total,
+          initialSplitType: _splitType,
+          initialEqualParticipantIds: _equalParticipantIds,
+          initialExactAmounts: _exactAmounts,
+          initialPercentages: _percentages,
+          initialShareUnits: _shareUnits,
+          initialAdjustments: _adjustments,
+        ),
+      ),
+    );
+    if (result == null) return;
+    setState(() {
+      _splitType = result.splitType;
+      _equalParticipantIds = result.splitType == 'EQUAL' ? result.participantIds : const [];
+      _exactAmounts = result.exactAmounts;
+      _percentages = result.percentages;
+      _shareUnits = result.shareUnits;
+      _adjustments = result.adjustments;
+    });
+  }
+
+  Future<void> _save(PeopleRow currentUser, Map<String, double> shares) async {
+    if (_saving) return;
+
+    final description = _descriptionController.text.trim();
+    final total = double.tryParse(_amountController.text) ?? 0.0;
+
+    if (description.isEmpty || total <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter a description and an amount')));
+      return;
+    }
+    if (_selectedGroupId == null && _participants.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Choose who you're splitting with")));
+      return;
+    }
+    if (shares.isEmpty || (BalanceEngine.roundToTwoDecimals(shares.values.fold(0.0, (a, b) => a + b) - total)).abs() >= 0.01) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Fix the split before saving')));
+      return;
+    }
+    if (_paidAmounts.isNotEmpty &&
+        (BalanceEngine.roundToTwoDecimals(_paidAmounts.values.fold(0.0, (a, b) => a + b) - total)).abs() >= 0.01) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Fix who paid before saving')));
+      return;
+    }
+
+    setState(() => _saving = true);
+    Map<String, double> splitInputs;
+    switch (_splitType) {
+      case 'SHARES':
+        splitInputs = _shareUnits;
+        break;
+      case 'ADJUSTMENT':
+        splitInputs = _adjustments;
+        break;
+      default:
+        splitInputs = const {};
+    }
+
+    final ok = await runAction(
       context,
       () => ref.read(repositoryProvider).saveExpense(
             id: widget.editExpenseId,
             groupId: _selectedGroupId,
-            payerPersonId: _selectedPayerId,
-            description: _descriptionController.text.trim(),
-            amount: totalAmount,
-            splitType: splitType,
+            payerPersonId: _singlePayerId,
+            description: description,
+            amount: total,
+            splitType: _splitType,
             category: _selectedCategory,
-            dateMillis: DateTime.now().millisecondsSinceEpoch,
+            dateMillis: _date.millisecondsSinceEpoch,
             note: _noteController.text,
             shares: shares,
+            paidAmounts: _paidAmounts,
+            splitInputs: splitInputs,
           ),
-      success: 'Expense saved successfully',
+      success: widget.editExpenseId != null ? 'Expense updated' : 'Expense saved successfully',
       failure: 'Failed to save expense',
       popOnSuccess: true,
     );
-  }
-
-  Widget _whatAndAmountCard(TextTheme textTheme) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('What was this for?', style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary)),
-          const SizedBox(height: 6),
-          TextField(
-            controller: _descriptionController,
-            decoration: InputDecoration(
-              hintText: 'e.g. Dinner, Cab, Groceries',
-              enabledBorder: OutlineInputBorder(borderSide: const BorderSide(color: AppColors.border)),
-              focusedBorder: OutlineInputBorder(borderSide: const BorderSide(color: AppColors.brand)),
-            ),
-            style: const TextStyle(color: AppColors.textPrimary),
-          ),
-          const SizedBox(height: 14),
-          Text('Amount (₹)', style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary)),
-          const SizedBox(height: 6),
-          TextField(
-            controller: _amountController,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [_DecimalInputFormatter()],
-            decoration: InputDecoration(
-              hintText: '0.00',
-              prefixText: '₹ ',
-              prefixStyle: const TextStyle(color: AppColors.brand, fontWeight: FontWeight.bold, fontSize: 18),
-              enabledBorder: OutlineInputBorder(borderSide: const BorderSide(color: AppColors.border)),
-              focusedBorder: OutlineInputBorder(borderSide: const BorderSide(color: AppColors.brand)),
-            ),
-            style: const TextStyle(color: AppColors.textPrimary),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _groupSelector(TextTheme textTheme, List<GroupRow> allGroups) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Group', style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 40,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            children: [
-              _chip(label: 'Non-group', selected: _selectedGroupId == null, onTap: () => setState(() => _selectedGroupId = null)),
-              const SizedBox(width: 8),
-              for (var i = 0; i < allGroups.length; i++) ...[
-                _chip(
-                  label: allGroups[i].name,
-                  selected: _selectedGroupId == allGroups[i].id,
-                  onTap: () => setState(() => _selectedGroupId = allGroups[i].id),
-                ),
-                if (i != allGroups.length - 1) const SizedBox(width: 8),
-              ],
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _chip({required String label, required bool selected, required VoidCallback onTap}) {
-    return FilterChip(
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) => onTap(),
-      selectedColor: AppColors.brand,
-      backgroundColor: AppColors.surface,
-      side: const BorderSide(color: AppColors.border),
-      labelStyle: TextStyle(color: selected ? AppColors.canvas : AppColors.textSecondary),
-    );
-  }
-
-  Widget _paidBySelector(TextTheme textTheme, List<PeopleRow> allPeople) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Paid by', style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 48,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: allPeople.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
-            itemBuilder: (context, index) {
-              final person = allPeople[index];
-              final isSelected = _selectedPayerId == person.id;
-              return InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => setState(() => _selectedPayerId = person.id),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: isSelected ? AppColors.surfaceElevated : AppColors.surface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: isSelected ? AppColors.brand : AppColors.border),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      UserAvatar(name: person.displayName, size: 28),
-                      const SizedBox(width: 8),
-                      Text(
-                        person.isCurrentUser ? 'You' : person.displayName,
-                        style: TextStyle(
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                          color: isSelected ? AppColors.brand : AppColors.textPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _splitSection(
-    TextTheme textTheme,
-    List<PeopleRow> allPeople,
-    List<PeopleRow> activeParticipants,
-    Map<String, double> computedShares,
-    double remainingAmount,
-  ) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Split Method', style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              for (var i = 0; i < 3; i++)
-                Expanded(child: _splitTabButton(i, ['Equally', 'Exact', '% Percent'][i])),
-            ],
-          ),
-          const Divider(color: AppColors.border, height: 1),
-          const SizedBox(height: 14),
-          Text('Participants (${activeParticipants.length})', style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary)),
-          const SizedBox(height: 8),
-          for (final person in allPeople) _participantRow(person, computedShares),
-          if (_splitTab == 1) ...[
-            const SizedBox(height: 10),
-            Text(
-              'Assigned: ₹${formatCurrency(computedShares.values.fold(0.0, (a, b) => a + b))}  •  Remaining: ₹${formatCurrency(remainingAmount)}',
-              style: textTheme.bodySmall?.copyWith(
-                fontWeight: FontWeight.w600,
-                color: remainingAmount.abs() < 0.01 ? AppColors.brand : AppColors.oweText,
-              ),
-            ),
-          ] else if (_splitTab == 2) ...[
-            const SizedBox(height: 10),
-            Builder(builder: (context) {
-              final totalPct = activeParticipants.fold<double>(
-                  0.0, (sum, p) => sum + (double.tryParse(_percentController(p.id).text) ?? 0.0));
-              return Text(
-                'Total: $totalPct%  •  Remaining: $remainingAmount%',
-                style: textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: remainingAmount.abs() < 0.01 ? AppColors.brand : AppColors.oweText,
-                ),
-              );
-            }),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _splitTabButton(int index, String title) {
-    final selected = _splitTab == index;
-    return InkWell(
-      onTap: () => setState(() => _splitTab = index),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: selected ? AppColors.brand : Colors.transparent, width: 2)),
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          title,
-          style: TextStyle(
-            fontWeight: selected ? FontWeight.bold : FontWeight.normal,
-            color: selected ? AppColors.brand : AppColors.textSecondary,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _participantRow(PeopleRow person, Map<String, double> computedShares) {
-    final isChecked = _selectedParticipantIds[person.id] == true;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Checkbox(
-            value: isChecked,
-            onChanged: (checked) => setState(() => _selectedParticipantIds[person.id] = checked ?? false),
-            activeColor: AppColors.brand,
-            checkColor: AppColors.canvas,
-            side: const BorderSide(color: AppColors.border),
-          ),
-          const SizedBox(width: 4),
-          UserAvatar(name: person.displayName, size: 30),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              person.isCurrentUser ? 'You' : person.displayName,
-              style: const TextStyle(color: AppColors.textPrimary),
-            ),
-          ),
-          if (isChecked) _participantTrailing(person, computedShares),
-        ],
-      ),
-    );
-  }
-
-  Widget _participantTrailing(PeopleRow person, Map<String, double> computedShares) {
-    switch (_splitTab) {
-      case 0:
-        final share = computedShares[person.id] ?? 0.0;
-        return Text(
-          '₹${formatCurrency(share)}',
-          style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.brand),
-        );
-      case 1:
-        return SizedBox(
-          width: 100,
-          child: TextField(
-            controller: _exactController(person.id),
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
-              hintText: '0',
-              isDense: true,
-              enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: AppColors.border)),
-              focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: AppColors.brand)),
-            ),
-            style: const TextStyle(color: AppColors.textPrimary),
-          ),
-        );
-      case 2:
-        return SizedBox(
-          width: 90,
-          child: TextField(
-            controller: _percentController(person.id),
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
-              hintText: '0%',
-              isDense: true,
-              enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: AppColors.border)),
-              focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: AppColors.brand)),
-            ),
-            style: const TextStyle(color: AppColors.textPrimary),
-          ),
-        );
-      default:
-        return const SizedBox.shrink();
-    }
-  }
-
-  Widget _categorySelector(TextTheme textTheme) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Category', style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 40,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: _categories.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
-            itemBuilder: (context, index) {
-              final cat = _categories[index];
-              return _chip(label: cat, selected: _selectedCategory == cat, onTap: () => setState(() => _selectedCategory = cat));
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _noteField() {
-    return TextField(
-      controller: _noteController,
-      decoration: InputDecoration(
-        hintText: '+ Add optional note or receipt details',
-        enabledBorder: OutlineInputBorder(borderSide: const BorderSide(color: AppColors.border)),
-        focusedBorder: OutlineInputBorder(borderSide: const BorderSide(color: AppColors.brand)),
-      ),
-      style: const TextStyle(color: AppColors.textPrimary),
-    );
+    if (mounted) setState(() => _saving = false);
+    if (!ok) return;
   }
 }
 

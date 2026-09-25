@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../domain/models.dart';
+import '../router.dart';
 import '../theme/colors.dart';
 
 class UserAvatar extends StatelessWidget {
@@ -99,49 +100,6 @@ class BalanceSummaryCard extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class GroupCardItem extends StatelessWidget {
-  const GroupCardItem({super.key, required this.group, required this.onTap});
-
-  final Group group;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final balance = group.userNetBalance;
-
-    return _CardTile(
-      radius: 16,
-      padding: const EdgeInsets.all(16),
-      onTap: onTap,
-      child: Row(
-        children: [
-          _IconBadge(icon: groupIcon(group.iconName), size: 72, iconSize: 32, radius: 12),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(group.name, style: text.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
-                const SizedBox(height: 2),
-                Text('${group.memberCount} members', style: text.bodySmall!.copyWith(color: AppColors.textMuted)),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          _BalanceColumn(
-            amount: balance,
-            positiveLabel: 'you are owed',
-            negativeLabel: 'you owe',
-            zeroLabel: 'settled',
-            amountStyle: text.titleMedium!,
-          ),
-        ],
       ),
     );
   }
@@ -307,6 +265,25 @@ class SplitMateTopBar extends StatelessWidget {
   }
 }
 
+// "Add expense" FAB used on every screen except Account and form screens.
+// groupId / friendId preselect who the expense is with.
+class AddExpenseFab extends StatelessWidget {
+  const AddExpenseFab({super.key, this.groupId, this.friendId});
+
+  final String? groupId;
+  final String? friendId;
+
+  @override
+  Widget build(BuildContext context) {
+    return FloatingActionButton.extended(
+      heroTag: null,
+      onPressed: () => context.push(Routes.addExpense(groupId: groupId, friendId: friendId)),
+      icon: const Icon(Icons.receipt_long),
+      label: const Text('Add expense', style: TextStyle(fontWeight: FontWeight.bold)),
+    );
+  }
+}
+
 class SplitMateBottomNav extends StatelessWidget {
   const SplitMateBottomNav({super.key, required this.selectedIndex, required this.onSelected});
 
@@ -332,12 +309,20 @@ class SplitMateBottomNav extends StatelessWidget {
 }
 
 // Shows the add-person dialog; returns the trimmed name, or null when cancelled.
-Future<String?> showAddPersonDialog(BuildContext context) {
-  return showDialog<String>(context: context, builder: (_) => const _AddPersonDialog());
+// When onPickFromContacts is given, an extra "Pick from contacts" button is
+// shown; tapping it closes this dialog (returning null) and invokes the
+// callback so the caller can open its own contact picker.
+Future<String?> showAddPersonDialog(BuildContext context, {VoidCallback? onPickFromContacts}) {
+  return showDialog<String>(
+    context: context,
+    builder: (_) => _AddPersonDialog(onPickFromContacts: onPickFromContacts),
+  );
 }
 
 class _AddPersonDialog extends StatefulWidget {
-  const _AddPersonDialog();
+  const _AddPersonDialog({this.onPickFromContacts});
+
+  final VoidCallback? onPickFromContacts;
 
   @override
   State<_AddPersonDialog> createState() => _AddPersonDialogState();
@@ -379,6 +364,20 @@ class _AddPersonDialogState extends State<_AddPersonDialog> {
             onChanged: (_) => setState(() {}),
             onSubmitted: (_) => _submit(),
           ),
+          if (widget.onPickFromContacts != null) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  widget.onPickFromContacts!();
+                },
+                icon: const Icon(Icons.contacts, size: 18),
+                label: const Text('Pick from contacts'),
+              ),
+            ),
+          ],
         ],
       ),
       actions: [

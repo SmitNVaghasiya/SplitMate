@@ -22,6 +22,7 @@ class GroupDetailScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: AppColors.canvas,
+      floatingActionButton: AddExpenseFab(groupId: groupId),
       body: SafeArea(
         child: detailAsync.when(
           loading: () => const Center(child: CircularProgressIndicator(color: AppColors.brand)),
@@ -56,7 +57,7 @@ class _GroupDetailBody extends ConsumerWidget {
         _TopBar(groupData: groupData),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
             children: [
               _BalanceCard(groupData: groupData, userNet: userNet),
               const SizedBox(height: 16),
@@ -96,6 +97,7 @@ class _GroupDetailBody extends ConsumerWidget {
                   },
                 ),
               ),
+              if (groupData.guests.isNotEmpty) _GuestsSection(groupData: groupData),
               Padding(
                 padding: const EdgeInsets.only(top: 24, bottom: 0),
                 child: Text('History', style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
@@ -241,53 +243,33 @@ class _BalanceCard extends StatelessWidget {
             style: text.titleLarge!.copyWith(fontWeight: FontWeight.w700, fontSize: 20, color: netColor),
           ),
           const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton(
-                  onPressed: () => context.push(Routes.addExpense(groupId: groupData.groupId)),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.brand,
-                    foregroundColor: AppColors.canvas,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: const [
-                      Icon(Icons.add, size: 18),
-                      SizedBox(width: 6),
-                      Text('Add Expense', style: TextStyle(fontWeight: FontWeight.w600)),
-                    ],
-                  ),
-                ),
+          // The "Add Expense" action lives in the AddExpenseFab on this
+          // screen's Scaffold (Phase C); only Settle Up stays here.
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton(
+              onPressed: targetPerson == null
+                  ? null
+                  : () => context.push(Routes.settleUp(
+                        friendId: targetPerson.id,
+                        groupId: groupData.groupId,
+                        defaultAmount: defaultAmount,
+                        isFriendOwesUser: isFriendOwes,
+                      )),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.textPrimary,
+                side: const BorderSide(color: AppColors.border),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: targetPerson == null
-                      ? null
-                      : () => context.push(Routes.settleUp(
-                            friendId: targetPerson.id,
-                            groupId: groupData.groupId,
-                            defaultAmount: defaultAmount,
-                            isFriendOwesUser: isFriendOwes,
-                          )),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.textPrimary,
-                    side: const BorderSide(color: AppColors.border),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: const [
-                      Icon(Icons.payment, size: 18, color: AppColors.brand),
-                      SizedBox(width: 6),
-                      Text('Settle Up', style: TextStyle(fontWeight: FontWeight.w600)),
-                    ],
-                  ),
-                ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: const [
+                  Icon(Icons.payment, size: 18, color: AppColors.brand),
+                  SizedBox(width: 6),
+                  Text('Settle Up', style: TextStyle(fontWeight: FontWeight.w600)),
+                ],
               ),
-            ],
+            ),
           ),
         ],
       ),
@@ -339,6 +321,104 @@ class _SimplifyDebtsCard extends ConsumerWidget {
                 messenger.showSnackBar(SnackBar(content: Text('Failed to update simplified debts: $e')));
               }
             },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// Guests: people added to this group's expenses without joining the group
+// (D12). Shown after Members, only when the group has at least one.
+class _GuestsSection extends StatelessWidget {
+  const _GuestsSection({required this.groupData});
+
+  final GroupDetailData groupData;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Guests', style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 2),
+          Text(
+            "Added to an expense but not group members",
+            style: text.bodySmall!.copyWith(color: AppColors.textMuted),
+          ),
+          const SizedBox(height: 10),
+          for (final guest in groupData.guests) ...[
+            _GuestRow(groupId: groupData.groupId, guest: guest, debts: groupData.pairwiseDebts),
+            const SizedBox(height: 8),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _GuestRow extends ConsumerWidget {
+  const _GuestRow({required this.groupId, required this.guest, required this.debts});
+
+  final String groupId;
+  final Person guest;
+  final List<PairwiseDebt> debts;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final text = Theme.of(context).textTheme;
+
+    final debt = debts.cast<PairwiseDebt?>().firstWhere(
+          (d) =>
+              (d!.fromPerson.id == guest.id && d.toPerson.isCurrentUser) ||
+              (d.toPerson.id == guest.id && d.fromPerson.isCurrentUser),
+          orElse: () => null,
+        );
+
+    var balanceLabel = 'settled up';
+    var balanceLabelColor = AppColors.textMuted;
+    if (debt != null) {
+      final guestOwesUser = debt.fromPerson.id == guest.id;
+      balanceLabel = guestOwesUser
+          ? 'owes you ₹${formatCurrency(debt.amount)}'
+          : 'you owe ₹${formatCurrency(debt.amount)}';
+      balanceLabelColor = guestOwesUser ? AppColors.owedText : AppColors.oweText;
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          UserAvatar(name: guest.displayName, size: 40, backgroundColor: parseHexColor(guest.avatarColorHex)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(guest.displayName, style: text.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+                Text(balanceLabel, style: text.bodySmall!.copyWith(color: balanceLabelColor)),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: () => runAction(
+              context,
+              () => ref.read(repositoryProvider).addMemberToGroup(groupId, guest.id),
+              success: 'Added ${guest.displayName} to the group',
+              failure: 'Failed to add to group',
+              popOnSuccess: false,
+            ),
+            child: const Text('Add to group'),
           ),
         ],
       ),

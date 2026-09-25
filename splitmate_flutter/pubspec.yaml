@@ -30,6 +30,9 @@ dependencies:
   cupertino_icons: ^1.0.8
   share_plus: ^13.3.0
 
+  # Device contacts for the "With you and:" picker and add-person dialog
+  flutter_contacts: ^2.5.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

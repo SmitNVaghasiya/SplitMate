@@ -6,6 +6,8 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>NSContactsUsageDescription</key>
+	<string>SplitMate uses your contacts so you can quickly add friends to expenses. Contacts stay on your phone.</string>
 	<key>CFBundleDisplayName</key>
 	<string>Splitmate Flutter</string>
 	<key>CFBundleExecutable</key>

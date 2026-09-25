@@ -7,24 +7,29 @@ class Person {
     required this.displayName,
     this.isCurrentUser = false,
     this.avatarColorHex = '#10B981',
+    this.phone,
   });
 
   final String id;
   final String displayName;
   final bool isCurrentUser;
   final String avatarColorHex;
+  // Normalized digits (last 10 for Indian numbers); null for manually typed people.
+  final String? phone;
 
   Person copyWith({
     String? id,
     String? displayName,
     bool? isCurrentUser,
     String? avatarColorHex,
+    String? phone,
   }) {
     return Person(
       id: id ?? this.id,
       displayName: displayName ?? this.displayName,
       isCurrentUser: isCurrentUser ?? this.isCurrentUser,
       avatarColorHex: avatarColorHex ?? this.avatarColorHex,
+      phone: phone ?? this.phone,
     );
   }
 }
@@ -41,6 +46,9 @@ class Group {
     required this.memberCount,
     required this.userNetBalance,
     required this.userStatusText,
+    this.userDebts = const [],
+    this.lastActivityMillis,
+    required this.createdAt,
   });
 
   final String id;
@@ -53,6 +61,16 @@ class Group {
   final int memberCount;
   final double userNetBalance;
   final String userStatusText;
+
+  // Only debts where the current user is fromPerson or toPerson, sorted by
+  // amount desc. Used to render the "Name owes you ₹X" lines on the row.
+  final List<PairwiseDebt> userDebts;
+
+  // Max dateMillis over this group's expenses and settlements. Null when the
+  // group has no activity at all (falls back to createdAt for sorting).
+  final int? lastActivityMillis;
+
+  final int createdAt;
 }
 
 class ExpenseParticipantShare {
@@ -60,11 +78,17 @@ class ExpenseParticipantShare {
     required this.person,
     required this.shareAmount,
     this.percentage,
+    this.splitInput,
+    this.paidAmount = 0,
   });
 
   final Person person;
   final double shareAmount;
   final double? percentage;
+  // Raw form input for SHARES (units) and ADJUSTMENT (+/- ₹); null otherwise.
+  final double? splitInput;
+  // How much this person paid. A payer outside the split has shareAmount 0.
+  final double paidAmount;
 }
 
 class Expense {
@@ -189,11 +213,14 @@ class GroupDetailData {
     required this.settlements,
     required this.pairwiseDebts,
     required this.userNetBalance,
+    this.guests = const [],
   });
 
   final String groupId;
   final String groupName;
   final String groupType;
+  // People in this group's expenses/settlements who aren't members.
+  final List<Person> guests;
   final String groupIconName;
   final String groupInviteCode;
   final bool simplifyDebts;
@@ -202,6 +229,22 @@ class GroupDetailData {
   final List<Settlement> settlements;
   final List<PairwiseDebt> pairwiseDebts;
   final double userNetBalance;
+}
+
+// Non-group expenses shown as the last row on the Groups tab.
+// userNetBalance > 0 means the user is owed; userDebts only involve the user.
+class NonGroupSummary {
+  const NonGroupSummary({
+    required this.userNetBalance,
+    required this.userDebts,
+    this.lastActivityMillis,
+  });
+
+  static const empty = NonGroupSummary(userNetBalance: 0, userDebts: []);
+
+  final double userNetBalance;
+  final List<PairwiseDebt> userDebts;
+  final int? lastActivityMillis;
 }
 
 // Sealed class equivalent of ActivityItem in Kotlin

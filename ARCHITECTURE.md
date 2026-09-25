@@ -26,6 +26,7 @@ The rule that matters most: **V1 code must not block V2.** Screens never touch t
 | IDs | uuid v4 | Sync-safe: any device can create rows |
 | Formatting | intl | Currency and date formatting |
 | Sharing | share_plus | Native share sheet |
+| Contacts | flutter_contacts | Read-only device contacts for the "With you and:" picker and "Pick from contacts" (moved from V2 to V1) |
 
 Removed on purpose: `riverpod_generator`, `riverpod_annotation`, `custom_lint`, `riverpod_lint`. Codegen isn't used, and hand-written providers are shorter here.
 
@@ -75,25 +76,29 @@ splitmate_flutter/lib/
     ├── theme/colors.dart         AppColors (Splitwise dark palette)
     ├── theme/theme.dart          ThemeData, text theme, component themes
     ├── widgets/shared_widgets.dart   rows, avatar, top bar, bottom nav, runAction, formatters
-    └── screens/                  one file per screen (11 today)
+    ├── widgets/group_widgets.dart    Groups-tab row + `GroupThumbnail` (generated, seeded by group id)
+    ├── widgets/with_you_and_picker.dart  "With you and:" chips/picker (groups, friends, contacts, guests)
+    └── screens/                  one file per screen (14 today), incl. `non_group_screen.dart`,
+                                   `adjust_split_screen.dart`, `paid_by_screen.dart`
+data/contacts_service.dart        DeviceContact, loadDeviceContacts() (flutter_contacts, session-cached)
 ```
 
-Tests are in `splitmate_flutter/test/`: `balance_engine_test.dart` (engine), `repository_stream_test.dart` (repository, in-memory DB) and `widget_test.dart`.
+Tests are in `splitmate_flutter/test/`: `balance_engine_test.dart`, `repository_stream_test.dart`, `widget_test.dart`, `groups_list_test.dart`, `non_group_test.dart`, `add_expense_test.dart`, `people_phone_test.dart`, `schema_v2_test.dart`.
 
-## 5. Data model (drift, schemaVersion 1)
+## 5. Data model (drift, schemaVersion 2)
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `People` | id, displayName, isCurrentUser, avatarColorHex | One row has `isCurrentUser = true` ("You") |
+| `People` | id, displayName, isCurrentUser, avatarColorHex, **phone** (v2, nullable) | One row has `isCurrentUser = true` ("You"). `phone` is set when a person is added from device contacts or by phone number. |
 | `Groups` | id, name, type, iconName, inviteCode, simplifyDebts | `type`: Trip / Home / Couple / Other |
 | `GroupMembers` | (groupId, personId) | Join table |
-| `Expenses` | id, groupId?, payerPersonId, amount, splitType, category, dateMillis, note? | `groupId = null` means a non-group expense |
-| `ExpenseParticipants` | id, expenseId, personId, shareAmount, percentage? | One row per person in the split |
+| `Expenses` | id, groupId?, payerPersonId, amount, splitType, category, dateMillis, note? | `groupId = null` means a non-group expense. `splitType`: `EQUAL`, `EXACT`, `PERCENTAGE`, `SHARES`, `ADJUSTMENT`. `payerPersonId` is always the main/largest payer, for display (D27). |
+| `ExpenseParticipants` | id, expenseId, personId, shareAmount, percentage?, **paidAmount** (v2, default 0), **splitInput** (v2, nullable) | One row per person in the split. `paidAmount` is what that person paid toward the expense (multiple payers); `splitInput` holds SHARES units or ADJUSTMENT ₹ (PERCENTAGE keeps using the existing `percentage` column). Legacy rows with `paidAmount = 0` everywhere mean `payerPersonId` paid the whole expense — no backfill migration needed (D27). |
 | `Settlements` | id, groupId?, fromPersonId, toPersonId, amount, paymentMethod, note?, dateMillis | `paymentMethod`: Cash / UPI / Other |
 
 All IDs are UUID v4 strings. Times are epoch milliseconds.
 
-Schema changes: bump `schemaVersion`, add a `MigrationStrategy.onUpgrade` step, then regenerate with `dart run build_runner build`. Never edit `.g.dart` by hand.
+Schema changes: bump `schemaVersion`, add a `MigrationStrategy.onUpgrade` step, then regenerate with `dart run build_runner build`. Never edit `.g.dart` by hand. Schema v2 (2026-09-26) added `People.phone`, `ExpenseParticipants.paidAmount`, `ExpenseParticipants.splitInput` via three `addColumn` calls in `onUpgrade` when `from < 2`; `onCreate` still runs `m.createAll()` for a fresh install. The money-to-paise migration (`RealColumn` → `IntColumn`) is still pending and separate from v2 (see section 9 and `FUTURE_IDEAS.md`).
 
 ## 6. Balance engine
 
@@ -101,9 +106,9 @@ Schema changes: bump `schemaVersion`, add a `MigrationStrategy.onUpgrade` step, 
 
 | Function | Job |
 |---|---|
-| `computeShares` | Turns the split type (EQUAL / EXACT / PERCENTAGE) plus inputs into per-person shares. The last person absorbs the rounding remainder. |
+| `computeShares` | Turns the split type (EQUAL / EXACT / PERCENTAGE / SHARES / ADJUSTMENT) plus inputs into per-person shares. SHARES: `total × units_i / Σunits`. ADJUSTMENT: `(total − Σadjustments) / n + adjustment_i`. The last person absorbs the rounding remainder in every type. |
 | `calculateEqualSplit`, `validateExactSplit`, `validatePercentageSplit` | Split helpers and validation |
-| `computePairwiseDebts` | Nets expenses and settlements into who-owes-whom pairs |
+| `computePairwiseDebts` | Nets expenses and settlements into who-owes-whom pairs. Supports multiple payers per expense (D28): `net_i = paid_i − share_i`; each debtor owes each creditor `\|net_debtor\| × net_creditor / Σ(positive nets)`. Legacy single-payer rows (no `paidAmount` recorded) fall back to `payerPersonId` paying the whole expense, so existing single-payer results are unchanged. |
 | `simplifyDebtsAlgorithm` | Min-cash-flow: the fewest payments to settle a group |
 | `computeOverallSummary` | "You are owed" / "You owe" totals |
 
@@ -112,9 +117,10 @@ Amounts are rounded to 2 decimals and compared within `_epsilon = 0.01`. Every c
 ## 7. Navigation
 
 - Four tabs (Groups, Friends, Activity, Account) in a `StatefulShellRoute`, so each tab keeps its own stack and scroll position.
-- Detail and form screens (`/group/:groupId`, `/friend/:friendId`, `/add-expense`, `/expense/:expenseId[/edit]`, `/settle-up/:friendId`, `/add-money/:friendId`, create group) are **top-level routes**, so the bottom nav hides on them (master plan section 34).
+- Detail and form screens (`/group/:groupId`, `/friend/:friendId`, `/add-expense`, `/expense/:expenseId[/edit]`, `/settle-up/:friendId`, `/add-money/:friendId`, `/non-group`, create group) are **top-level routes**, so the bottom nav hides on them (master plan section 34).
 - Back on a non-Groups tab goes to Groups.
 - Always build paths with the `Routes.*` helpers, never with string literals in screens.
+- Documented exception (D30): "Choose payer" / "Enter paid amounts" (`paid_by_screen.dart`) and "Adjust split" (`adjust_split_screen.dart`) are sub-steps of the Add Expense form, not standalone destinations. They're pushed with `Navigator.of(context).push<T>(MaterialPageRoute(fullscreenDialog: true, ...))` from `add_expense_screen.dart` and return a typed result, instead of getting their own go_router path.
 
 ## 8. UI conventions
 
@@ -136,7 +142,7 @@ The backend (Firebase / Supabase / other) is **not chosen yet**. It's decided at
 | Change tracking | `createdAt` only | Add `updatedAt` to every table | Before V2 |
 | Deletes | Hard delete | Soft delete (`deletedAt`) so other devices learn about deletes | Before V2 |
 | Current user | `People.isCurrentUser` row | Link to the auth user ID and phone number (`People.phone`) | V2 |
-| Friends | Typed names | Matched by phone number, invited via WhatsApp/SMS deep link | V2 |
+| Friends | Typed names or `People.phone` (v1, from contacts/manual entry) | Matched by phone number, invited via WhatsApp/SMS deep link | V2 |
 | Group invite | `Groups.inviteCode` (unused) | Invite link + Download-app QR on the Account page | V2 |
 | Offline writes | Local only | Local-first: write to drift, queue, push when online | V2 |
 
@@ -173,3 +179,9 @@ flutter run
 | 2026-09-26 | V1 offline; V2 online with phone login; backend chosen at V2 start | Ship the core loop first, without vendor lock-in |
 | 2026-09-26 | Group Invite moved from V1 to V2 | A local-only invite can't actually join anyone |
 | 2026-09-26 | Seed data in `main.dart`, not drift `onCreate` | Tests keep an empty DB |
+| 2026-09-26 | Contacts (`flutter_contacts`) moved from V2 to V1; `People.phone` added in schema v2 | Easier friend entry while building the "With you and:" picker; same phone number reuses the existing friend |
+| 2026-09-26 | Guests allowed on group expenses: a person can be added to one group expense without joining the group, visible to all members in Group Detail | Trip case: 2-3 extra people join for a couple of expenses; Splitwise doesn't allow this, we do on purpose |
+| 2026-09-26 | Non-group expenses shown as a pseudo-group row (always last in the Groups list) plus a dedicated Non-group page | Avoid users creating tiny groups just for one-off lending/payments |
+| 2026-09-26 | Add Expense rebuilt to copy the Splitwise layout (D21-D31), using our own colors/wording and Material icons instead of Splitwise assets | Familiar flow (With you and:, paid-by/split sentence, date/note bar) without copying proprietary assets |
+| 2026-09-26 | Multiple payers and split by shares/adjustment promoted from the V4 backlog into V1 | User asked Add Expense to match Splitwise exactly |
+| 2026-09-26 | Schema v2: `People.phone`, `ExpenseParticipants.paidAmount`, `ExpenseParticipants.splitInput` | Needed for contacts, multiple payers and shares/adjustment splits. The money-to-paise migration (section 9) is still pending and stays a separate task before V2 |

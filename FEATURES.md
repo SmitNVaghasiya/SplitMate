@@ -24,20 +24,22 @@ This is the single source of truth for what SplitMate has, which version it belo
 
 | Page | Route | Purpose | Status |
 |---|---|---|---|
-| Groups (tab) | `/groups` | All groups with your balance in each, overall summary, create group | done |
+| Groups (tab) | `/groups` | Compact owed/owe summary, filter (All / Outstanding / you owe / owe you), group rows with generated thumbnails, settled-up groups grayed and hidden after 7 days, Non-group row, Start a new group | done |
 | Friends (tab) | `/friends` | All people with net balance, add person | done |
+| Non-group expenses | `/non-group` | People you have one-off (no group) balances with; tap opens Friend detail | done |
 | Activity (tab) | `/activity` | Feed of expenses and settlements, newest first | done |
 | Account (tab) | `/account` | Profile, preferences, help, about | partial |
 | Create Group | `/create-group` | Name, type, icon, members | done |
 | Group Detail | `/group/:groupId` | Group balance, simplify toggle, pairwise balances, members, history | partial |
 | Friend Detail | `/friend/:friendId` | Balance with one person, shared expenses, Settle Up / Add Money | done |
-| Add / Edit Expense | `/add-expense`, `/expense/:id/edit` | Description, amount, group, payer, split, category, note | partial |
+| Add / Edit Expense | `/add-expense`, `/expense/:id/edit` | Splitwise-style layout: "With you and:" picker, category, amount, paid-by/split sentence, date, note; 5 split types, multiple payers, guests | done |
 | Expense Detail | `/expense/:expenseId` | Full expense, split breakdown, note, edit, delete | done |
 | Settle Up | `/settle-up/:friendId` | Record a payment you made, full or partial, method, note | done |
 | Add Money | `/add-money/:friendId` | Record money you received | done |
 | Search | todo | Lightweight search over people, groups, expenses by name | todo |
 | Balances | todo | Splitwise-style per-person balance list for a group (who owes whom, "in total") | todo |
 | Settlement History | todo | List of past settlements per friend/group | todo |
+| Contacts picker | `/friends` (sheet), Add Expense picker | Find friends by phone number from phone contacts (`flutter_contacts`), with a "Pick from contacts" sheet with search. Moved to V1 on 2026-09-26 | done |
 | Empty / loading / error / success states | all pages | Consistent states on every page (master plan 29–32) | partial |
 
 ### V2 / V3 pages
@@ -46,7 +48,6 @@ This is the single source of truth for what SplitMate has, which version it belo
 |---|---|---|---|
 | Login / phone OTP | V2 | Sign in with phone number | todo |
 | Profile setup | V2 | Name and avatar after first login | todo |
-| Contacts picker | V2 | Find friends by phone number from phone contacts | todo |
 | Invite (friend / group) | V2 | Invite via WhatsApp / SMS / share link | todo |
 | Download-app QR | V2 | QR on Account page that opens Play Store / App Store / website | todo |
 | Comments (on expense) | V2 | Comment thread under Expense Detail | todo |
@@ -65,8 +66,13 @@ This is the single source of truth for what SplitMate has, which version it belo
 | Feature | Notes | Page | Status |
 |---|---|---|---|
 | Create group (SW) | Name, type, icon, members | Create Group | done |
-| Group list with your balance (SW) | "you are owed / you owe" per group | Groups | done |
-| Overall balance summary (SW) | Total owed / owing across everything | Groups | done |
+| Group list with your balance (SW) | "you are owed / you owe" per group. Fixed: balances now include settlements, not just expenses | Groups | done |
+| Overall balance summary (SW) | Compact "You are owed / You owe" row, half the height of the old card | Groups | done |
+| Groups filter | All / Outstanding balances / Groups you owe / Groups that owe you, bottom sheet | Groups | done |
+| Generated group thumbnails | Stable per-group generated square thumbnail (seeded by group id), icon by group type | Groups | done |
+| Unsettled member lines on group rows | Up to 3 "owes you / you owe" lines per group row, then "+N more" | Groups | done |
+| Settled-up groups grayed and hidden | Gray "settled up" text, no member lines; groups settled >7 days hidden behind "Show N settled-up groups" | Groups | done |
+| Non-group expenses row + page | Pseudo-group row always last in the list; opens a dedicated Non-group page listing people with non-group balances (not in Splitwise) | Groups, Non-group | done |
 | Group balance and expense history (SW) | History list, tap to open expense | Group Detail | done |
 | Group members view | Horizontal avatar row | Group Detail | done |
 | Add member to existing group | Only possible at creation today | Group Detail | todo |
@@ -84,25 +90,30 @@ This is the single source of truth for what SplitMate has, which version it belo
 | Friends list with net balance (SW) | "owes you / you owe / settled up" | Friends | done |
 | Friend detail with combined balance (SW) | Across groups and non-group | Friend Detail | done |
 | Per-group breakdown under a friend (SW) | "You owe X ₹98 for Core Group" lines | Friends / Friend Detail | todo |
-| Rename / delete person | DB delete exists, no UI | Friend Detail | todo |
+| Rename / delete person | Rename done (app bar menu on Friend Detail, shows phone under name if set). Delete: DB method exists, no UI | Friend Detail | partial |
 | Duplicate-name guard | Master plan phase 5 | Friends | todo |
+| Find friends by phone number from contacts (SW) | `flutter_contacts`; Android `READ_CONTACTS` / iOS `NSContactsUsageDescription`; denial hides suggestions, typing a name still works; permission result cached for the app session. Moved to V1 on 2026-09-26 | Friends, Add Expense | done |
 
 ### Expenses and splits
 
 | Feature | Notes | Page | Status |
 |---|---|---|---|
 | Group and non-group expenses (SW) | Group chip or "Non-group" | Add Expense | done |
-| Description, amount, payer, participants (SW) | | Add Expense | done |
-| Category with icon (SW) | | Add Expense | done |
+| Description, amount, payer, participants (SW) | Participants start as only You (or group members / chosen friend when preselected); the "With you and:" picker adds others | Add Expense | done |
+| Category with icon (SW) | Icon button opens a bottom-sheet grid | Add Expense | done |
 | Optional note | | Add Expense | done |
-| Date picker (optional, defaults to today) | No date picker yet. Editing resets date to now (bug carried from Kotlin) | Add Expense | partial |
+| Date picker (optional, defaults to today) | `showDatePicker`, can't pick a future date; label shows "Today"/"Yesterday"/"d MMM". Editing now keeps the expense's original date (Kotlin bug fixed) | Add Expense | done |
 | Split equally (SW) | | Add Expense | done |
 | Split by exact amounts (SW) | Validated to sum to total | Add Expense | done |
 | Split by percentage (SW) | Last participant absorbs rounding cent | Add Expense | done |
-| Edit expense (SW) | Title still says "Add Expense" in edit mode | Add / Edit Expense | partial |
+| Edit expense (SW) | Title reads "Edit expense" in edit mode (fixed; was "Add Expense") | Add / Edit Expense | done |
 | Delete expense (SW) | Confirm dialog, balances recalc | Expense Detail | done |
 | Expense detail (SW) | Split breakdown, note | Expense Detail | done |
-| Double-tap save guard | Save can fire twice and create a duplicate | Add Expense | todo |
+| Double-tap save guard | Check icon disables itself (`_saving` flag) while a save is in flight, so a second tap can't fire | Add Expense | done |
+| "With you and:" picker | Chips + text input; sections for Groups, Friends and Contacts, plus "Add as a new person"; one group max, people outside the group show a "· guest" label | Add Expense | done |
+| Guests on group expenses | People added to one group expense without joining the group; shown in a "Guests" section in Group Detail with balance and "Add to group" button (differs from Splitwise, on purpose) | Group Detail, Add Expense | done |
+| Split by shares and adjustment | "By shares" (units per person) and "By adjustment" (+/- ₹ on an equal split of the remainder), both full tabs on the "Adjust split" page alongside Equally/Unequally/By percentages | Add Expense | done |
+| Multiple payers | "Choose payer" page (single payer) plus "Enter paid amounts" (multiple payers, ₹ field per person, footer shows amount left); stored as `ExpenseParticipants.paidAmount` | Add Expense | done |
 
 ### Balances
 
@@ -155,6 +166,7 @@ This is the single source of truth for what SplitMate has, which version it belo
 | Feature | Notes | Page | Status |
 |---|---|---|---|
 | Bottom nav: Groups, Friends, Activity, Account (SW) | Hidden on detail pages | all | done |
+| Add expense FAB on Groups, Friends, Activity, Non-group, Group detail, Friend detail (not Account) | Detail pages preselect group/friend | all | done |
 | Splitwise dark palette, Lato, Splitwise sizes | | theme | done |
 | Empty states | Some pages have them (Groups, Friends, Activity, group history) | all | partial |
 | Loading states | Default spinner only | all | partial |
@@ -170,7 +182,6 @@ This is the single source of truth for what SplitMate has, which version it belo
 |---|---|---|---|
 | Account | Phone-number login (OTP) | Identity = phone number | todo |
 | Account | Cloud sync with offline cache (SW) | Backend chosen at V2 start | todo |
-| Friends | Find friends by phone number from contacts (SW) | Contacts permission asked only here | todo |
 | Friends | Invite friend via WhatsApp / SMS (SW) | Native share with app link | todo |
 | Groups | Shared groups across phones (SW) | Same group visible to all members | todo |
 | Groups | Group invite link (SW) | Moved from V1 | todo |
@@ -196,8 +207,6 @@ This is the single source of truth for what SplitMate has, which version it belo
 
 | Feature | What it does | Why deferred |
 |---|---|---|
-| Multiple payers | Two or more people paid one expense | Adds payer UI and engine complexity; rare case |
-| Split by shares | "2 shares for me, 1 for you" | Exact / % already cover it |
 | Group totals and charts | Total spend and category charts | Reporting, not core loop |
 | Receipt OCR scan | Reads total/date from a photo | Out of scope (master plan 54) |
 | Receipt itemization | Assign receipt line items to people | Depends on OCR |

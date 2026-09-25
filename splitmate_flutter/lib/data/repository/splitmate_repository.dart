@@ -28,6 +28,7 @@ class SplitmateRepository {
         displayName: row.displayName,
         isCurrentUser: row.isCurrentUser,
         avatarColorHex: row.avatarColorHex,
+        phone: row.phone,
       );
 
   static EngineExpenseRow _toEngineExpense(ExpenseRow row) => EngineExpenseRow(
@@ -44,6 +45,7 @@ class SplitmateRepository {
         personId: row.personId,
         shareAmount: row.shareAmount,
         percentage: row.percentage,
+        paidAmount: row.paidAmount,
       );
 
   static EngineSettlementRow _toEngineSettlement(SettlementRow row) =>
@@ -57,6 +59,23 @@ class SplitmateRepository {
 
   String _fmt(double amount) =>
       amount % 1.0 == 0.0 ? amount.toStringAsFixed(0) : amount.toStringAsFixed(2);
+
+  // paid_user − share_user, with the legacy fallback: if no participant row of
+  // this expense recorded a paidAmount, the expense's payerPersonId is treated
+  // as having paid the full amount.
+  double _userNetImpact({
+    required List<ExpenseParticipantRow> parts,
+    required ExpenseRow expense,
+    required String currentUserId,
+  }) {
+    final userPart = parts.where((p) => p.personId == currentUserId).firstOrNull;
+    final userShare = userPart?.shareAmount ?? 0.0;
+    final anyPaid = parts.any((p) => p.paidAmount.abs() > 0.001);
+    final userPaid = anyPaid
+        ? (userPart?.paidAmount ?? 0.0)
+        : (expense.payerPersonId == currentUserId ? expense.amount : 0.0);
+    return BalanceEngine.roundToTwoDecimals(userPaid - userShare);
+  }
 
   PeopleRow _fallbackUser(List<PeopleRow> people) =>
       people.isNotEmpty ? people.first : PeopleRow(id: 'person_you', displayName: 'You', isCurrentUser: true, avatarColorHex: '#10B981', createdAt: 0);
@@ -86,15 +105,17 @@ class SplitmateRepository {
 
   // 2. Groups with calculated user balance
   Stream<List<Group>> get groupsWithBalancesStream {
-    return Rx.combineLatest5(
+    return Rx.combineLatest6(
       _db.watchAllGroups(),
       _db.watchAllGroupMembers(),
       _db.watchAllPeople(),
       _db.watchAllExpenses(),
       _db.watchAllExpenseParticipants(),
+      _db.watchAllSettlements(),
       (List<GroupRow> groupList, List<GroupMemberRow> members,
           List<PeopleRow> people, List<ExpenseRow> expenses,
-          List<ExpenseParticipantRow> participants) {
+          List<ExpenseParticipantRow> participants,
+          List<SettlementRow> settlements) {
         final peopleMap = {for (final p in people) p.id: _toPerson(p)};
         final currentUser =
             people.firstWhere((p) => p.isCurrentUser, orElse: () => _fallbackUser(people));
@@ -112,11 +133,13 @@ class SplitmateRepository {
           final groupExpIds = groupExpenses.map((e) => e.id).toSet();
           final groupParts =
               participants.where((p) => groupExpIds.contains(p.expenseId)).toList();
+          final groupSettlements =
+              settlements.where((s) => s.groupId == g.id).toList();
 
           final debts = BalanceEngine.computePairwiseDebts(
             expenses: groupExpenses.map(_toEngineExpense).toList(),
             participants: groupParts.map(_toEngineParticipant).toList(),
-            settlements: [],
+            settlements: groupSettlements.map(_toEngineSettlement).toList(),
             peopleMap: peopleMap,
             simplify: g.simplifyDebts,
           );
@@ -134,11 +157,26 @@ class SplitmateRepository {
                   ? 'You owe ₹${_fmt(-userNet)}'
                   : 'Settled up';
 
+          final userDebts = debts
+              .where((d) =>
+                  d.fromPerson.id == currentUserId || d.toPerson.id == currentUserId)
+              .toList()
+            ..sort((a, b) => b.amount.compareTo(a.amount));
+
+          final activityMillis = <int>[
+            ...groupExpenses.map((e) => e.dateMillis),
+            ...groupSettlements.map((s) => s.dateMillis),
+          ];
+          final lastActivityMillis =
+              activityMillis.isEmpty ? null : activityMillis.reduce(math.max);
+
           return Group(
             id: g.id, name: g.name, type: g.type, iconName: g.iconName,
             inviteCode: g.inviteCode, simplifyDebts: g.simplifyDebts,
             members: groupMembers, memberCount: groupMembers.length,
             userNetBalance: userNet, userStatusText: statusText,
+            userDebts: userDebts, lastActivityMillis: lastActivityMillis,
+            createdAt: g.createdAt,
           );
         }).toList();
       },
@@ -261,10 +299,12 @@ class SplitmateRepository {
                 person: peopleMap[p.personId] ?? Person(id: p.personId, displayName: 'Unknown'),
                 shareAmount: p.shareAmount,
                 percentage: p.percentage,
+                splitInput: p.splitInput,
+                paidAmount: p.paidAmount,
               )).toList();
           final userPart = parts.where((p) => p.personId == currentUserId).firstOrNull;
           final userShare = userPart?.shareAmount ?? 0.0;
-          final userNetImpact = e.payerPersonId == currentUserId ? e.amount - userShare : -userShare;
+          final userNetImpact = _userNetImpact(parts: parts, expense: e, currentUserId: currentUserId);
 
           return ExpenseActivityItem(Expense(
             id: e.id, groupId: e.groupId, groupName: group?.name, payer: payer,
@@ -348,9 +388,11 @@ class SplitmateRepository {
                 person: peopleMap[p.personId] ?? Person(id: p.personId, displayName: 'Unknown'),
                 shareAmount: p.shareAmount,
                 percentage: p.percentage,
+                splitInput: p.splitInput,
+                paidAmount: p.paidAmount,
               )).toList();
           final userShare = parts.where((p) => p.personId == currentUserId).firstOrNull?.shareAmount ?? 0.0;
-          final userNetImpact = e.payerPersonId == currentUserId ? e.amount - userShare : -userShare;
+          final userNetImpact = _userNetImpact(parts: parts, expense: e, currentUserId: currentUserId);
 
           return Expense(
             id: e.id, groupId: e.groupId, groupName: groupRow.name, payer: payer,
@@ -367,12 +409,29 @@ class SplitmateRepository {
               amount: s.amount, paymentMethod: s.paymentMethod, note: s.note, dateMillis: s.dateMillis,
             )).toList();
 
+        // People in this group's expenses/settlements who aren't members (D12).
+        final memberIds = memberDomains.map((m) => m.id).toSet();
+        final involvedIds = <String>{};
+        for (final e in tx.expenses) {
+          involvedIds.add(e.payerPersonId);
+        }
+        for (final p in gParts) {
+          involvedIds.add(p.personId);
+        }
+        for (final s in tx.settlements) {
+          involvedIds.add(s.fromPersonId);
+          involvedIds.add(s.toPersonId);
+        }
+        involvedIds.removeAll(memberIds);
+        involvedIds.remove(currentUserId);
+        final guests = involvedIds.map((id) => peopleMap[id]).whereType<Person>().toList();
+
         return GroupDetailData(
           groupId: groupRow.id, groupName: groupRow.name, groupType: groupRow.type,
           groupIconName: groupRow.iconName, groupInviteCode: groupRow.inviteCode,
           simplifyDebts: groupRow.simplifyDebts, members: memberDomains,
           expenses: domainExpenses, settlements: domainSettlements,
-          pairwiseDebts: debts, userNetBalance: userNet,
+          pairwiseDebts: debts, userNetBalance: userNet, guests: guests,
         );
       },
     );
@@ -391,13 +450,27 @@ class SplitmateRepository {
     required int dateMillis,
     String? note,
     required Map<String, double> shares,
+    // personId -> amount paid; empty means payerPersonId paid everything.
+    // Payers not in [shares] get a participant row with shareAmount 0.
+    Map<String, double> paidAmounts = const {},
+    // personId -> raw SHARES units / ADJUSTMENT ₹, stored for edit mode.
+    Map<String, double> splitInputs = const {},
   }) async {
     final expenseId = id ?? _uuid.v4();
     final trimmedNote = note?.trim();
+
+    // The main payer is whoever paid the most, when paidAmounts is given
+    // (D27); otherwise fall back to the passed payerPersonId.
+    var resolvedPayerId = payerPersonId;
+    if (paidAmounts.isNotEmpty) {
+      resolvedPayerId =
+          paidAmounts.entries.reduce((a, b) => b.value > a.value ? b : a).key;
+    }
+
     final expense = ExpensesCompanion.insert(
       id: expenseId,
       groupId: Value(groupId),
-      payerPersonId: payerPersonId,
+      payerPersonId: resolvedPayerId,
       description: description,
       amount: amount,
       splitType: Value(splitType),
@@ -407,16 +480,22 @@ class SplitmateRepository {
       createdAt: DateTime.now().millisecondsSinceEpoch,
     );
 
-    final participants = shares.entries.map((entry) {
+    // Participants = union of everyone with a share and everyone who paid.
+    // A payer outside the split gets a row with shareAmount 0 (D27).
+    final personIds = {...shares.keys, ...paidAmounts.keys};
+    final participants = personIds.map((personId) {
+      final shareAmount = shares[personId] ?? 0.0;
       final pct = amount > 0
-          ? BalanceEngine.roundToTwoDecimals((entry.value / amount) * 100.0)
+          ? BalanceEngine.roundToTwoDecimals((shareAmount / amount) * 100.0)
           : null;
       return ExpenseParticipantsCompanion.insert(
         id: _uuid.v4(),
         expenseId: expenseId,
-        personId: entry.key,
-        shareAmount: entry.value,
+        personId: personId,
+        shareAmount: shareAmount,
         percentage: Value(pct),
+        paidAmount: Value(paidAmounts[personId] ?? 0.0),
+        splitInput: Value(splitInputs[personId]),
       );
     }).toList();
 
@@ -495,4 +574,192 @@ class SplitmateRepository {
 
   Stream<List<PeopleRow>> get allPeopleStream => _db.watchAllPeople();
   Stream<List<GroupRow>> get allGroupsStream => _db.watchAllGroups();
+
+  // Normalizes a phone number to digits only, keeping the last 10 (Indian
+  // numbers), so "+91 98765 43210" and "9876543210" compare equal.
+  static String normalizePhone(String phone) {
+    final digits = phone.replaceAll(RegExp(r'\D'), '');
+    return digits.length > 10 ? digits.substring(digits.length - 10) : digits;
+  }
+
+  // Reuses the person with this phone (normalized) or creates one. Returns the id.
+  Future<String> addOrGetPersonByPhone({required String name, required String phone}) async {
+    final normalized = normalizePhone(phone);
+    final allPeople = await _db.watchAllPeople().first;
+    final existing = allPeople
+        .where((p) => p.phone != null && normalizePhone(p.phone!) == normalized)
+        .firstOrNull;
+    if (existing != null) return existing.id;
+
+    final id = _uuid.v4();
+    final colors = ['#10B981', '#38BDF8', '#A855F7', '#FBBF24', '#F43F5E', '#EC4899', '#6366F1'];
+    colors.shuffle();
+    await _db.insertPerson(PeopleCompanion.insert(
+      id: id,
+      displayName: name.trim(),
+      avatarColorHex: Value(colors.first),
+      phone: Value(normalized),
+      createdAt: DateTime.now().millisecondsSinceEpoch,
+    ));
+    return id;
+  }
+
+  Future<void> renamePerson(String personId, String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError('Name cannot be empty');
+    }
+    return (_db.update(_db.people)..where((t) => t.id.equals(personId)))
+        .write(PeopleCompanion(displayName: Value(trimmed)));
+  }
+
+  // Turns a guest into a member (insert or ignore if already a member).
+  Future<void> addMemberToGroup(String groupId, String personId) {
+    return _db.insertGroupMembers(
+      [GroupMembersCompanion.insert(groupId: groupId, personId: personId)],
+    );
+  }
+
+  // Totals for the "Non-group expenses" row (Groups tab) and the Non-group page header.
+  Stream<NonGroupSummary> get nonGroupSummaryStream {
+    return Rx.combineLatest4(
+      _db.watchAllPeople(),
+      _db.watchAllExpenses(),
+      _db.watchAllExpenseParticipants(),
+      _db.watchAllSettlements(),
+      (List<PeopleRow> people, List<ExpenseRow> expenses,
+          List<ExpenseParticipantRow> participants,
+          List<SettlementRow> settlements) {
+        final peopleMap = {for (final p in people) p.id: _toPerson(p)};
+        final currentUser =
+            people.firstWhere((p) => p.isCurrentUser, orElse: () => _fallbackUser(people));
+        final currentUserId = currentUser.id;
+
+        final ngExp = expenses.where((e) => e.groupId == null).toList();
+        final ngExpIds = ngExp.map((e) => e.id).toSet();
+        final ngParts =
+            participants.where((p) => ngExpIds.contains(p.expenseId)).toList();
+        final ngSets = settlements.where((s) => s.groupId == null).toList();
+
+        final debts = BalanceEngine.computePairwiseDebts(
+          expenses: ngExp.map(_toEngineExpense).toList(),
+          participants: ngParts.map(_toEngineParticipant).toList(),
+          settlements: ngSets.map(_toEngineSettlement).toList(),
+          peopleMap: peopleMap,
+        );
+
+        var owedToUser = 0.0;
+        var userOwes = 0.0;
+        final userDebts = <PairwiseDebt>[];
+        for (final d in debts) {
+          if (d.toPerson.id == currentUserId) {
+            owedToUser += d.amount;
+            userDebts.add(d);
+          } else if (d.fromPerson.id == currentUserId) {
+            userOwes += d.amount;
+            userDebts.add(d);
+          }
+        }
+        userDebts.sort((a, b) => b.amount.compareTo(a.amount));
+        final userNet = BalanceEngine.roundToTwoDecimals(owedToUser - userOwes);
+
+        int? lastActivity;
+        for (final e in ngExp) {
+          if (lastActivity == null || e.dateMillis > lastActivity) {
+            lastActivity = e.dateMillis;
+          }
+        }
+        for (final s in ngSets) {
+          if (lastActivity == null || s.dateMillis > lastActivity) {
+            lastActivity = s.dateMillis;
+          }
+        }
+
+        return NonGroupSummary(
+          userNetBalance: userNet,
+          userDebts: userDebts,
+          lastActivityMillis: lastActivity,
+        );
+      },
+    );
+  }
+
+  // Per-person balances from groupId == null expenses and settlements only,
+  // for the Non-group page. Includes settled people who still have history.
+  Stream<List<FriendBalance>> get nonGroupBalancesStream {
+    return Rx.combineLatest4(
+      _db.watchAllPeople(),
+      _db.watchAllExpenses(),
+      _db.watchAllExpenseParticipants(),
+      _db.watchAllSettlements(),
+      (List<PeopleRow> people, List<ExpenseRow> expenses,
+          List<ExpenseParticipantRow> participants,
+          List<SettlementRow> settlements) {
+        final peopleMap = {for (final p in people) p.id: _toPerson(p)};
+        final currentUser =
+            people.firstWhere((p) => p.isCurrentUser, orElse: () => _fallbackUser(people));
+        final currentUserId = currentUser.id;
+
+        final ngExp = expenses.where((e) => e.groupId == null).toList();
+        final ngExpIds = ngExp.map((e) => e.id).toSet();
+        final ngParts =
+            participants.where((p) => ngExpIds.contains(p.expenseId)).toList();
+        final ngSets = settlements.where((s) => s.groupId == null).toList();
+
+        final debts = BalanceEngine.computePairwiseDebts(
+          expenses: ngExp.map(_toEngineExpense).toList(),
+          participants: ngParts.map(_toEngineParticipant).toList(),
+          settlements: ngSets.map(_toEngineSettlement).toList(),
+          peopleMap: peopleMap,
+        );
+
+        // People with any non-group history (payer, participant or settlement party).
+        final historyPersonIds = <String>{};
+        for (final e in ngExp) {
+          historyPersonIds.add(e.payerPersonId);
+        }
+        for (final p in ngParts) {
+          historyPersonIds.add(p.personId);
+        }
+        for (final s in ngSets) {
+          historyPersonIds.add(s.fromPersonId);
+          historyPersonIds.add(s.toPersonId);
+        }
+        historyPersonIds.remove(currentUserId);
+
+        final result = <FriendBalance>[];
+        for (final personId in historyPersonIds) {
+          final person = peopleMap[personId];
+          if (person == null) continue;
+
+          var owesUser = 0.0;
+          var userOwes = 0.0;
+          for (final d in debts) {
+            if (d.fromPerson.id == personId && d.toPerson.id == currentUserId) {
+              owesUser += d.amount;
+            } else if (d.fromPerson.id == currentUserId && d.toPerson.id == personId) {
+              userOwes += d.amount;
+            }
+          }
+          final net = BalanceEngine.roundToTwoDecimals(owesUser - userOwes);
+          final statusText = net > 0.01
+              ? 'Owes you ₹${_fmt(net)}'
+              : net < -0.01
+                  ? 'You owe ₹${_fmt(-net)}'
+                  : 'Settled up';
+
+          result.add(FriendBalance(person: person, netBalance: net, statusText: statusText));
+        }
+
+        result.sort((a, b) {
+          final aSettled = a.netBalance.abs() <= 0.01;
+          final bSettled = b.netBalance.abs() <= 0.01;
+          if (aSettled != bSettled) return aSettled ? 1 : -1;
+          return b.netBalance.abs().compareTo(a.netBalance.abs());
+        });
+
+        return result;
+      },
+    );
+  }
 }

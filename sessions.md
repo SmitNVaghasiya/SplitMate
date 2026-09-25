@@ -1,5 +1,32 @@
 # SplitMate Sessions
 
+## Session 2: 2026-09-26 (Claude Code, coordinator + parallel Sonnet agents)
+
+### Context for the next chat
+
+- **Goal:** `Plans/26/09/2026/groups-redesign-and-add-expense-plan.md` — Groups page redesign, context-aware Add Expense (Splitwise layout), guests on group expenses, phone contacts moved into V1.
+- Built in phases A-F, each by parallel Sonnet agents with fixed file ownership (see the plan's "File ownership" tables), coordinated by an Opus/coordinator session.
+
+### What was done this session
+
+- **Phase A — Groups page redesign:** compact owed/owe summary row, filter bottom sheet (All / Outstanding / you owe / owe you), settlements bug fix in `groupsWithBalancesStream`, generated per-group thumbnails (`GroupThumbnail`, seeded by group id), up-to-3 unsettled-member lines per group row, settled groups grayed and hidden after 7 days, Non-group row.
+- **Phase B — Non-group page:** `/non-group` route and screen listing people with one-off (no-group) balances.
+- **Phase C — Add expense FAB everywhere:** shared `AddExpenseFab` widget on Groups, Friends, Activity, Non-group, Group Detail, Friend Detail (not Account, not form screens); preselection wired for group/friend.
+- **Phases D/E/F merged — Splitwise-style Add Expense:** rewrote `add_expense_screen.dart` to match the Splitwise layout (own colors/wording, Material icons only); new `with_you_and_picker.dart` ("With you and:" chips + groups/friends/contacts suggestions + guests), `paid_by_screen.dart` (choose payer / enter paid amounts for multiple payers), `adjust_split_screen.dart` (5 tabs: Equally, Unequally, By percentages, By shares, By adjustment). Schema bumped to v2 (`People.phone`, `ExpenseParticipants.paidAmount`, `ExpenseParticipants.splitInput`). `computeShares` and `computePairwiseDebts` extended for SHARES/ADJUSTMENT and multi-payer math. `flutter_contacts` added (Android `READ_CONTACTS`, iOS `NSContactsUsageDescription`); guests section + "Add to group" in Group Detail; "Pick from contacts" in the Friends add-person dialog; "Rename" added to Friend Detail. Fixed the date-picker bug (editing an expense now keeps its original date) and added a double-tap save guard.
+- **Coordinator pass:** full `flutter analyze` + `flutter test` across all agents' work — 0 issues, 57/57 tests passing, no overlap conflicts needing fixes.
+- **Docs pass:** `FEATURES.md`, `ARCHITECTURE.md`, new `FUTURE_IDEAS.md` updated to match the code (this session).
+
+### Status at end of session
+
+- `flutter analyze`: 0 issues. `flutter test`: 57/57 passing.
+- **Not yet done:** nothing has been checked by running the app on a device; nothing from this session has been committed.
+- **Next steps:**
+  1. The user runs `flutter run` on a phone and walks the add-expense flows from every screen, a multi-payer expense, all 5 split tabs, contacts allow/deny, and guest → Add to group.
+  2. Fix anything found.
+  3. Commit.
+
+---
+
 ## Session 1: 2026-09-26, 01:30–03:25 (Claude Code, Opus 5.5 + 4 Sonnet agents)
 
 ### Context for the next chat
