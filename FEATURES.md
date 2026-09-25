@@ -1,0 +1,225 @@
+# SplitMate Features and Pages
+
+This is the single source of truth for what SplitMate has, which version it belongs to, and its status.
+
+- Product and design rules: [SplitMate_Master_Project_Plan.md](SplitMate_Master_Project_Plan.md)
+- Code structure: [ARCHITECTURE.md](ARCHITECTURE.md)
+- Splitwise features we are not building live only in the V4 backlog below.
+
+**Status:** `done` works end to end · `partial` screen or data exists, behaviour missing · `todo` not started.
+**(SW)** = Splitwise has it too.
+
+| Version | Theme |
+|---|---|
+| V1 | Offline app on one phone. Android + iOS. Data stored on the device (drift/SQLite). |
+| V2 | Online: phone-number login, cloud sync, shared groups, invites, notifications. |
+| V3 | Power features: multi-currency, recurring, receipt photo, advanced search, export. |
+| V4 | Splitwise backlog. Not planned; promote into V1–V3 only if a real need appears. |
+
+---
+
+## Pages
+
+### V1 pages
+
+| Page | Route | Purpose | Status |
+|---|---|---|---|
+| Groups (tab) | `/groups` | All groups with your balance in each, overall summary, create group | done |
+| Friends (tab) | `/friends` | All people with net balance, add person | done |
+| Activity (tab) | `/activity` | Feed of expenses and settlements, newest first | done |
+| Account (tab) | `/account` | Profile, preferences, help, about | partial |
+| Create Group | `/create-group` | Name, type, icon, members | done |
+| Group Detail | `/group/:groupId` | Group balance, simplify toggle, pairwise balances, members, history | partial |
+| Friend Detail | `/friend/:friendId` | Balance with one person, shared expenses, Settle Up / Add Money | done |
+| Add / Edit Expense | `/add-expense`, `/expense/:id/edit` | Description, amount, group, payer, split, category, note | partial |
+| Expense Detail | `/expense/:expenseId` | Full expense, split breakdown, note, edit, delete | done |
+| Settle Up | `/settle-up/:friendId` | Record a payment you made, full or partial, method, note | done |
+| Add Money | `/add-money/:friendId` | Record money you received | done |
+| Search | todo | Lightweight search over people, groups, expenses by name | todo |
+| Balances | todo | Splitwise-style per-person balance list for a group (who owes whom, "in total") | todo |
+| Settlement History | todo | List of past settlements per friend/group | todo |
+| Empty / loading / error / success states | all pages | Consistent states on every page (master plan 29–32) | partial |
+
+### V2 / V3 pages
+
+| Page | Version | Purpose | Status |
+|---|---|---|---|
+| Login / phone OTP | V2 | Sign in with phone number | todo |
+| Profile setup | V2 | Name and avatar after first login | todo |
+| Contacts picker | V2 | Find friends by phone number from phone contacts | todo |
+| Invite (friend / group) | V2 | Invite via WhatsApp / SMS / share link | todo |
+| Download-app QR | V2 | QR on Account page that opens Play Store / App Store / website | todo |
+| Comments (on expense) | V2 | Comment thread under Expense Detail | todo |
+| Notification settings | V2 | Toggle push notification types | todo |
+| Group settings | V2 | Rename, change icon/type, leave/delete group | todo |
+| Recurring expenses | V3 | View/edit/stop recurring series | todo |
+| Export | V3 | Export group or all data (CSV) | todo |
+| Advanced search | V3 | Filter by date, amount, category, person | todo |
+
+---
+
+## V1 features (offline)
+
+### Groups
+
+| Feature | Notes | Page | Status |
+|---|---|---|---|
+| Create group (SW) | Name, type, icon, members | Create Group | done |
+| Group list with your balance (SW) | "you are owed / you owe" per group | Groups | done |
+| Overall balance summary (SW) | Total owed / owing across everything | Groups | done |
+| Group balance and expense history (SW) | History list, tap to open expense | Group Detail | done |
+| Group members view | Horizontal avatar row | Group Detail | done |
+| Add member to existing group | Only possible at creation today | Group Detail | todo |
+| Remove member | Block removal while member has a non-zero balance | Group Detail | todo |
+| Edit group (name, type, icon) | Not built | Group Detail | todo |
+| Delete group | DB method exists, no UI | Group Detail | todo |
+| Simplify debts toggle (SW) | Per-group switch, recalculates balances | Group Detail | done |
+| Group invite share | Moved to V2. Current share button in Group Detail must be removed from V1 | Group Detail | todo (remove) |
+
+### People / Friends
+
+| Feature | Notes | Page | Status |
+|---|---|---|---|
+| Add person by name | No account or contact permission needed | Friends, Create Group | done |
+| Friends list with net balance (SW) | "owes you / you owe / settled up" | Friends | done |
+| Friend detail with combined balance (SW) | Across groups and non-group | Friend Detail | done |
+| Per-group breakdown under a friend (SW) | "You owe X ₹98 for Core Group" lines | Friends / Friend Detail | todo |
+| Rename / delete person | DB delete exists, no UI | Friend Detail | todo |
+| Duplicate-name guard | Master plan phase 5 | Friends | todo |
+
+### Expenses and splits
+
+| Feature | Notes | Page | Status |
+|---|---|---|---|
+| Group and non-group expenses (SW) | Group chip or "Non-group" | Add Expense | done |
+| Description, amount, payer, participants (SW) | | Add Expense | done |
+| Category with icon (SW) | | Add Expense | done |
+| Optional note | | Add Expense | done |
+| Date picker (optional, defaults to today) | No date picker yet. Editing resets date to now (bug carried from Kotlin) | Add Expense | partial |
+| Split equally (SW) | | Add Expense | done |
+| Split by exact amounts (SW) | Validated to sum to total | Add Expense | done |
+| Split by percentage (SW) | Last participant absorbs rounding cent | Add Expense | done |
+| Edit expense (SW) | Title still says "Add Expense" in edit mode | Add / Edit Expense | partial |
+| Delete expense (SW) | Confirm dialog, balances recalc | Expense Detail | done |
+| Expense detail (SW) | Split breakdown, note | Expense Detail | done |
+| Double-tap save guard | Save can fire twice and create a duplicate | Add Expense | todo |
+
+### Balances
+
+| Feature | Notes | Page | Status |
+|---|---|---|---|
+| Balance engine (equal / exact / %) | Pure Dart, unit tested | domain | done |
+| Per-friend and per-group balances (SW) | | Friends, Groups, Group Detail | done |
+| Pairwise "who owes whom" in group (SW) | | Group Detail | done |
+| Balances page (SW) | Per-person totals with expand to detail, Settle up per row | Balances | todo |
+
+### Settle up
+
+| Feature | Notes | Page | Status |
+|---|---|---|---|
+| Full or partial settlement (SW) | Double-tap save issue applies here too | Settle Up | done |
+| Payment method (UPI / cash / other) | "More options" shows without animation | Settle Up | done |
+| Optional note | | Settle Up, Add Money | done |
+| Record money received | | Add Money | done |
+| Settlement history | Settlements appear in Activity only | Settlement History | todo |
+| Delete / edit a settlement | No repository method | Settlement History | todo |
+
+### Activity
+
+| Feature | Notes | Page | Status |
+|---|---|---|---|
+| Activity feed (SW) | Expenses and settlements merged by date | Activity | done |
+| Tap settlement in feed | Only expenses open a detail page | Activity | partial |
+
+### Search
+
+| Feature | Notes | Page | Status |
+|---|---|---|---|
+| Filter groups by name | Inline search toggle | Groups | done |
+| Filter friends by name | Inline search toggle | Friends | done |
+| Global lightweight search | People, groups, expenses by name in one place | Search | todo |
+
+### Account / settings
+
+| Feature | Notes | Page | Status |
+|---|---|---|---|
+| Currency preference (INR default) | Row shown, tap does nothing | Account | partial |
+| Theme (dark / light / system) | Row shown, tap does nothing, dark only | Account | partial |
+| Help & FAQ | Dialog | Account | done |
+| Privacy & offline info | Text still says "Room SQLite" (Kotlin leftover) | Account | partial |
+| Reset to sample data | Dev/testing aid; hide or remove before release | Account | done |
+| Sample data seeded on first launch | | app start | done |
+
+### App-wide
+
+| Feature | Notes | Page | Status |
+|---|---|---|---|
+| Bottom nav: Groups, Friends, Activity, Account (SW) | Hidden on detail pages | all | done |
+| Splitwise dark palette, Lato, Splitwise sizes | | theme | done |
+| Empty states | Some pages have them (Groups, Friends, Activity, group history) | all | partial |
+| Loading states | Default spinner only | all | partial |
+| Error states | Raw error text shown | all | partial |
+| Success feedback | Snackbar + pop via `runAction()` | forms | done |
+| iOS build | Not tested yet | app | todo |
+
+---
+
+## V2 features (online)
+
+| Area | Feature | Notes | Status |
+|---|---|---|---|
+| Account | Phone-number login (OTP) | Identity = phone number | todo |
+| Account | Cloud sync with offline cache (SW) | Backend chosen at V2 start | todo |
+| Friends | Find friends by phone number from contacts (SW) | Contacts permission asked only here | todo |
+| Friends | Invite friend via WhatsApp / SMS (SW) | Native share with app link | todo |
+| Groups | Shared groups across phones (SW) | Same group visible to all members | todo |
+| Groups | Group invite link (SW) | Moved from V1 | todo |
+| Groups | Group settings: leave / delete (SW) | | todo |
+| Account | Download-app QR code | Opens Play Store / App Store / website | todo |
+| Expenses | Comments on expenses (SW) | Thread under Expense Detail | todo |
+| Notifications | Push notifications (SW) | New expense, settlement, comment | todo |
+| Reminders | Manual "remind" to a friend (SW) | Via push or WhatsApp / SMS text | todo |
+
+## V3 features (power)
+
+| Area | Feature | Notes | Status |
+|---|---|---|---|
+| Currency | Multi-currency expenses (SW) | Per-expense currency, totals per currency | todo |
+| Expenses | Recurring expenses (SW) | Weekly / monthly / yearly | todo |
+| Expenses | Receipt photo attach (SW) | Photo only, no OCR | todo |
+| Search | Advanced search and filters (SW) | Date, amount, category, person | todo |
+| Data | Export to CSV (SW) | Per group or all data | todo |
+
+---
+
+## V4 Splitwise backlog (not planned)
+
+| Feature | What it does | Why deferred |
+|---|---|---|
+| Multiple payers | Two or more people paid one expense | Adds payer UI and engine complexity; rare case |
+| Split by shares | "2 shares for me, 1 for you" | Exact / % already cover it |
+| Group totals and charts | Total spend and category charts | Reporting, not core loop |
+| Receipt OCR scan | Reads total/date from a photo | Out of scope (master plan 54) |
+| Receipt itemization | Assign receipt line items to people | Depends on OCR |
+| Bank / card transaction import | Import purchases from a linked card | Out of scope (master plan 54) |
+| Venmo / PayPal / Paytm / Pay by bank | Pay inside the app | No payment integration (master plan 54) |
+| Default split settings | Auto-apply a saved split method | Nice-to-have |
+| Expense edit history | Change log per expense | Needs audit data; low value offline |
+| Restore deleted group / expense | Undo deletes | Delete confirm is enough for now |
+| Threshold auto-reminders | Auto-nudge when debt crosses an amount | Needs notifications system |
+| Monthly summary email | Email recap of balances | No email system |
+| Email notifications | Email mirror of push events | Push covers it |
+| Real-time currency conversion | Live exchange rates | Needs rates API; after V3 multi-currency |
+| Full JSON backup | Complete data export | CSV export covers first need |
+| Group cover photo | Custom image per group | Icons are enough |
+| Group edit permissions | Restrict who can edit expenses | Only matters with many online users |
+| Multi-language | App in several languages | Out of scope (master plan 54) |
+| Account change history | Log of account changes | Low value |
+| Web app | Browser version | Android + iOS only |
+| Trip Pass | Gift paid features to a group | No paid tier |
+
+## Never
+
+- Paywall, Pro tier or daily expense limit
+- Ads or add-expense cooldowns
+- Splitwise logo, name, illustrations or other proprietary assets

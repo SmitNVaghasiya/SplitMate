@@ -1,0 +1,90 @@
+# SplitMate Sessions
+
+## Session 1: 2026-09-26, 01:30–03:25 (Claude Code, Opus 5.5 + 4 Sonnet agents)
+
+### Context for the next chat
+
+- **Goal:** migrate the SplitMate Android app from Kotlin/Jetpack Compose (`app/`) to Flutter (`splitmate_flutter/`). The Kotlin app has been deleted (see Session 1 cleanup below); it was never in git.
+- **Specs:**
+  - `SplitMate_Master_Project_Plan.md` (root) is the product and design spec.
+  - `.agents/FLUTTER_MIGRATION_PLAN.md` is the step plan and progress checklist. It's gitignored, so it isn't in the repo.
+- **Stack:** Flutter 3.44.8 / Dart 3.12.2, drift (SQLite), flutter_riverpod 3 (hand-written providers, no codegen), go_router 17, share_plus. Local-only, no Firebase.
+- **Git:** one repo at the root `splitmate/`. Branch `main`, local only, no GitHub remote yet.
+  - Commit `d22d93f` "Data layer: models, balance engine, drift DB, repository, providers" is the baseline.
+  - Today's work is staged but NOT committed yet. It gets committed after the user tests on their phone.
+- **Machine notes:**
+  - The project lives under `C:\Users\smitv\OneDrive\...`, but OneDrive is uninstalled. It's just a folder name and nothing syncs.
+  - A Gradle build once failed with `Cannot access a file in the destination directory`. The cause was leftover Gradle/Java background processes, not OneDrive. Fix: `cd android; .\gradlew --stop`, kill the `java` processes, `flutter clean`, `flutter run`.
+  - Test phone: Samsung SM G781B.
+
+### Decisions made by the user
+
+1. **Port the screens 1:1 from Kotlin** (same layout, sections and wording). Only the look changes. Don't redesign any screen yet.
+2. **Look:** the Splitwise dark palette, sampled from the screenshots in `Images/`:
+   - canvas `#212224`
+   - owed text `#ACE4D4`
+   - brand `#1CC09C`
+   - FAB `#18A582`
+   - owe text `#F89064`
+   - settle button `#D44408`
+3. **Font and sizes:** Lato font (bundled), Splitwise-like sizes.
+   - The master plan was updated (sections 4, 36, 37) to adopt Splitwise colors, typography and sizing.
+   - Wording stays SplitMate's own, which is short and simple ("you are owed", "you owe", "owes you").
+4. **After the user reviews all the ported pages,** they'll say which components to keep or remove. Then the new master-plan screens get built: Invite, Search, Balances, Settlement history.
+5. **Work in parallel** as much as possible.
+
+### What was done this session
+
+**Git and repo setup**
+- Removed a stray inner `.git` inside `splitmate_flutter/` (backed up in the temp folder).
+- The root repo tracks only the Flutter app, `README.md`, `.gitignore` and the master plan.
+- Kotlin cleanup: deleted the Kotlin project and its leftovers (`settings.gradle.kts`, `.aistudio/`, `metadata.json`, `.env.example`, `temp.md`). Moved `image.png` into `Images/`. Trimmed `.gitignore` to the non-Kotlin entries.
+- Rewrote the root `README.md` with the V1 feature list from the master plan.
+
+**Dependencies**
+- Removed `riverpod_annotation`, `riverpod_generator`, `custom_lint` and `riverpod_lint` (unused; codegen isn't used). Removed the `custom_lint` analyzer plugin.
+- Ran `flutter pub upgrade`, added `share_plus`, and bundled Lato (`assets/fonts/`, OFL license included).
+
+**Engine** (`lib/domain/balance_engine.dart`)
+- Added `BalanceEngine.computeShares(splitType, totalAmount, participantIds, exactAmounts, percentages)`. It moves the split math out of the Add Expense screen.
+- **Bug fix:** in PERCENTAGE mode the Kotlin app lost a cent to rounding (10.00 at 33.33/33.33/33.34% gave 9.99). Now the last participant absorbs the remainder when the percentages sum to 100.
+- Added tests for `validateExactSplit`, `validatePercentageSplit` and `computeShares`. Engine + repository: 24 tests passing.
+
+**Sample data**
+- It never loaded on a fresh install. Added `SplitmateRepository.seedIfEmpty()`, which `main.dart` calls at startup.
+- This isn't done in drift's `onCreate`, so tests can keep an empty in-memory DB.
+
+**Foundation** (written by Opus)
+- `lib/ui/theme/colors.dart` (AppColors) and `lib/ui/theme/theme.dart` (text theme with Material names, Splitwise sizes, Lato, component themes).
+- `lib/ui/widgets/shared_widgets.dart`: port of `Components.kt`. Includes avatar, balance summary, group/friend/expense/settlement rows, top bar, bottom nav, add-person dialog, `runAction()` (snackbar + pop, replaces the ViewModel actions), and format/icon helpers.
+- `lib/ui/router.dart`: go_router with a `StatefulShellRoute` for the 4 tabs. The detail screens are top-level routes, so the bottom nav is hidden on them. Back on a non-Groups tab goes to Groups. `Routes.*` helpers build the paths.
+- `lib/main.dart`: seeds data, then runs `MaterialApp.router` with the theme.
+
+**Screens** (ported in parallel by 4 Sonnet agents, reviewed by Opus): all 11 in `lib/ui/screens/`:
+- Groups, Friends, Activity, Account
+- Group Detail, Create Group
+- Add/Edit Expense, Expense Detail
+- Friend Detail, Settle Up, Add Money
+
+**Review fixes**
+- The Groups FAB now uses the theme's FAB color.
+- The group invite now uses the native share sheet via share_plus (the agent had used clipboard copy).
+- Verified that the Add Expense save/validation logic and the settlement payment direction match the Kotlin app.
+
+### Known behaviour carried over from Kotlin (not fixed, faithful port)
+
+- Editing an expense resets its date to "now" (Kotlin does the same).
+- The Save buttons can be tapped twice quickly, which can create a duplicate expense or settlement. Master plan phase 5 covers "duplicate submissions".
+- The "More options" section in Settle Up shows and hides without an animation.
+- The Add Expense top bar title stays "Add Expense" in edit mode (same as Kotlin).
+
+### Status at end of session
+
+- `flutter analyze`: 0 issues.
+- `flutter test` and `flutter build apk --debug` were running when this was written.
+- **Next steps:**
+  1. The user runs `flutter run` on the phone and checks every screen.
+  2. Fix anything found.
+  3. Commit.
+  4. The user decides which components to keep or remove.
+  5. Build the new master-plan screens (Invite, Search, Balances, Settlement history), plus empty, loading and error states.

@@ -1,19 +1,30 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:splitmate_flutter/data/database/app_database.dart';
 import 'package:splitmate_flutter/main.dart';
+import 'package:splitmate_flutter/providers/providers.dart';
 
 void main() {
-  testWidgets('SplitMateApp smoke test', (WidgetTester tester) async {
-    await tester.pumpWidget(const ProviderScope(child: SplitMateApp()));
+  testWidgets('App launches to the Groups tab with bottom navigation', (tester) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
 
-    expect(find.text('SplitMate'), findsOneWidget);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [databaseProvider.overrideWithValue(db)],
+      child: const SplitMateApp(),
+    ));
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.byType(NavigationBar), findsOneWidget);
+    for (final tab in ['Groups', 'Friends', 'Activity', 'Account']) {
+      expect(find.text(tab), findsWidgets);
+    }
+
+    // Unmount so drift stream subscriptions close before the test ends.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 100));
   });
 }

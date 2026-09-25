@@ -55,6 +55,42 @@ abstract final class BalanceEngine {
     return roundToTwoDecimals(100.0 - sum);
   }
 
+  /// Per-person share amounts for an expense form, keyed by participant id.
+  /// splitType is EQUAL, EXACT or PERCENTAGE; missing inputs count as 0.
+  /// Moved out of AddExpenseScreen.kt so the money math is unit-testable.
+  static Map<String, double> computeShares({
+    required String splitType,
+    required double totalAmount,
+    required List<String> participantIds,
+    Map<String, double> exactAmounts = const {},
+    Map<String, double> percentages = const {},
+  }) {
+    switch (splitType) {
+      case 'EQUAL':
+        return calculateEqualSplit(totalAmount, participantIds);
+      case 'EXACT':
+        return {for (final id in participantIds) id: exactAmounts[id] ?? 0.0};
+      case 'PERCENTAGE':
+        final shares = {
+          for (final id in participantIds)
+            id: roundToTwoDecimals(((percentages[id] ?? 0.0) / 100.0) * totalAmount),
+        };
+        // Rounding each share separately can lose a cent (10.00 at 33.33/33.33/33.34%
+        // gives 9.99), so when percentages are valid the last participant absorbs it.
+        final pctOfParticipants = {for (final id in participantIds) id: percentages[id] ?? 0.0};
+        if (participantIds.isNotEmpty && validatePercentageSplit(pctOfParticipants) == 0.0) {
+          final last = participantIds.last;
+          final others = shares.entries
+              .where((e) => e.key != last)
+              .fold(0.0, (sum, e) => sum + e.value);
+          shares[last] = roundToTwoDecimals(totalAmount - others);
+        }
+        return shares;
+      default:
+        return {};
+    }
+  }
+
   /// Computes raw pairwise net debts from expenses, participants, and settlements.
   static List<PairwiseDebt> computePairwiseDebts({
     required List<EngineExpenseRow> expenses,

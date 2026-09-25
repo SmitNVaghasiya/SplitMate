@@ -166,6 +166,92 @@ void main() {
     });
   });
 
+  group('BalanceEngine.validateExactSplit', () {
+    test('Returns 0 when exact shares sum to total', () {
+      expect(BalanceEngine.validateExactSplit(800, {'A': 200, 'B': 250, 'C': 150, 'D': 200}), equals(0.0));
+    });
+
+    test('Returns positive remainder when under-assigned', () {
+      expect(BalanceEngine.validateExactSplit(800, {'A': 200, 'B': 250}), equals(350.0));
+    });
+
+    test('Returns negative remainder when over-assigned', () {
+      expect(BalanceEngine.validateExactSplit(100, {'A': 60, 'B': 60.5}), equals(-20.5));
+    });
+  });
+
+  group('BalanceEngine.validatePercentageSplit', () {
+    test('Returns 0 when percentages sum to 100', () {
+      expect(BalanceEngine.validatePercentageSplit({'A': 33.33, 'B': 33.33, 'C': 33.34}), equals(0.0));
+    });
+
+    test('Returns remaining percentage when under 100', () {
+      expect(BalanceEngine.validatePercentageSplit({'A': 25, 'B': 25}), equals(50.0));
+    });
+  });
+
+  group('BalanceEngine.computeShares', () {
+    double sum(Map<String, double> shares) =>
+        BalanceEngine.roundToTwoDecimals(shares.values.fold(0.0, (a, b) => a + b));
+
+    test('EQUAL delegates to calculateEqualSplit', () {
+      final shares = BalanceEngine.computeShares(
+        splitType: 'EQUAL', totalAmount: 100, participantIds: ['A', 'B', 'C'],
+      );
+      expect(shares, equals({'A': 33.33, 'B': 33.33, 'C': 33.34}));
+    });
+
+    test('EXACT uses entered amounts and 0 for missing inputs', () {
+      final shares = BalanceEngine.computeShares(
+        splitType: 'EXACT', totalAmount: 800, participantIds: ['A', 'B', 'C'],
+        exactAmounts: {'A': 300, 'B': 500},
+      );
+      expect(shares, equals({'A': 300.0, 'B': 500.0, 'C': 0.0}));
+    });
+
+    test('EXACT ignores inputs of people who are not participants', () {
+      final shares = BalanceEngine.computeShares(
+        splitType: 'EXACT', totalAmount: 100, participantIds: ['A'],
+        exactAmounts: {'A': 100, 'B': 50},
+      );
+      expect(shares, equals({'A': 100.0}));
+    });
+
+    test('PERCENTAGE converts percentages to amounts', () {
+      final shares = BalanceEngine.computeShares(
+        splitType: 'PERCENTAGE', totalAmount: 800, participantIds: ['A', 'B', 'C', 'D'],
+        percentages: {'A': 25, 'B': 25, 'C': 25, 'D': 25},
+      );
+      expect(shares, equals({'A': 200.0, 'B': 200.0, 'C': 200.0, 'D': 200.0}));
+    });
+
+    test('PERCENTAGE does not lose a cent to rounding (10.00 at 33.33/33.33/33.34)', () {
+      final shares = BalanceEngine.computeShares(
+        splitType: 'PERCENTAGE', totalAmount: 10, participantIds: ['A', 'B', 'C'],
+        percentages: {'A': 33.33, 'B': 33.33, 'C': 33.34},
+      );
+      expect(shares['A'], equals(3.33));
+      expect(shares['B'], equals(3.33));
+      expect(shares['C'], equals(3.34));
+      expect(sum(shares), equals(10.0));
+    });
+
+    test('PERCENTAGE with invalid total leaves shares unadjusted', () {
+      final shares = BalanceEngine.computeShares(
+        splitType: 'PERCENTAGE', totalAmount: 100, participantIds: ['A', 'B'],
+        percentages: {'A': 50, 'B': 30},
+      );
+      expect(shares, equals({'A': 50.0, 'B': 30.0}));
+    });
+
+    test('Unknown split type returns empty map', () {
+      expect(
+        BalanceEngine.computeShares(splitType: 'SHARES', totalAmount: 100, participantIds: ['A']),
+        isEmpty,
+      );
+    });
+  });
+
   group('BalanceEngine.roundToTwoDecimals', () {
     test('Rounds correctly to 2 decimal places', () {
       // 1.005 in IEEE 754 double is ~1.004999..., so both Kotlin and Dart round it to 1.00

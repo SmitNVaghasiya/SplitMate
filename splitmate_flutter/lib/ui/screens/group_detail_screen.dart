@@ -1,0 +1,399 @@
+// Port of ui/screens/GroupDetailScreen.kt.
+
+import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../domain/models.dart';
+import '../../providers/providers.dart';
+import '../theme/colors.dart';
+import '../widgets/shared_widgets.dart';
+import '../router.dart';
+
+class GroupDetailScreen extends ConsumerWidget {
+  const GroupDetailScreen({super.key, required this.groupId});
+
+  final String groupId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final detailAsync = ref.watch(groupDetailProvider(groupId));
+
+    return Scaffold(
+      backgroundColor: AppColors.canvas,
+      body: SafeArea(
+        child: detailAsync.when(
+          loading: () => const Center(child: CircularProgressIndicator(color: AppColors.brand)),
+          error: (error, _) => Center(
+            child: Text('Failed to load group: $error', style: const TextStyle(color: AppColors.textMuted)),
+          ),
+          data: (groupData) {
+            if (groupData == null) {
+              return const Center(child: CircularProgressIndicator(color: AppColors.brand));
+            }
+            return _GroupDetailBody(groupData: groupData);
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _GroupDetailBody extends ConsumerWidget {
+  const _GroupDetailBody({required this.groupData});
+
+  final GroupDetailData groupData;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final text = Theme.of(context).textTheme;
+    final userNet = groupData.userNetBalance;
+    final members = groupData.members;
+
+    return Column(
+      children: [
+        _TopBar(groupData: groupData),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              _BalanceCard(groupData: groupData, userNet: userNet),
+              const SizedBox(height: 16),
+              _SimplifyDebtsCard(groupData: groupData),
+              if (groupData.pairwiseDebts.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text('Balances', style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                Column(
+                  children: [
+                    for (final debt in groupData.pairwiseDebts) ...[
+                      _PairwiseDebtRow(debt: debt),
+                      const SizedBox(height: 8),
+                    ],
+                  ],
+                ),
+              ],
+              const SizedBox(height: 16),
+              Text('Members', style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 74,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: members.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 12),
+                  itemBuilder: (context, index) {
+                    final member = members[index];
+                    return Column(
+                      children: [
+                        UserAvatar(name: member.displayName, size: 44),
+                        const SizedBox(height: 4),
+                        Text(member.displayName,
+                            style: text.labelSmall!.copyWith(color: AppColors.textSecondary)),
+                      ],
+                    );
+                  },
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 24, bottom: 0),
+                child: Text('History', style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
+              ),
+              if (groupData.expenses.isEmpty && groupData.settlements.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text('No expenses recorded in this group yet.',
+                      style: text.bodyMedium!.copyWith(color: AppColors.textMuted)),
+                )
+              else ...[
+                const SizedBox(height: 8),
+                for (final expense in groupData.expenses) ...[
+                  ExpenseRowItem(
+                    expense: expense,
+                    onTap: () => context.push(Routes.expenseDetail(expense.id)),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                for (final settlement in groupData.settlements) ...[
+                  SettlementRowItem(settlement: settlement),
+                  const SizedBox(height: 8),
+                ],
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TopBar extends StatelessWidget {
+  const _TopBar({required this.groupData});
+
+  final GroupDetailData groupData;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+
+    return ColoredBox(
+      color: AppColors.surface,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(
+          children: [
+            IconButton(
+              icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
+              tooltip: 'Back',
+              onPressed: () => context.pop(),
+            ),
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: AppColors.surfaceElevated,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              alignment: Alignment.center,
+              child: Icon(groupIcon(groupData.groupIconName), color: AppColors.brand, size: 20),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(groupData.groupName, style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
+                  Text('${groupData.members.length} people',
+                      style: text.bodySmall!.copyWith(color: AppColors.textMuted)),
+                ],
+              ),
+            ),
+            IconButton(
+              icon: const Icon(Icons.share, color: AppColors.brand),
+              tooltip: 'Invite to Group',
+              onPressed: () => _shareGroupInvite(context, groupData.groupName, groupData.groupInviteCode),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// Opens the native share sheet, like the Kotlin ACTION_SEND chooser.
+void _shareGroupInvite(BuildContext context, String groupName, String inviteCode) {
+  SharePlus.instance.share(ShareParams(
+    subject: 'Join $groupName on SplitMate',
+    text:
+        'Join my "$groupName" group on SplitMate to track and split expenses easily!\nUse invite code: $inviteCode\nhttps://splitmate.app/join/$inviteCode',
+  ));
+}
+
+class _BalanceCard extends StatelessWidget {
+  const _BalanceCard({required this.groupData, required this.userNet});
+
+  final GroupDetailData groupData;
+  final double userNet;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+
+    final Color netColor;
+    final String statusText;
+    if (userNet > 0.01) {
+      netColor = AppColors.owedText;
+      statusText = 'You are owed ₹${formatCurrency(userNet)} overall';
+    } else if (userNet < -0.01) {
+      netColor = AppColors.oweText;
+      statusText = 'You owe ₹${formatCurrency(-userNet)} overall';
+    } else {
+      netColor = AppColors.textPrimary;
+      statusText = 'You are all settled up in this group';
+    }
+
+    final debtorOrCreditor = groupData.pairwiseDebts.cast<PairwiseDebt?>().firstWhere(
+          (d) => d!.fromPerson.isCurrentUser || d.toPerson.isCurrentUser,
+          orElse: () => null,
+        );
+    final targetPerson = debtorOrCreditor == null
+        ? null
+        : (debtorOrCreditor.fromPerson.isCurrentUser ? debtorOrCreditor.toPerson : debtorOrCreditor.fromPerson);
+    final defaultAmount = debtorOrCreditor?.amount ?? 0.0;
+    final isFriendOwes = debtorOrCreditor?.toPerson.isCurrentUser ?? false;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Group Balance', style: text.bodyMedium!.copyWith(color: AppColors.textSecondary)),
+          const SizedBox(height: 4),
+          Text(
+            statusText,
+            style: text.titleLarge!.copyWith(fontWeight: FontWeight.w700, fontSize: 20, color: netColor),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton(
+                  onPressed: () => context.push(Routes.addExpense(groupId: groupData.groupId)),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.brand,
+                    foregroundColor: AppColors.canvas,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: const [
+                      Icon(Icons.add, size: 18),
+                      SizedBox(width: 6),
+                      Text('Add Expense', style: TextStyle(fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: targetPerson == null
+                      ? null
+                      : () => context.push(Routes.settleUp(
+                            friendId: targetPerson.id,
+                            groupId: groupData.groupId,
+                            defaultAmount: defaultAmount,
+                            isFriendOwesUser: isFriendOwes,
+                          )),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.textPrimary,
+                    side: const BorderSide(color: AppColors.border),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: const [
+                      Icon(Icons.payment, size: 18, color: AppColors.brand),
+                      SizedBox(width: 6),
+                      Text('Settle Up', style: TextStyle(fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SimplifyDebtsCard extends ConsumerWidget {
+  const _SimplifyDebtsCard({required this.groupData});
+
+  final GroupDetailData groupData;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final text = Theme.of(context).textTheme;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceElevated,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Simplify group debts', style: text.titleSmall!.copyWith(color: AppColors.textPrimary)),
+                Text('Minimizes the total number of transactions needed',
+                    style: text.bodySmall!.copyWith(color: AppColors.textMuted)),
+              ],
+            ),
+          ),
+          Switch(
+            value: groupData.simplifyDebts,
+            activeThumbColor: AppColors.canvas,
+            activeTrackColor: AppColors.brand,
+            inactiveThumbColor: AppColors.textSecondary,
+            inactiveTrackColor: AppColors.surface,
+            onChanged: (value) async {
+              // Only a failure produces a snackbar, per the Kotlin ViewModel.
+              final messenger = ScaffoldMessenger.of(context);
+              try {
+                await ref.read(repositoryProvider).toggleGroupDebtSimplification(groupData.groupId, value);
+              } catch (e) {
+                messenger.showSnackBar(SnackBar(content: Text('Failed to update simplified debts: $e')));
+              }
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PairwiseDebtRow extends StatelessWidget {
+  const _PairwiseDebtRow({required this.debt});
+
+  final PairwiseDebt debt;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final isDebtorUser = debt.fromPerson.isCurrentUser;
+    final isCreditorUser = debt.toPerson.isCurrentUser;
+
+    final String label;
+    if (isDebtorUser) {
+      label = 'You owe ${debt.toPerson.displayName}';
+    } else if (isCreditorUser) {
+      label = '${debt.fromPerson.displayName} owes you';
+    } else {
+      label = '${debt.fromPerson.displayName} owes ${debt.toPerson.displayName}';
+    }
+
+    final Color badgeColor;
+    if (isCreditorUser) {
+      badgeColor = AppColors.owedText;
+    } else if (isDebtorUser) {
+      badgeColor = AppColors.oweText;
+    } else {
+      badgeColor = AppColors.textSecondary;
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(label, style: text.bodyMedium!.copyWith(color: AppColors.textPrimary)),
+          ),
+          Text(
+            '₹${formatCurrency(debt.amount)}',
+            style: text.titleSmall!.copyWith(fontWeight: FontWeight.w700, color: badgeColor),
+          ),
+        ],
+      ),
+    );
+  }
+}

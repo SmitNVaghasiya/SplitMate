@@ -16,7 +16,6 @@ dependencies:
 
   # State management — StateFlow equivalent
   flutter_riverpod: ^3.1.0
-  riverpod_annotation: ^4.0.0
 
   # Navigation — typed routes replacing sealed Screen class
   go_router: ^17.5.0
@@ -29,6 +28,7 @@ dependencies:
   rxdart: ^0.28.0
 
   cupertino_icons: ^1.0.8
+  share_plus: ^13.3.0
 
 dev_dependencies:
   flutter_test:
@@ -38,12 +38,14 @@ dev_dependencies:
   drift_dev: ^2.23.0
   build_runner: ^2.4.13
 
-  # riverpod code generation
-  riverpod_generator: ^4.0.0+1
-  custom_lint: ^0.8.1
-  riverpod_lint: ^3.1.0
-
   flutter_lints: ^6.0.0
 
 flutter:
   uses-material-design: true
+
+  fonts:
+    - family: Lato
+      fonts:
+        - asset: assets/fonts/Lato-Regular.ttf
+        - asset: assets/fonts/Lato-Bold.ttf
+          weight: 700

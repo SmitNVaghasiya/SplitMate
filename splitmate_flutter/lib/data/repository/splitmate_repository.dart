@@ -486,6 +486,13 @@ class SplitmateRepository {
 
   Future<void> resetToSampleData() => seed.populateInitialData(_db, forceClear: true);
 
+  // Seeds sample data on a fresh install, like the Kotlin RoomDatabase onCreate callback.
+  // Kept out of drift's onCreate so tests can start from an empty in-memory database.
+  Future<void> seedIfEmpty() async {
+    final anyPerson = await (_db.select(_db.people)..limit(1)).get();
+    if (anyPerson.isEmpty) await seed.populateInitialData(_db);
+  }
+
   Stream<List<PeopleRow>> get allPeopleStream => _db.watchAllPeople();
   Stream<List<GroupRow>> get allGroupsStream => _db.watchAllGroups();
 }

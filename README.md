@@ -6,13 +6,14 @@ Built with Flutter. Works offline; all data is stored on the device.
 > Status: in development. The data layer (database, balance engine, repository) is done and tested. The UI is being built.
 
 Full product and design spec: [SplitMate_Master_Project_Plan.md](SplitMate_Master_Project_Plan.md)
+Features, pages and status (V1 to V4): [FEATURES.md](FEATURES.md)
+Code structure: [ARCHITECTURE.md](ARCHITECTURE.md)
 
 ## V1 features
 
 **Groups**
 - Create and edit groups with a name, type and icon
 - Add people, remove people, view members
-- Invite to a group with a share link (WhatsApp, SMS, etc. via the phone's share menu)
 - Group balance and expense history
 
 **People**

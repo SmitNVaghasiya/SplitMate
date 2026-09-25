@@ -1,8 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-void main() {
-  runApp(const ProviderScope(child: SplitMateApp()));
+import 'providers/providers.dart';
+import 'ui/router.dart';
+import 'ui/theme/theme.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final container = ProviderContainer();
+  await container.read(repositoryProvider).seedIfEmpty();
+  runApp(UncontrolledProviderScope(container: container, child: const SplitMateApp()));
 }
 
 class SplitMateApp extends StatelessWidget {
@@ -10,9 +17,11 @@ class SplitMateApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
+    return MaterialApp.router(
       title: 'SplitMate',
-      home: Scaffold(body: Center(child: Text('SplitMate'))),
+      debugShowCheckedModeBanner: false,
+      theme: buildAppTheme(),
+      routerConfig: appRouter,
     );
   }
 }

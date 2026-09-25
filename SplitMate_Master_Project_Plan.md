@@ -4,7 +4,7 @@
 
 **Product:** SplitMate  
 **Platform:** Mobile-first expense-sharing application  
-**Primary target:** Android/mobile users  
+**Primary target:** Android and iOS (Flutter)  
 **Design target:** 390 × 844 px baseline viewport  
 **Current stage:** UX/UI design and V1 planning
 
@@ -92,25 +92,26 @@ The reference screens include patterns such as:
 
 The goal is:
 
-> **Copy the usability pattern, not the visual identity.**
+> **Copy the usability pattern and the color palette, typography scale and sizing.**
+
+The Splitwise color palette, font sizes, spacing and flat list style are adopted (see sections 36 to 38).
+
+Wording stays SplitMate's own: short and simple (for example "you are owed", "you owe", "owes you", "settled up"), not Splitwise's longer sentences.
 
 Do NOT copy:
 
 - Splitwise logo
-- Splitwise brand
-- Splitwise exact colors
-- Splitwise exact typography
+- Splitwise brand name
 - Splitwise proprietary illustrations
 - Splitwise proprietary visual assets
-- Pixel-perfect layouts
-
-The final product must look and feel like SplitMate.
 
 ---
 
 # 5. V1 Scope
 
 V1 should contain the complete core expense-sharing workflow.
+
+V1 is offline: all data stays on the phone. V2 adds going online (phone-number login, sync, shared groups, invites). V3 adds power features. The full feature and page list for every version, with status, is in [FEATURES.md](FEATURES.md). Code structure is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Groups
 
@@ -122,7 +123,6 @@ V1 should contain the complete core expense-sharing workflow.
 - Add people
 - Remove people where appropriate
 - View members
-- Invite members
 - Group balance
 - Group expense history
 
@@ -153,6 +153,8 @@ Use manually entered names for V1.
 
 Later, V2 can allow:
 
+- identifying friends by their phone number (V2 login is by phone number)
+- inviting friends directly via WhatsApp or SMS
 - selecting people from phone contacts
 - using the phone contact name
 - changing the display name inside SplitMate
@@ -175,7 +177,9 @@ Bhavik
 
 # 6. Group Invitation
 
-Group invitations ARE part of V1.
+Group invitations are **V2**, not V1. V1 is offline, so an invite could not actually let anyone join. Invites arrive with V2's online sync.
+
+V2 also adds a **Download-app QR code** on the Account/settings page. Scanning it opens the Play Store, App Store or website so a friend can install SplitMate.
 
 The goal is not to build a WhatsApp integration.
 
@@ -977,7 +981,7 @@ Use lightweight confirmation states:
 - Group created
 - Person added
 - Settlement recorded
-- Invite link copied
+- Invite link copied (V2)
 
 Avoid excessive celebration animations.
 
@@ -1046,36 +1050,27 @@ Avoid:
 
 # 36. Color System
 
-Primary surface/canvas:
+Palette sampled from the Splitwise reference screenshots (dark theme).
+
+Canvas (screens, app bar, bottom navigation):
 
 ```text
-#0D1117
-#10141A
-#12161C
+#212224
 ```
 
-Card/surface colors:
+Raised surfaces (bottom sheets, dialogs, inputs) and borders:
 
 ```text
-#181F28
-#1C2026
-#1F2733
-#262A31
+Surface  #2A2B2E
+Border   #3A3B3F
 ```
 
-Borders:
+Positive / primary:
 
 ```text
-#2B3441
-#374252
-```
-
-Primary mint/emerald:
-
-```text
-#10B981
-#34D399
-#4EDEA3
+Amount text   #ACE4D4
+Brand/action  #1CC09C   (outline buttons, active tab, links)
+FAB           #18A582   (Add expense button)
 ```
 
 Positive meaning:
@@ -1089,16 +1084,16 @@ Positive meaning:
 Debit / money owed by user:
 
 ```text
-#F97316
-#FB923C
+Amount text     #F89064
+Settle up fill  #D44408
 ```
 
 Neutral text:
 
 ```text
-#FFFFFF
-#94A3B8
-#64748B
+Primary    #FCFCFC
+Secondary  #B8C0C8
+Muted      #8C8C90
 ```
 
 Important rule:
@@ -1117,15 +1112,26 @@ Always combine color with explicit wording such as:
 
 Primary font:
 
-**Plus Jakarta Sans**
+**Lato** (bundled with the app, closest free match to the Splitwise typeface)
 
-Core hierarchy:
+Core hierarchy (sp):
 
-- Large currency values: approximately 30–36px, bold
-- Page titles: approximately 24px, bold
-- Section headings: approximately 18–20px, semibold
-- Body: approximately 14–16px
-- Supporting metadata: approximately 11–13px
+- Overall balance line: 22
+- Page titles: 22, bold
+- Group / person name: 20
+- Balance amount line: 20
+- Detail lines ("Bhavik owes you ₹79"): 16
+- Dates, labels, metadata: 14
+- Bottom navigation labels: 14
+
+Sizes:
+
+- Group tile: 72dp rounded square
+- Avatar: 48dp circle
+- Screen side padding: 16dp
+- List row vertical spacing: 20dp
+
+Lists are flat on the canvas; cards are not used for list rows.
 
 Financial amounts should have stronger visual prominence than secondary metadata.
 
@@ -1356,7 +1362,7 @@ SplitMate
 │   │
 │   ├── Create Group
 │   ├── Add Person
-│   └── Invite to Group
+│   └── Invite to Group (V2)
 │
 ├── Friends
 │   ├── Friend Details
@@ -1713,8 +1719,6 @@ Implement:
 - Create group
 - Add person
 - Group members
-- Invite links
-- Native share
 - Add expense
 - Edit/delete expense
 - Balances
@@ -2061,7 +2065,7 @@ V1 should be considered complete when a real user can:
 
 1. Create a group.
 2. Add people manually.
-3. Invite people using a share link.
+3. (Moved to V2: invite people using a share link.)
 4. Add an expense.
 5. Select the payer.
 6. Select participants.
