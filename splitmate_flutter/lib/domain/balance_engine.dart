@@ -153,6 +153,52 @@ abstract final class BalanceEngine {
     return shares;
   }
 
+  /// Splits a friend-level settle-up across the buckets (groups + non-group)
+  /// the balance actually lives in. A single groupId == null settlement would
+  /// find no non-group debt to reduce and turn into a reverse "you owe" debt.
+  ///
+  /// Paying the full net settles every bucket in its own direction. A partial
+  /// amount goes to buckets in the net direction, largest first; anything
+  /// beyond those lands in non-group. `groupId == 'non_group'` maps to null.
+  static List<SettlementAllocation> allocateSettlement({
+    required List<GroupDebtBreakdown> breakdowns,
+    required double amount,
+    required bool friendOwesUser,
+  }) {
+    String? bucketId(GroupDebtBreakdown b) => b.groupId == 'non_group' ? null : b.groupId;
+    final net = breakdowns.fold(0.0, (sum, b) => sum + b.net);
+
+    if (breakdowns.isNotEmpty && (amount - net.abs()).abs() < _epsilon) {
+      return [
+        for (final b in breakdowns)
+          SettlementAllocation(groupId: bucketId(b), friendPays: b.isOwedToUser, amount: b.amount),
+      ];
+    }
+
+    final friendPays = breakdowns.isEmpty ? friendOwesUser : net > 0;
+    final sameDirection = breakdowns.where((b) => b.isOwedToUser == friendPays).toList()
+      ..sort((a, b) => b.amount.compareTo(a.amount));
+
+    final result = <SettlementAllocation>[];
+    var remaining = amount;
+    for (final b in sameDirection) {
+      if (remaining < _epsilon) break;
+      final take = roundToTwoDecimals(math.min(remaining, b.amount));
+      result.add(SettlementAllocation(groupId: bucketId(b), friendPays: friendPays, amount: take));
+      remaining = roundToTwoDecimals(remaining - take);
+    }
+    if (remaining >= _epsilon) {
+      final i = result.indexWhere((a) => a.groupId == null);
+      if (i >= 0) {
+        final a = result[i];
+        result[i] = SettlementAllocation(groupId: null, friendPays: friendPays, amount: roundToTwoDecimals(a.amount + remaining));
+      } else {
+        result.add(SettlementAllocation(groupId: null, friendPays: friendPays, amount: remaining));
+      }
+    }
+    return result;
+  }
+
   /// Computes raw pairwise net debts from expenses, participants, and settlements.
   static List<PairwiseDebt> computePairwiseDebts({
     required List<EngineExpenseRow> expenses,

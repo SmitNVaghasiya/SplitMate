@@ -3,7 +3,6 @@
 // Images/Screenshot_20260926_04480*_Splitwise.jpg.
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -76,10 +75,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
 
   Group? _findGroup(List<Group> groups, String? id) {
     if (id == null) return null;
-    for (final g in groups) {
-      if (g.id == id) return g;
-    }
-    return null;
+    return groups.where((g) => g.id == id).firstOrNull;
   }
 
   Set<String> get _groupMemberIds {
@@ -145,13 +141,19 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
       _selectedGroupId = null;
       final friend = ref.read(friendsProvider).value?.firstWhere(
             (f) => f.person.id == widget.preselectedFriendId,
-            orElse: () => FriendBalance(person: Person(id: widget.preselectedFriendId!, displayName: 'Friend'), netBalance: 0, statusText: ''),
+            orElse: () => FriendBalance(person: Person(id: widget.preselectedFriendId!, displayName: 'Friend'), netBalance: 0),
           );
       if (friend != null) _participants = [friend.person];
     } else if (widget.preselectedGroupId != null) {
       _selectedGroupId = widget.preselectedGroupId;
       final group = _findGroup(allGroups, widget.preselectedGroupId);
       _participants = (group?.members ?? const <Person>[]).where((m) => m.id != currentUser.id).toList();
+    } else {
+      // "Ask who first": nothing preselected and not editing, so open with
+      // the "With you and" suggestions showing instead of the bare form.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) FocusScope.of(context).requestFocus(_withYouAndFocusNode);
+      });
     }
   }
 
@@ -304,7 +306,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _iconButton(icon: Icons.receipt_long, onTap: _pickCategory),
+                  _iconTile(icon: categoryIcon(_selectedCategory), onTap: _pickCategory),
                   const SizedBox(width: 16),
                   Expanded(
                     child: TextField(
@@ -326,21 +328,13 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _iconButton(icon: Icons.currency_rupee, onTap: null),
+                  const SizedBox(width: 44),
                   const SizedBox(width: 16),
                   Expanded(
-                    child: TextField(
+                    child: AmountField(
                       key: const Key('amountField'),
                       controller: _amountController,
                       onChanged: (_) => setState(() {}),
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      inputFormatters: [_DecimalInputFormatter()],
-                      style: textTheme.displaySmall?.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.bold),
-                      decoration: const InputDecoration(
-                        hintText: '0',
-                        enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: AppColors.border)),
-                        focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: AppColors.brand)),
-                      ),
                     ),
                   ),
                 ],
@@ -352,9 +346,9 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                 runSpacing: 8,
                 children: [
                   Text('Paid by', style: textTheme.bodyLarge?.copyWith(color: AppColors.textPrimary)),
-                  _outlinedButton(payerLabel, () => _openPaidBy(allInvolved), key: const Key('paidByButton')),
+                  _pillButton(payerLabel, () => _openPaidBy(allInvolved), key: const Key('paidByButton')),
                   Text('and split', style: textTheme.bodyLarge?.copyWith(color: AppColors.textPrimary)),
-                  _outlinedButton(_splitTypeLabels[_splitType] ?? 'equally', () => _openAdjustSplit(allInvolved), key: const Key('splitButton')),
+                  _pillButton(_splitTypeLabels[_splitType] ?? 'equally', () => _openAdjustSplit(allInvolved), key: const Key('splitButton')),
                 ],
               ),
             ],
@@ -365,41 +359,61 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
     );
   }
 
-  Widget _iconButton({required IconData icon, VoidCallback? onTap}) {
+  // Filled rounded surface tile for the category icon (replaces the old
+  // bordered 44x44 square for a softer, Splitwise-like look).
+  Widget _iconTile({required IconData icon, VoidCallback? onTap}) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(12),
       child: Container(
         width: 44,
         height: 44,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          border: Border.all(color: AppColors.border),
-          borderRadius: BorderRadius.circular(10),
+          color: AppColors.surfaceElevated,
+          borderRadius: BorderRadius.circular(12),
         ),
-        child: Icon(icon, color: AppColors.textSecondary),
+        child: Icon(icon, color: AppColors.brand),
       ),
     );
   }
 
-  Widget _outlinedButton(String label, VoidCallback onTap, {Key? key}) {
-    return OutlinedButton(
+  // Subtle filled pill for "paid by" / "split" — brand-colored text on a
+  // surfaceElevated background, no outline.
+  Widget _pillButton(String label, VoidCallback onTap, {Key? key}) {
+    return FilledButton(
       key: key,
       onPressed: onTap,
-      style: OutlinedButton.styleFrom(
-        foregroundColor: AppColors.textPrimary,
-        side: const BorderSide(color: AppColors.border),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      style: FilledButton.styleFrom(
+        backgroundColor: AppColors.surfaceElevated,
+        foregroundColor: AppColors.brand,
+        textStyle: const TextStyle(fontWeight: FontWeight.w600),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        elevation: 0,
       ),
       child: Text(label),
     );
+  }
+
+  bool get _isToday {
+    final now = DateTime.now();
+    return _date.year == now.year && _date.month == now.month && _date.day == now.day;
+  }
+
+  String _dateLabel() {
+    if (_isToday) return 'Today';
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    return '${months[_date.month - 1]} ${_date.day}';
   }
 
   Widget _bottomBar(TextTheme textTheme, Group? selectedGroup) {
     return Material(
       color: AppColors.surface,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         child: Row(
           children: [
             Expanded(
@@ -424,7 +438,11 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                 ),
               ),
             ),
-            IconButton(onPressed: _pickDate, icon: const Icon(Icons.calendar_today_outlined, color: AppColors.brand)),
+            TextButton.icon(
+              onPressed: _pickDate,
+              icon: const Icon(Icons.calendar_today_outlined, color: AppColors.brand, size: 18),
+              label: Text(_dateLabel(), style: const TextStyle(color: AppColors.brand)),
+            ),
             IconButton(onPressed: _editNote, icon: const Icon(Icons.notes, color: AppColors.brand)),
           ],
         ),
@@ -621,18 +639,5 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
     );
     if (mounted) setState(() => _saving = false);
     if (!ok) return;
-  }
-}
-
-// Mirrors the Kotlin amount field's `^\d*\.?\d{0,2}$` regex guard.
-class _DecimalInputFormatter extends TextInputFormatter {
-  static final _pattern = RegExp(r'^\d*\.?\d{0,2}$');
-
-  @override
-  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
-    if (newValue.text.isEmpty || _pattern.hasMatch(newValue.text)) {
-      return newValue;
-    }
-    return oldValue;
   }
 }

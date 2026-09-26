@@ -45,7 +45,6 @@ class Group {
     required this.members,
     required this.memberCount,
     required this.userNetBalance,
-    required this.userStatusText,
     this.userDebts = const [],
     this.lastActivityMillis,
     required this.createdAt,
@@ -60,7 +59,6 @@ class Group {
   final List<Person> members;
   final int memberCount;
   final double userNetBalance;
-  final String userStatusText;
 
   // Only debts where the current user is fromPerson or toPerson, sorted by
   // amount desc. Used to render the "Name owes you ₹X" lines on the row.
@@ -171,20 +169,21 @@ class GroupDebtBreakdown {
   final String groupName;
   final double amount;
   final bool isOwedToUser;
+
+  // Signed like every other balance: positive = friend owes the user.
+  double get net => isOwedToUser ? amount : -amount;
 }
 
 class FriendBalance {
   const FriendBalance({
     required this.person,
     required this.netBalance,
-    required this.statusText,
     this.groupBreakdowns = const [],
   });
 
   // netBalance > 0 means friend owes user; < 0 means user owes friend
   final Person person;
   final double netBalance;
-  final String statusText;
   final List<GroupDebtBreakdown> groupBreakdowns;
 }
 
@@ -268,4 +267,11 @@ class SettlementActivityItem implements ActivityItem {
 
   @override
   int get dateMillis => settlement.dateMillis;
+}
+
+// Digits only, last 10 kept (Indian numbers), so "+91 98765 43210" and
+// "9876543210" compare equal. Single source for the phone de-dup rule.
+String normalizePhone(String raw) {
+  final digits = raw.replaceAll(RegExp(r'\D'), '');
+  return digits.length > 10 ? digits.substring(digits.length - 10) : digits;
 }

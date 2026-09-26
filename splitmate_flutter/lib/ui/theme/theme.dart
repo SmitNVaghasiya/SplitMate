@@ -58,7 +58,23 @@ ThemeData buildAppTheme() {
       elevation: 0,
       scrolledUnderElevation: 0,
     ),
-    dividerTheme: const DividerThemeData(color: AppColors.border, thickness: 1),
+    dividerTheme: const DividerThemeData(color: AppColors.border, thickness: 1, space: 1),
+    // Chips (With-you-and people, payment method) and list rows get their
+    // look here so screens don't restyle them one by one.
+    chipTheme: const ChipThemeData(
+      backgroundColor: AppColors.surfaceElevated,
+      selectedColor: AppColors.brand,
+      labelStyle: TextStyle(fontFamily: _font, color: AppColors.textPrimary, fontSize: 14),
+      secondaryLabelStyle: TextStyle(fontFamily: _font, color: AppColors.canvas, fontSize: 14),
+      deleteIconColor: AppColors.textSecondary,
+      side: BorderSide.none,
+      shape: StadiumBorder(),
+    ),
+    listTileTheme: const ListTileThemeData(
+      textColor: AppColors.textPrimary,
+      iconColor: AppColors.textSecondary,
+      contentPadding: EdgeInsets.symmetric(horizontal: 16),
+    ),
     dialogTheme: const DialogThemeData(backgroundColor: AppColors.surface),
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: AppColors.surface,

@@ -88,7 +88,7 @@ class _GroupDetailBody extends ConsumerWidget {
                     final member = members[index];
                     return Column(
                       children: [
-                        UserAvatar(name: member.displayName, size: 44),
+                        UserAvatar.person(member, size: 44),
                         const SizedBox(height: 4),
                         Text(member.displayName,
                             style: text.labelSmall!.copyWith(color: AppColors.textSecondary)),
@@ -399,7 +399,7 @@ class _GuestRow extends ConsumerWidget {
       ),
       child: Row(
         children: [
-          UserAvatar(name: guest.displayName, size: 40, backgroundColor: parseHexColor(guest.avatarColorHex)),
+          UserAvatar.person(guest, size: 40),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

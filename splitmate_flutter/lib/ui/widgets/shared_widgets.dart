@@ -2,11 +2,13 @@
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../domain/models.dart';
+import '../format.dart';
 import '../router.dart';
 import '../theme/colors.dart';
+
+export '../format.dart';
 
 class UserAvatar extends StatelessWidget {
   const UserAvatar({
@@ -15,6 +17,11 @@ class UserAvatar extends StatelessWidget {
     this.size = 48,
     this.backgroundColor = AppColors.brand,
   });
+
+  // Preferred: the person's own avatar color, so they look the same everywhere.
+  UserAvatar.person(Person person, {super.key, this.size = 48})
+      : name = person.displayName,
+        backgroundColor = parseHexColor(person.avatarColorHex);
 
   final String name;
   final double size;
@@ -47,64 +54,6 @@ class UserAvatar extends StatelessWidget {
   }
 }
 
-class BalanceSummaryCard extends StatelessWidget {
-  const BalanceSummaryCard({super.key, required this.summary});
-
-  final OverallBalanceSummary summary;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final amountStyle = text.titleLarge!.copyWith(fontWeight: FontWeight.w700);
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 20),
-      decoration: _cardDecoration(16),
-      child: IntrinsicHeight(
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('You are owed', style: text.bodyMedium!.copyWith(color: AppColors.textSecondary)),
-                  const SizedBox(height: 4),
-                  Text(
-                    '₹${formatCurrency(summary.owedToUser)}',
-                    style: amountStyle.copyWith(
-                      color: summary.owedToUser > 0 ? AppColors.owedText : AppColors.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const VerticalDivider(width: 1, color: AppColors.border),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(left: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('You owe', style: text.bodyMedium!.copyWith(color: AppColors.textSecondary)),
-                    const SizedBox(height: 4),
-                    Text(
-                      '₹${formatCurrency(summary.userOwes)}',
-                      style: amountStyle.copyWith(
-                        color: summary.userOwes > 0 ? AppColors.oweText : AppColors.textPrimary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class FriendRowItem extends StatelessWidget {
   const FriendRowItem({super.key, required this.friend, required this.onTap});
 
@@ -114,39 +63,63 @@ class FriendRowItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final net = friend.netBalance;
+    final color = balanceColor(net);
+    final label = balanceLabel(net);
 
-    return _CardTile(
-      radius: 14,
-      padding: const EdgeInsets.all(14),
+    const maxSubLines = 2;
+    final breakdowns = friend.groupBreakdowns;
+    final shownBreakdowns = breakdowns.take(maxSubLines).toList();
+    final extraCount = breakdowns.length - shownBreakdowns.length;
+
+    return InkWell(
       onTap: onTap,
-      child: Row(
-        children: [
-          UserAvatar(
-            name: friend.person.displayName,
-            backgroundColor: parseHexColor(friend.person.avatarColorHex),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            UserAvatar.person(friend.person),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(friend.person.displayName,
+                      style: text.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  for (final breakdown in shownBreakdowns) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      'In ${breakdown.groupName}: ${balanceLabel(breakdown.net)} ${money(breakdown.amount)}',
+                      style: text.bodySmall!.copyWith(color: AppColors.textMuted),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                  if (extraCount > 0) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      'Plus $extraCount more balance${extraCount == 1 ? '' : 's'}',
+                      style: text.bodySmall!.copyWith(color: AppColors.textMuted),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text(friend.person.displayName,
-                    style: text.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
-                if (friend.groupBreakdowns.isNotEmpty)
-                  Text('${friend.groupBreakdowns.length} shared groups',
-                      style: text.bodySmall!.copyWith(color: AppColors.textMuted)),
+                Text(label, style: text.bodySmall!.copyWith(color: color)),
+                const SizedBox(height: 2),
+                Text(
+                  money(net),
+                  style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700, color: color),
+                ),
               ],
             ),
-          ),
-          const SizedBox(width: 8),
-          _BalanceColumn(
-            amount: friend.netBalance,
-            positiveLabel: 'owes you',
-            negativeLabel: 'you owe',
-            zeroLabel: 'settled up',
-            amountStyle: text.titleMedium!,
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -164,8 +137,6 @@ class ExpenseRowItem extends StatelessWidget {
     final payer = expense.payer.isCurrentUser ? 'You' : expense.payer.displayName;
 
     return _CardTile(
-      radius: 14,
-      padding: const EdgeInsets.all(14),
       onTap: onTap,
       child: Row(
         children: [
@@ -178,7 +149,7 @@ class ExpenseRowItem extends StatelessWidget {
                 Text(expense.description,
                     style: text.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
                 const SizedBox(height: 2),
-                Text('$payer paid ₹${formatCurrency(expense.amount)}',
+                Text('$payer paid ${money(expense.amount)}',
                     style: text.bodySmall!.copyWith(color: AppColors.textSecondary)),
               ],
             ),
@@ -207,8 +178,6 @@ class SettlementRowItem extends StatelessWidget {
     final text = Theme.of(context).textTheme;
 
     return _CardTile(
-      radius: 14,
-      padding: const EdgeInsets.all(14),
       child: Row(
         children: [
           const _IconBadge(icon: Icons.check_circle, size: 48, iconSize: 24, radius: 10),
@@ -227,7 +196,7 @@ class SettlementRowItem extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Text(
-            '₹${formatCurrency(settlement.amount)}',
+            money(settlement.amount),
             style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700, color: AppColors.owedText),
           ),
         ],
@@ -416,24 +385,18 @@ Future<bool> runAction(
   }
 }
 
+// Flat tappable list row (Splitwise style, no card border).
 class _CardTile extends StatelessWidget {
-  const _CardTile({required this.child, required this.radius, required this.padding, this.onTap});
+  const _CardTile({required this.child, this.onTap});
 
   final Widget child;
-  final double radius;
-  final EdgeInsets padding;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(radius),
-        side: const BorderSide(color: AppColors.border),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(onTap: onTap, child: Padding(padding: padding, child: child)),
+    return InkWell(
+      onTap: onTap,
+      child: Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: child),
     );
   }
 }
@@ -489,35 +452,13 @@ class _BalanceColumn extends StatelessWidget {
       children: [
         Text(label, style: Theme.of(context).textTheme.labelSmall!.copyWith(color: color)),
         Text(
-          amount.abs() > 0.01 ? '₹${formatCurrency(amount.abs())}' : '₹0',
+          money(amount),
           style: amountStyle.copyWith(fontWeight: FontWeight.w700, color: color),
         ),
       ],
     );
   }
 }
-
-BoxDecoration _cardDecoration(double radius) => BoxDecoration(
-      color: AppColors.surface,
-      borderRadius: BorderRadius.circular(radius),
-      border: Border.all(color: AppColors.border),
-    );
-
-// Positive = money coming to the user, negative = user owes.
-Color balanceColor(double amount) {
-  if (amount > 0.01) return AppColors.owedText;
-  if (amount < -0.01) return AppColors.oweText;
-  return AppColors.textMuted;
-}
-
-final _wholeFormat = NumberFormat('#,##0', 'en_US');
-final _decimalFormat = NumberFormat('#,##0.00', 'en_US');
-
-String formatCurrency(double amount) =>
-    amount % 1 == 0 ? _wholeFormat.format(amount) : _decimalFormat.format(amount);
-
-String formatDate(int millis) =>
-    DateFormat('MMM d', 'en_US').format(DateTime.fromMillisecondsSinceEpoch(millis));
 
 IconData groupIcon(String iconName) {
   switch (iconName.toLowerCase()) {
@@ -558,4 +499,84 @@ Color parseHexColor(String hex) {
   final value = int.tryParse(hex.replaceFirst('#', ''), radix: 16);
   if (value == null) return AppColors.brand;
   return Color(hex.length <= 7 ? 0xFF000000 | value : value);
+}
+
+// Money input used by Add expense, Settle up and Add money: ₹ prefix,
+// max 2 decimals, underline style.
+class AmountField extends StatelessWidget {
+  const AmountField({
+    super.key,
+    required this.controller,
+    this.onChanged,
+    this.center = false,
+    this.autofocus = false,
+  });
+
+  final TextEditingController controller;
+  final ValueChanged<String>? onChanged;
+  final bool center;
+  final bool autofocus;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.displaySmall!.copyWith(fontWeight: FontWeight.w700);
+    return TextField(
+      controller: controller,
+      onChanged: onChanged,
+      autofocus: autofocus,
+      textAlign: center ? TextAlign.center : TextAlign.start,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: [AmountInputFormatter()],
+      style: style,
+      decoration: InputDecoration(
+        hintText: '0.00',
+        prefixText: '₹ ',
+        prefixStyle: style.copyWith(color: AppColors.textSecondary),
+        enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: AppColors.border)),
+        focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: AppColors.brand, width: 2)),
+      ),
+    );
+  }
+}
+
+// "Name in SplitMate" confirm step after picking a device contact; the name
+// stays editable (e.g. "Rajkumar" saved as "Raj"). Returns null when cancelled.
+Future<String?> showContactNameDialog(BuildContext context, {required String name, required String phone}) {
+  final controller = TextEditingController(text: name);
+  return showDialog<String>(
+    context: context,
+    builder: (dialogContext) {
+      void submit() {
+        final value = controller.text.trim();
+        if (value.isNotEmpty) Navigator.of(dialogContext).pop(value);
+      }
+
+      return AlertDialog(
+        title: const Text('Name in SplitMate'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: controller,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(labelText: 'Name'),
+              onSubmitted: (_) => submit(),
+            ),
+            const SizedBox(height: 10),
+            Text(phone, style: const TextStyle(color: AppColors.textMuted)),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(onPressed: submit, child: const Text('Add')),
+        ],
+      );
+    },
+  );
 }

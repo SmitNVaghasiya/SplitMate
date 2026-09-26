@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/contacts_service.dart';
+import '../../domain/models.dart';
 import '../../providers/providers.dart';
 import '../router.dart';
 import '../theme/colors.dart';
@@ -63,7 +64,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     );
     if (picked == null || !mounted) return;
 
-    final name = await _showContactNameDialog(context, picked);
+    final name = await showContactNameDialog(context, name: picked.name, phone: picked.phone);
     if (name == null || !mounted) return;
 
     await runAction(
@@ -124,20 +125,8 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
                   children: [
                     Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Relationships',
-                            style: text.titleMedium!.copyWith(fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-                          ),
-                          Text(
-                            '${filteredFriends.length} people',
-                            style: text.bodySmall!.copyWith(color: AppColors.textMuted),
-                          ),
-                        ],
-                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: _OverallBalanceLine(friends: friends, text: text),
                     ),
                     if (filteredFriends.isEmpty)
                       Padding(
@@ -169,14 +158,14 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
                     else
                       Column(
                         children: [
-                          for (final friend in filteredFriends)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 10),
-                              child: FriendRowItem(
-                                friend: friend,
-                                onTap: () => context.push(Routes.friendDetail(friend.person.id)),
-                              ),
+                          for (final friend in filteredFriends) ...[
+                            FriendRowItem(
+                              friend: friend,
+                              onTap: () => context.push(Routes.friendDetail(friend.person.id)),
                             ),
+                            if (friend != filteredFriends.last)
+                              const Divider(height: 1, color: AppColors.border),
+                          ],
                         ],
                       ),
                   ],
@@ -190,52 +179,43 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   }
 }
 
-// Keeps only the last 10 digits, matching the repository's own phone
-// normalization, so contacts already saved as friends are hidden here.
-String _normalizePhone(String phone) {
-  final digits = phone.replaceAll(RegExp(r'\D'), '');
-  return digits.length <= 10 ? digits : digits.substring(digits.length - 10);
-}
+// Big top line, à la Splitwise's Groups tab: "Overall, you are owed ₹X" /
+// "you owe ₹Y" (both shown together when both are nonzero), or "settled up".
+class _OverallBalanceLine extends StatelessWidget {
+  const _OverallBalanceLine({required this.friends, required this.text});
 
-Future<String?> _showContactNameDialog(BuildContext context, DeviceContact contact) {
-  final controller = TextEditingController(text: contact.name);
-  return showDialog<String>(
-    context: context,
-    builder: (dialogContext) {
-      final text = Theme.of(dialogContext).textTheme;
-      return AlertDialog(
-        title: Text('Name in SplitMate', style: text.titleLarge),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              controller: controller,
-              autofocus: true,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(labelText: 'Name'),
-            ),
-            const SizedBox(height: 10),
-            Text(contact.phone, style: text.bodyMedium!.copyWith(color: AppColors.textMuted)),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final name = controller.text.trim();
-              if (name.isNotEmpty) Navigator.of(dialogContext).pop(name);
-            },
-            child: const Text('Add'),
-          ),
+  final List<FriendBalance> friends;
+  final TextTheme text;
+
+  @override
+  Widget build(BuildContext context) {
+    var owedToUser = 0.0;
+    var userOwes = 0.0;
+    for (final friend in friends) {
+      if (friend.netBalance > 0.01) owedToUser += friend.netBalance;
+      if (friend.netBalance < -0.01) userOwes += -friend.netBalance;
+    }
+
+    final style = text.headlineSmall!.copyWith(fontWeight: FontWeight.w700, color: AppColors.textPrimary);
+    final owedStyle = style.copyWith(color: AppColors.owedText);
+    final oweStyle = style.copyWith(color: AppColors.oweText);
+
+    if (owedToUser <= 0.01 && userOwes <= 0.01) {
+      return Text('You are all settled up', style: style);
+    }
+
+    return RichText(
+      text: TextSpan(
+        style: style,
+        children: [
+          const TextSpan(text: 'Overall, '),
+          if (owedToUser > 0.01) TextSpan(text: 'you are owed ${money(owedToUser)}', style: owedStyle),
+          if (owedToUser > 0.01 && userOwes > 0.01) const TextSpan(text: ' and '),
+          if (userOwes > 0.01) TextSpan(text: 'you owe ${money(userOwes)}', style: oweStyle),
         ],
-      );
-    },
-  );
+      ),
+    );
+  }
 }
 
 class _ContactPickerSheet extends StatefulWidget {
@@ -254,11 +234,11 @@ class _ContactPickerSheetState extends State<_ContactPickerSheet> {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final normalizedExisting = widget.existingPhones.map(_normalizePhone).toSet();
+    final normalizedExisting = widget.existingPhones.map(normalizePhone).toSet();
     final query = _query.trim().toLowerCase();
 
     final visible = widget.contacts
-        .where((c) => !normalizedExisting.contains(_normalizePhone(c.phone)))
+        .where((c) => !normalizedExisting.contains(normalizePhone(c.phone)))
         .where((c) => query.isEmpty || c.name.toLowerCase().contains(query))
         .toList();
 

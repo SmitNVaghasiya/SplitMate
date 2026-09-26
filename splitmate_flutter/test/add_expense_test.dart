@@ -68,7 +68,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
   });
 
-  testWidgets('Preselecting a group shows the other member as a chip', (tester) async {
+  testWidgets('Preselecting a group shows the group name chip, not member chips', (tester) async {
     await db.insertPeople([_person('me', 'You', isCurrent: true), _person('bob', 'Bob')]);
     final repo = SplitmateRepository(db);
     final groupId = await repo.createGroup(name: 'Trip', type: 'Trip', iconName: 'beach', memberIds: ['me', 'bob']);
@@ -77,7 +77,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 150));
     await tester.pump(const Duration(milliseconds: 150));
 
-    expect(find.text('Bob'), findsOneWidget);
+    expect(find.text('Trip'), findsWidgets);
+    expect(find.text('Bob'), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(milliseconds: 100));
@@ -95,7 +96,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('amountField')), '100');
     await tester.pump();
 
-    expect(find.widgetWithText(OutlinedButton, 'equally'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'equally'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('splitButton')));
     await tester.pumpAndSettle();
@@ -110,7 +111,7 @@ void main() {
     await tester.tap(find.byKey(const Key('adjustSplitConfirm')));
     await tester.pumpAndSettle();
 
-    expect(find.widgetWithText(OutlinedButton, 'by shares'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'by shares'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(milliseconds: 100));

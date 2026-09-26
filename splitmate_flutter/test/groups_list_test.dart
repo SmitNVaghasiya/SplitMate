@@ -64,7 +64,7 @@ void main() {
       final trip = groups.firstWhere((g) => g.id == groupId);
 
       expect(trip.userNetBalance, closeTo(0.0, 0.001));
-      expect(trip.userStatusText, 'Settled up');
+      expect(trip.userNetBalance, closeTo(0, 0.01));
       expect(trip.userDebts, isEmpty);
     });
 

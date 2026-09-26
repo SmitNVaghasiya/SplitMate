@@ -20,11 +20,11 @@ void main() {
 
   tearDown(() async => db.close());
 
-  group('SplitmateRepository.normalizePhone', () {
+  group('normalizePhone', () {
     test('strips non-digits and keeps the last 10 digits', () {
-      expect(SplitmateRepository.normalizePhone('+91 98765 43210'), equals('9876543210'));
-      expect(SplitmateRepository.normalizePhone('9876543210'), equals('9876543210'));
-      expect(SplitmateRepository.normalizePhone('(987) 654-3210'), equals('9876543210'));
+      expect(normalizePhone('+91 98765 43210'), equals('9876543210'));
+      expect(normalizePhone('9876543210'), equals('9876543210'));
+      expect(normalizePhone('(987) 654-3210'), equals('9876543210'));
     });
   });
 

@@ -60,18 +60,8 @@ class _FriendDetailBody extends StatelessWidget {
     final isFriendOwes = net > 0;
     final text = Theme.of(context).textTheme;
 
-    final String balanceText;
-    final Color balanceColor;
-    if (net > 0.01) {
-      balanceText = "${person.displayName} owes you ₹${formatCurrency(net)}";
-      balanceColor = AppColors.owedText;
-    } else if (net < -0.01) {
-      balanceText = "You owe ${person.displayName} ₹${formatCurrency(-net)}";
-      balanceColor = AppColors.oweText;
-    } else {
-      balanceText = "You and ${person.displayName} are settled up";
-      balanceColor = AppColors.textPrimary;
-    }
+    final balanceText = balanceSentence(net, person.displayName);
+    final balanceTextColor = net.abs() <= 0.01 ? AppColors.textPrimary : balanceColor(net);
 
     return Column(
       children: [
@@ -84,87 +74,66 @@ class _FriendDetailBody extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
             children: [
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Column(
-                  children: [
-                    UserAvatar(
-                      name: person.displayName,
-                      size: 64,
-                      backgroundColor: parseHexColor(person.avatarColorHex),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      person.displayName,
-                      style: text.headlineMedium!.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                    if (person.phone != null) ...[
-                      const SizedBox(height: 2),
-                      Text(person.phone!, style: text.bodySmall!.copyWith(color: AppColors.textMuted)),
-                    ],
-                    const SizedBox(height: 4),
-                    Text(
-                      balanceText,
-                      style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700, color: balanceColor),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 18),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: FilledButton(
-                            onPressed: () => context.push(Routes.settleUp(
-                              friendId: person.id,
-                              defaultAmount: net.abs(),
-                              isFriendOwesUser: isFriendOwes,
-                            )),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: AppColors.brand,
-                              foregroundColor: AppColors.canvas,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                            ),
-                            child: const Text('Settle Up', style: TextStyle(fontWeight: FontWeight.w700)),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => context.push(Routes.addMoney(person.id)),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.textPrimary,
-                              side: const BorderSide(color: AppColors.brand),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                            ),
-                            child: const Text('Add Money', style: TextStyle(fontWeight: FontWeight.w600)),
-                          ),
-                        ),
-                      ],
-                    ),
+              Column(
+                children: [
+                  UserAvatar.person(person, size: 64),
+                  const SizedBox(height: 10),
+                  Text(
+                    person.displayName,
+                    style: text.headlineMedium!.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  if (person.phone != null) ...[
+                    const SizedBox(height: 2),
+                    Text(person.phone!, style: text.bodySmall!.copyWith(color: AppColors.textMuted)),
                   ],
-                ),
+                  const SizedBox(height: 4),
+                  Text(
+                    balanceText,
+                    style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700, color: balanceTextColor),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: () => context.push(Routes.settleUp(
+                            friendId: person.id,
+                            defaultAmount: net.abs(),
+                            isFriendOwesUser: isFriendOwes,
+                          )),
+                          style: FilledButton.styleFrom(
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          child: const Text('Settle Up', style: TextStyle(fontWeight: FontWeight.w700)),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => context.push(Routes.addMoney(person.id)),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.textPrimary,
+                            side: const BorderSide(color: AppColors.brand),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          child: const Text('Add Money', style: TextStyle(fontWeight: FontWeight.w600)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
               if (friendBalance.groupBreakdowns.isNotEmpty) ...[
-                const SizedBox(height: 16),
+                const SizedBox(height: 24),
                 Text(
                   'Group Breakdown',
                   style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700),
                 ),
-                const SizedBox(height: 16),
                 for (final breakdown in friendBalance.groupBreakdowns) ...[
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.border),
-                    ),
+                  const Divider(height: 1, color: AppColors.border),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
@@ -181,7 +150,7 @@ class _FriendDetailBody extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          '₹${formatCurrency(breakdown.amount)}',
+                          money(breakdown.amount),
                           style: text.titleMedium!.copyWith(
                             fontWeight: FontWeight.w700,
                             color: breakdown.isOwedToUser ? AppColors.owedText : AppColors.oweText,
@@ -190,7 +159,6 @@ class _FriendDetailBody extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (breakdown != friendBalance.groupBreakdowns.last) const SizedBox(height: 16),
                 ],
               ],
               // "Add Expense with <name>" is now the AddExpenseFab on this

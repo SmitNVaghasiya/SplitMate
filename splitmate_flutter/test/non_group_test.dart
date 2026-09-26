@@ -69,7 +69,6 @@ void main() {
       expect(balances.length, 1);
       expect(balances.first.person.id, 'alice');
       expect(balances.first.netBalance, closeTo(60.0, 0.01));
-      expect(balances.first.statusText, contains('Owes you'));
     });
 
     test('group expenses are excluded from non-group streams', () async {
@@ -140,7 +139,6 @@ void main() {
       expect(balances.length, 1);
       expect(balances.first.person.id, 'carol');
       expect(balances.first.netBalance, closeTo(0.0, 0.01));
-      expect(balances.first.statusText, 'Settled up');
     });
   });
 }

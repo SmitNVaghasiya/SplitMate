@@ -158,7 +158,7 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
                       icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
                     ),
                     Expanded(
-                      child: Text('Adjust split', style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+                      child: Text('Adjust split', style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
                     ),
                     IconButton(
                       key: const Key('adjustSplitConfirm'),
@@ -205,7 +205,7 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
           child: Column(
             children: [
-              Text(title, style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+              Text(title, style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
               const SizedBox(height: 6),
               Text(hint, textAlign: TextAlign.center, style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary)),
             ],
@@ -235,8 +235,8 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
             value: _equalChecked[person.id] == true,
             onChanged: (v) => setState(() => _equalChecked[person.id] = v ?? false),
             activeColor: AppColors.brand,
-            title: Text(person.isCurrentUser ? 'You' : person.displayName, style: const TextStyle(color: AppColors.textPrimary)),
-            secondary: UserAvatar(name: person.displayName, backgroundColor: parseHexColor(person.avatarColorHex)),
+            title: Text(person.isCurrentUser ? 'You' : person.displayName),
+            secondary: UserAvatar.person(person),
           ),
       ],
       footer: Row(
@@ -244,13 +244,13 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
         children: [
           Column(
             children: [
-              Text('₹${formatCurrency(perPerson)}/person', style: textTheme.titleMedium?.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.bold)),
+              Text('${money(perPerson)}/person', style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
               Text('(${_equalIds.length} people)', style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary)),
             ],
           ),
           Row(
             children: [
-              const Text('All', style: TextStyle(color: AppColors.textPrimary)),
+              const Text('All'),
               Checkbox(
                 value: allChecked,
                 activeColor: AppColors.brand,
@@ -277,16 +277,16 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
       rows: [
         for (final person in widget.people)
           ListTile(
-            leading: UserAvatar(name: person.displayName, backgroundColor: parseHexColor(person.avatarColorHex)),
-            title: Text(person.isCurrentUser ? 'You' : person.displayName, style: const TextStyle(color: AppColors.textPrimary)),
+            leading: UserAvatar.person(person),
+            title: Text(person.isCurrentUser ? 'You' : person.displayName),
             trailing: SizedBox(width: 100, child: _moneyField(_exact(person.id))),
           ),
       ],
       footer: Column(
         children: [
-          Text('₹${formatCurrency(assigned)} of ₹${formatCurrency(widget.totalAmount)}',
-              style: textTheme.titleMedium?.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.bold)),
-          Text('₹${formatCurrency(remaining.abs())} left',
+          Text('${money(assigned)} of ${money(widget.totalAmount)}',
+              style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+          Text('${money(remaining.abs())} left',
               style: textTheme.bodySmall?.copyWith(color: remaining.abs() < 0.01 ? AppColors.brand : AppColors.oweText)),
         ],
       ),
@@ -309,15 +309,15 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
       rows: [
         for (final person in widget.people)
           ListTile(
-            leading: UserAvatar(name: person.displayName, backgroundColor: parseHexColor(person.avatarColorHex)),
-            title: Text(person.isCurrentUser ? 'You' : person.displayName, style: const TextStyle(color: AppColors.textPrimary)),
-            subtitle: Text('₹${formatCurrency(computed[person.id] ?? 0.0)}', style: const TextStyle(color: AppColors.textMuted)),
+            leading: UserAvatar.person(person),
+            title: Text(person.isCurrentUser ? 'You' : person.displayName),
+            subtitle: Text(money(computed[person.id] ?? 0.0), style: const TextStyle(color: AppColors.textMuted)),
             trailing: SizedBox(width: 80, child: _moneyField(_percent(person.id), suffix: '%')),
           ),
       ],
       footer: Column(
         children: [
-          Text('${_pctFmt(totalPct)}% of 100%', style: textTheme.titleMedium?.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.bold)),
+          Text('${_pctFmt(totalPct)}% of 100%', style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
           Text('${_pctFmt(remaining.abs())}% left',
               style: textTheme.bodySmall?.copyWith(color: remaining.abs() < 0.01 ? AppColors.brand : AppColors.oweText)),
         ],
@@ -340,14 +340,14 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
       rows: [
         for (final person in widget.people)
           ListTile(
-            leading: UserAvatar(name: person.displayName, backgroundColor: parseHexColor(person.avatarColorHex)),
-            title: Text(person.isCurrentUser ? 'You' : person.displayName, style: const TextStyle(color: AppColors.textPrimary)),
-            subtitle: Text('₹${formatCurrency(computed[person.id] ?? 0.0)}', style: const TextStyle(color: AppColors.textMuted)),
+            leading: UserAvatar.person(person),
+            title: Text(person.isCurrentUser ? 'You' : person.displayName),
+            subtitle: Text(money(computed[person.id] ?? 0.0), style: const TextStyle(color: AppColors.textMuted)),
             trailing: SizedBox(width: 80, child: _moneyField(_shares(person.id), decimal: false, key: Key('sharesField_${person.id}'))),
           ),
       ],
       footer: Text('${_pctFmt(totalShares)} total shares',
-          style: textTheme.titleMedium?.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.bold)),
+          style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
     );
   }
 
@@ -365,9 +365,9 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
       rows: [
         for (final person in widget.people)
           ListTile(
-            leading: UserAvatar(name: person.displayName, backgroundColor: parseHexColor(person.avatarColorHex)),
-            title: Text(person.isCurrentUser ? 'You' : person.displayName, style: const TextStyle(color: AppColors.textPrimary)),
-            subtitle: Text('₹${formatCurrency(computed[person.id] ?? 0.0)}', style: const TextStyle(color: AppColors.textMuted)),
+            leading: UserAvatar.person(person),
+            title: Text(person.isCurrentUser ? 'You' : person.displayName),
+            subtitle: Text(money(computed[person.id] ?? 0.0), style: const TextStyle(color: AppColors.textMuted)),
             trailing: SizedBox(width: 100, child: _moneyField(_adjust(person.id), allowNegative: true)),
           ),
       ],
@@ -385,7 +385,6 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
       controller: controller,
       textAlign: TextAlign.right,
       keyboardType: TextInputType.numberWithOptions(decimal: decimal, signed: allowNegative),
-      style: const TextStyle(color: AppColors.textPrimary),
       decoration: InputDecoration(
         prefixText: suffix == null ? '₹ ' : null,
         suffixText: suffix,

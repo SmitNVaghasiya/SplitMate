@@ -54,7 +54,7 @@ class PaidByScreen extends StatelessWidget {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        UserAvatar(name: person.displayName, backgroundColor: parseHexColor(person.avatarColorHex)),
+                        UserAvatar.person(person),
                         const SizedBox(height: 4),
                         Text(
                           person.isCurrentUser ? 'You' : person.displayName,
@@ -74,7 +74,7 @@ class PaidByScreen extends StatelessWidget {
                 children: [
                   for (final person in people)
                     ListTile(
-                      leading: UserAvatar(name: person.displayName, backgroundColor: parseHexColor(person.avatarColorHex)),
+                      leading: UserAvatar.person(person),
                       title: Text(
                         person.isCurrentUser ? 'You' : person.displayName,
                         style: const TextStyle(color: AppColors.textPrimary),
@@ -201,7 +201,7 @@ class _EnterPaidAmountsScreenState extends State<_EnterPaidAmountsScreen> {
                 children: [
                   for (final person in widget.people)
                     ListTile(
-                      leading: UserAvatar(name: person.displayName, backgroundColor: parseHexColor(person.avatarColorHex)),
+                      leading: UserAvatar.person(person),
                       title: Text(
                         person.isCurrentUser ? 'You' : person.displayName,
                         style: const TextStyle(color: AppColors.textPrimary),

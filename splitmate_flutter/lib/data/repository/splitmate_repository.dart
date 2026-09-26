@@ -57,8 +57,6 @@ class SplitmateRepository {
         groupId: row.groupId,
       );
 
-  String _fmt(double amount) =>
-      amount % 1.0 == 0.0 ? amount.toStringAsFixed(0) : amount.toStringAsFixed(2);
 
   // paid_user − share_user, with the legacy fallback: if no participant row of
   // this expense recorded a paidAmount, the expense's payerPersonId is treated
@@ -151,11 +149,6 @@ class SplitmateRepository {
             if (d.fromPerson.id == currentUserId) userOwes += d.amount;
           }
           final userNet = BalanceEngine.roundToTwoDecimals(owedToUser - userOwes);
-          final statusText = userNet > 0.01
-              ? 'You are owed ₹${_fmt(userNet)}'
-              : userNet < -0.01
-                  ? 'You owe ₹${_fmt(-userNet)}'
-                  : 'Settled up';
 
           final userDebts = debts
               .where((d) =>
@@ -174,7 +167,7 @@ class SplitmateRepository {
             id: g.id, name: g.name, type: g.type, iconName: g.iconName,
             inviteCode: g.inviteCode, simplifyDebts: g.simplifyDebts,
             members: groupMembers, memberCount: groupMembers.length,
-            userNetBalance: userNet, userStatusText: statusText,
+            userNetBalance: userNet,
             userDebts: userDebts, lastActivityMillis: lastActivityMillis,
             createdAt: g.createdAt,
           );
@@ -262,9 +255,8 @@ class SplitmateRepository {
           }
 
           final netBalance = BalanceEngine.roundToTwoDecimals(friendOwesUser - userOwesFriend);
-          final statusText = netBalance > 0.01 ? 'Owes you ₹${_fmt(netBalance)}' : netBalance < -0.01 ? 'You owe ₹${_fmt(-netBalance)}' : 'Settled up';
 
-          return FriendBalance(person: _toPerson(friendRow), netBalance: netBalance, statusText: statusText, groupBreakdowns: breakdowns);
+          return FriendBalance(person: _toPerson(friendRow), netBalance: netBalance, groupBreakdowns: breakdowns);
         }).toList();
       },
     );
@@ -527,6 +519,36 @@ class SplitmateRepository {
     ));
   }
 
+  // Friend-level settle up (from the friend page): one settlement per bucket
+  // the balance lives in, see BalanceEngine.allocateSettlement.
+  Future<void> settleUpWithFriend({
+    required String friendId,
+    required String currentUserId,
+    required List<GroupDebtBreakdown> breakdowns,
+    required double amount,
+    required bool friendOwesUser,
+    String paymentMethod = 'Cash',
+    String? note,
+  }) {
+    final allocations = BalanceEngine.allocateSettlement(
+      breakdowns: breakdowns,
+      amount: amount,
+      friendOwesUser: friendOwesUser,
+    );
+    return _db.transaction(() async {
+      for (final a in allocations) {
+        await recordSettlement(
+          groupId: a.groupId,
+          fromPersonId: a.friendPays ? friendId : currentUserId,
+          toPersonId: a.friendPays ? currentUserId : friendId,
+          amount: a.amount,
+          paymentMethod: paymentMethod,
+          note: note,
+        );
+      }
+    });
+  }
+
   Future<String> createGroup({
     required String name,
     required String type,
@@ -574,13 +596,6 @@ class SplitmateRepository {
 
   Stream<List<PeopleRow>> get allPeopleStream => _db.watchAllPeople();
   Stream<List<GroupRow>> get allGroupsStream => _db.watchAllGroups();
-
-  // Normalizes a phone number to digits only, keeping the last 10 (Indian
-  // numbers), so "+91 98765 43210" and "9876543210" compare equal.
-  static String normalizePhone(String phone) {
-    final digits = phone.replaceAll(RegExp(r'\D'), '');
-    return digits.length > 10 ? digits.substring(digits.length - 10) : digits;
-  }
 
   // Reuses the person with this phone (normalized) or creates one. Returns the id.
   Future<String> addOrGetPersonByPhone({required String name, required String phone}) async {
@@ -742,13 +757,8 @@ class SplitmateRepository {
             }
           }
           final net = BalanceEngine.roundToTwoDecimals(owesUser - userOwes);
-          final statusText = net > 0.01
-              ? 'Owes you ₹${_fmt(net)}'
-              : net < -0.01
-                  ? 'You owe ₹${_fmt(-net)}'
-                  : 'Settled up';
 
-          result.add(FriendBalance(person: person, netBalance: net, statusText: statusText));
+          result.add(FriendBalance(person: person, netBalance: net));
         }
 
         result.sort((a, b) {

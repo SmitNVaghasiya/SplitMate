@@ -1,11 +1,13 @@
 // Port of ui/screens/SettleUpScreen.kt.
+// Splitwise-style layout (Remarks 26/09/2026): payer → receiver avatars,
+// "You paid X" / "X paid you", big amount field, no card container.
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/database/app_database.dart';
+import '../../domain/models.dart';
 import '../../providers/providers.dart';
 import '../theme/colors.dart';
 import '../widgets/shared_widgets.dart';
@@ -35,8 +37,6 @@ class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
   bool _showMoreOptions = false;
   String _paymentMethod = 'UPI';
 
-  static final _amountRegex = RegExp(r'^\d*\.?\d{0,2}$');
-
   @override
   void initState() {
     super.initState();
@@ -65,7 +65,7 @@ class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            SplitMateTopBar(title: 'Settle Up', onBack: () => context.pop()),
+            SplitMateTopBar(title: 'Settle up', onBack: () => context.pop()),
             Expanded(
               child: peopleAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
@@ -73,13 +73,7 @@ class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
                   child: Text('Failed to load friend', style: text.bodyMedium),
                 ),
                 data: (people) {
-                  PeopleRow? friend;
-                  for (final person in people) {
-                    if (person.id == widget.friendId) {
-                      friend = person;
-                      break;
-                    }
-                  }
+                  final friend = people.where((p) => p.id == widget.friendId).firstOrNull;
 
                   if (friend == null || currentUser == null) {
                     return const Center(
@@ -97,207 +91,141 @@ class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
     );
   }
 
+  void _save(PeopleRow friend, PeopleRow currentUser, double amount) {
+    final note = _noteController.text.trim();
+    final repo = ref.read(repositoryProvider);
+
+    // From a group: settle inside that group. From the friend page: spread the
+    // payment over the groups / non-group the balance actually lives in.
+    Future<void> action;
+    if (widget.groupId != null) {
+      final friendPays = widget.isFriendOwesUser;
+      action = repo.recordSettlement(
+        groupId: widget.groupId,
+        fromPersonId: friendPays ? friend.id : currentUser.id,
+        toPersonId: friendPays ? currentUser.id : friend.id,
+        amount: amount,
+        paymentMethod: _paymentMethod,
+        note: note.isEmpty ? null : note,
+      );
+    } else {
+      FriendBalance? balance;
+      for (final f in ref.read(friendsProvider).value ?? const <FriendBalance>[]) {
+        if (f.person.id == friend.id) balance = f;
+      }
+      action = repo.settleUpWithFriend(
+        friendId: friend.id,
+        currentUserId: currentUser.id,
+        breakdowns: balance?.groupBreakdowns ?? const [],
+        amount: amount,
+        friendOwesUser: widget.isFriendOwesUser,
+        paymentMethod: _paymentMethod,
+        note: note.isEmpty ? null : note,
+      );
+    }
+
+    runAction(
+      context,
+      () => action,
+      success: 'Payment recorded',
+      failure: 'Failed to record payment',
+      popOnSuccess: true,
+    );
+  }
+
   Widget _buildBody(BuildContext context, PeopleRow friend, PeopleRow currentUser) {
     final text = Theme.of(context).textTheme;
     final currentInputAmount = _currentInputAmount;
     final remainingBalance = (widget.defaultAmount - currentInputAmount).abs();
     final isValid = currentInputAmount > 0.001;
 
-    final statusText =
-        widget.isFriendOwesUser ? '${friend.displayName} owes you' : 'You owe ${friend.displayName}';
+    final friendPays = widget.isFriendOwesUser;
+    final payer = friendPays ? friend : currentUser;
+    final receiver = friendPays ? currentUser : friend;
+    final headline = friendPays ? '${friend.displayName} paid you' : 'You paid ${friend.displayName}';
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-      child: Column(
-        children: [
-          const SizedBox(height: 16),
-          UserAvatar(name: friend.displayName, size: 64),
-          const SizedBox(height: 12),
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(24, 32, 24, 16),
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            UserAvatar(name: payer.displayName, size: 64, backgroundColor: parseHexColor(payer.avatarColorHex)),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: Icon(Icons.arrow_forward, color: AppColors.textSecondary, size: 28),
+            ),
+            UserAvatar(name: receiver.displayName, size: 64, backgroundColor: parseHexColor(receiver.avatarColorHex)),
+          ],
+        ),
+        const SizedBox(height: 20),
+        Text(
+          headline,
+          textAlign: TextAlign.center,
+          style: text.titleLarge!.copyWith(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 24),
+        Center(
+          child: IntrinsicWidth(
+            child: AmountField(controller: _amountController, center: true),
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (widget.defaultAmount > 0.01)
           Text(
-            friend.displayName,
-            style: text.titleLarge!.copyWith(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 4),
-          Text(statusText, style: text.bodyMedium!.copyWith(color: AppColors.textSecondary)),
-          const SizedBox(height: 6),
-          Text(
-            '₹${formatCurrency(widget.defaultAmount)}',
-            style: text.headlineMedium!.copyWith(
-              fontWeight: FontWeight.w700,
-              fontSize: 28,
-              color: widget.isFriendOwesUser ? AppColors.owedText : AppColors.oweText,
+            remainingBalance <= 0.01 ? 'Balance will be fully settled' : '${money(remainingBalance)} will remain',
+            textAlign: TextAlign.center,
+            style: text.bodySmall!.copyWith(
+              color: remainingBalance <= 0.01 ? AppColors.brand : AppColors.textSecondary,
             ),
           ),
-          const SizedBox(height: 28),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: Column(
-              children: [
-                Text('Settlement Amount', style: text.bodySmall!.copyWith(color: AppColors.textSecondary)),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _amountController,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  textAlign: TextAlign.center,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(_amountRegex),
-                  ],
-                  style: text.headlineMedium!.copyWith(fontWeight: FontWeight.w700),
-                  decoration: InputDecoration(
-                    prefixText: '₹ ',
-                    prefixStyle: text.headlineMedium!.copyWith(
-                      color: AppColors.brand,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 24,
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(4),
-                      borderSide: const BorderSide(color: AppColors.border),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(4),
-                      borderSide: const BorderSide(color: AppColors.brand),
-                    ),
+        const SizedBox(height: 16),
+        Center(
+          child: TextButton.icon(
+            onPressed: () => setState(() => _showMoreOptions = !_showMoreOptions),
+            style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
+            icon: Icon(_showMoreOptions ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down, size: 18),
+            label: const Text('Payment method & note'),
+          ),
+        ),
+        if (_showMoreOptions) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final method in const ['UPI', 'Cash', 'Other'])
+                ChoiceChip(
+                  selected: _paymentMethod == method,
+                  onSelected: (_) => setState(() => _paymentMethod = method),
+                  label: Text(method),
+                  selectedColor: AppColors.brand,
+                  backgroundColor: AppColors.surface,
+                  labelStyle: TextStyle(
+                    color: _paymentMethod == method ? AppColors.canvas : AppColors.textSecondary,
                   ),
                 ),
-                const SizedBox(height: 10),
-                Text(
-                  remainingBalance <= 0.01
-                      ? 'Balance will be fully settled'
-                      : '₹${formatCurrency(remainingBalance)} will remain',
-                  style: text.bodySmall!.copyWith(
-                    color: remainingBalance <= 0.01 ? AppColors.brand : AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Material(
-                  color: AppColors.surfaceElevated,
-                  borderRadius: BorderRadius.circular(20),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(20),
-                    onTap: () => setState(() {
-                      _amountController.text = widget.defaultAmount.toStringAsFixed(2);
-                    }),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                      child: Text(
-                        'Settle full ₹${formatCurrency(widget.defaultAmount)}',
-                        style: text.labelMedium!.copyWith(fontWeight: FontWeight.w600, color: AppColors.brand),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            ],
           ),
-          const SizedBox(height: 16),
-          Material(
-            color: Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: () => setState(() => _showMoreOptions = !_showMoreOptions),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'More options',
-                      style: text.bodyMedium!.copyWith(fontWeight: FontWeight.w500, color: AppColors.textSecondary),
-                    ),
-                    const SizedBox(width: 4),
-                    Icon(
-                      _showMoreOptions ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
-                      color: AppColors.textSecondary,
-                      size: 18,
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _noteController,
+            decoration: const InputDecoration(hintText: 'Add optional note (e.g. GPay reference)'),
           ),
-          if (_showMoreOptions)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Payment Method', style: text.bodySmall!.copyWith(color: AppColors.textSecondary)),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      for (final method in const ['UPI', 'Cash', 'Other']) ...[
-                        FilterChip(
-                          selected: _paymentMethod == method,
-                          onSelected: (_) => setState(() => _paymentMethod = method),
-                          label: Text(method),
-                          selectedColor: AppColors.brand,
-                          backgroundColor: AppColors.surface,
-                          labelStyle: TextStyle(
-                            color: _paymentMethod == method ? AppColors.canvas : AppColors.textSecondary,
-                          ),
-                        ),
-                        if (method != 'Other') const SizedBox(width: 8),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _noteController,
-                    decoration: const InputDecoration(hintText: 'Add optional note (e.g. GPay reference)'),
-                  ),
-                ],
-              ),
-            ),
-          const SizedBox(height: 32),
-          SizedBox(
-            width: double.infinity,
-            height: 52,
-            child: FilledButton(
-              onPressed: isValid
-                  ? () {
-                      final fromId = widget.isFriendOwesUser ? friend.id : currentUser.id;
-                      final toId = widget.isFriendOwesUser ? currentUser.id : friend.id;
-                      final note = _noteController.text.trim();
-                      runAction(
-                        context,
-                        () => ref.read(repositoryProvider).recordSettlement(
-                              groupId: widget.groupId,
-                              fromPersonId: fromId,
-                              toPersonId: toId,
-                              amount: currentInputAmount,
-                              paymentMethod: _paymentMethod,
-                              note: note.isEmpty ? null : note,
-                            ),
-                        success: 'Settlement recorded successfully',
-                        failure: 'Failed to record settlement',
-                        popOnSuccess: true,
-                      );
-                    }
-                  : null,
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.brand,
-                foregroundColor: AppColors.canvas,
-                disabledBackgroundColor: AppColors.border,
-                disabledForegroundColor: AppColors.textMuted,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              ),
-              child: Text(
-                'Settle Up ₹${formatCurrency(currentInputAmount)}',
-                style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
         ],
-      ),
+        const SizedBox(height: 32),
+        SizedBox(
+          height: 52,
+          child: FilledButton(
+            onPressed: isValid ? () => _save(friend, currentUser, currentInputAmount) : null,
+            style: FilledButton.styleFrom(
+              disabledBackgroundColor: AppColors.border,
+              disabledForegroundColor: AppColors.textMuted,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+            ),
+            child: Text('Record payment', style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
+          ),
+        ),
+      ],
     );
   }
 }

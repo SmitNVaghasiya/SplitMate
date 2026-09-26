@@ -18,11 +18,6 @@ import '../theme/colors.dart';
 import 'group_widgets.dart';
 import 'shared_widgets.dart';
 
-String normalizePhone(String raw) {
-  final digits = raw.replaceAll(RegExp(r'\D'), '');
-  return digits.length > 10 ? digits.substring(digits.length - 10) : digits;
-}
-
 class WithYouAndPicker extends ConsumerStatefulWidget {
   const WithYouAndPicker({
     super.key,
@@ -118,6 +113,13 @@ class _WithYouAndPickerState extends ConsumerState<WithYouAndPicker> {
     widget.onParticipantsChanged(widget.participants.where((p) => p.id != personId).toList());
   }
 
+  // Clears the selected group but keeps any guests (participants who aren't
+  // members of that group) already added.
+  void _removeGroup() {
+    final guests = widget.participants.where((p) => widget.guestIds.contains(p.id)).toList();
+    widget.onGroupChanged(null, guests);
+  }
+
   void _pickGroup(Group group) {
     final merged = [...widget.participants];
     for (final member in group.members) {
@@ -128,31 +130,7 @@ class _WithYouAndPickerState extends ConsumerState<WithYouAndPicker> {
   }
 
   Future<void> _pickContact(DeviceContact contact) async {
-    final nameController = TextEditingController(text: contact.name);
-    final name = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Name in SplitMate'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: nameController, autofocus: true, decoration: const InputDecoration(labelText: 'Name')),
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text(contact.phone, style: const TextStyle(color: AppColors.textMuted)),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Cancel')),
-          FilledButton(
-            onPressed: nameController.text.trim().isEmpty ? null : () => Navigator.of(dialogContext).pop(nameController.text.trim()),
-            child: const Text('Add'),
-          ),
-        ],
-      ),
-    );
+    final name = await showContactNameDialog(context, name: contact.name, phone: contact.phone);
     if (name == null || name.isEmpty || !mounted) return;
     try {
       final id = await ref.read(repositoryProvider).addOrGetPersonByPhone(name: name, phone: contact.phone);
@@ -198,14 +176,30 @@ class _WithYouAndPickerState extends ConsumerState<WithYouAndPicker> {
                   ],
                 ),
               ),
-              for (final person in widget.participants)
+              // One chip for the whole group (instead of one per member); its
+              // members stay in _participants internally for split logic but
+              // are hidden here. Non-member participants are guests.
+              if (widget.selectedGroup != null)
                 Chip(
-                  label: Text(widget.guestIds.contains(person.id) ? '${person.displayName} · guest' : person.displayName),
-                  onDeleted: () => _removeParticipant(person.id),
+                  avatar: ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: GroupThumbnail(seed: widget.selectedGroup!.id, type: widget.selectedGroup!.type, size: 24),
+                  ),
+                  label: Text(widget.selectedGroup!.name),
+                  onDeleted: _removeGroup,
                   backgroundColor: AppColors.surfaceElevated,
                   labelStyle: const TextStyle(color: AppColors.textPrimary, fontSize: 13),
                   deleteIconColor: AppColors.textSecondary,
                 ),
+              for (final person in widget.participants)
+                if (widget.guestIds.contains(person.id) || widget.selectedGroup == null)
+                  Chip(
+                    label: Text(widget.guestIds.contains(person.id) ? '${person.displayName} · guest' : person.displayName),
+                    onDeleted: () => _removeParticipant(person.id),
+                    backgroundColor: AppColors.surfaceElevated,
+                    labelStyle: const TextStyle(color: AppColors.textPrimary, fontSize: 13),
+                    deleteIconColor: AppColors.textSecondary,
+                  ),
               SizedBox(
                 width: 180,
                 child: TextField(
@@ -278,7 +272,7 @@ class _WithYouAndPickerState extends ConsumerState<WithYouAndPicker> {
           _sectionHeader('Friends'),
           for (final friend in filteredFriends)
             ListTile(
-              leading: UserAvatar(name: friend.person.displayName, backgroundColor: parseHexColor(friend.person.avatarColorHex)),
+              leading: UserAvatar.person(friend.person),
               title: Text(friend.person.displayName, style: const TextStyle(color: AppColors.textPrimary)),
               onTap: () => _addParticipant(friend.person),
             ),

@@ -1,7 +1,6 @@
 // Port of ui/screens/AddMoneyScreen.kt.
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -22,8 +21,6 @@ class AddMoneyScreen extends ConsumerStatefulWidget {
 class _AddMoneyScreenState extends ConsumerState<AddMoneyScreen> {
   final _amountController = TextEditingController();
   final _noteController = TextEditingController();
-
-  static final _amountRegex = RegExp(r'^\d*\.?\d{0,2}$');
 
   @override
   void initState() {
@@ -58,13 +55,7 @@ class _AddMoneyScreenState extends ConsumerState<AddMoneyScreen> {
                   child: Text('Failed to load person', style: text.bodyMedium),
                 ),
                 data: (people) {
-                  PeopleRow? friend;
-                  for (final person in people) {
-                    if (person.id == widget.friendId) {
-                      friend = person;
-                      break;
-                    }
-                  }
+                  final friend = people.where((p) => p.id == widget.friendId).firstOrNull;
 
                   if (friend == null || currentUser == null) {
                     return const Center(
@@ -100,32 +91,7 @@ class _AddMoneyScreenState extends ConsumerState<AddMoneyScreen> {
           const SizedBox(height: 6),
           Text('Record payment received', style: text.bodyLarge!.copyWith(color: AppColors.textSecondary)),
           const SizedBox(height: 36),
-          TextField(
-            controller: _amountController,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            textAlign: TextAlign.center,
-            inputFormatters: [
-              FilteringTextInputFormatter.allow(_amountRegex),
-            ],
-            style: text.headlineLarge!.copyWith(fontWeight: FontWeight.w700, fontSize: 36),
-            decoration: InputDecoration(
-              hintText: '0.00',
-              prefixText: '₹ ',
-              prefixStyle: text.headlineLarge!.copyWith(
-                color: AppColors.brand,
-                fontWeight: FontWeight.w700,
-                fontSize: 32,
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(4),
-                borderSide: const BorderSide(color: AppColors.border),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(4),
-                borderSide: const BorderSide(color: AppColors.brand),
-              ),
-            ),
-          ),
+          AmountField(controller: _amountController, center: true),
           const SizedBox(height: 18),
           TextField(
             controller: _noteController,
@@ -156,14 +122,12 @@ class _AddMoneyScreenState extends ConsumerState<AddMoneyScreen> {
                     }
                   : null,
               style: FilledButton.styleFrom(
-                backgroundColor: AppColors.brand,
-                foregroundColor: AppColors.canvas,
                 disabledBackgroundColor: AppColors.border,
                 disabledForegroundColor: AppColors.textMuted,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
               ),
               child: Text(
-                'Record ₹${formatCurrency(amount)} Received',
+                'Record ${money(amount)} Received',
                 style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700),
               ),
             ),

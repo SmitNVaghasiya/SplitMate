@@ -24,7 +24,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         final text = Theme.of(dialogContext).textTheme;
         return AlertDialog(
           backgroundColor: AppColors.surface,
-          title: Text('Reset Sample Data?', style: text.titleLarge!.copyWith(color: AppColors.textPrimary)),
+          title: Text('Reset Sample Data?', style: text.titleLarge),
           content: Text(
             'This will restore the realistic initial groups (Goa Trip, Bro, Core Group) and friends for testing.',
             style: text.bodyMedium!.copyWith(color: AppColors.textSecondary),
@@ -64,7 +64,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         backgroundColor: AppColors.surface,
         title: const Text(
           'SplitMate FAQ',
-          style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold),
+          style: TextStyle(fontWeight: FontWeight.bold),
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -106,7 +106,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         backgroundColor: AppColors.surface,
         title: const Text(
           'Privacy & Data',
-          style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold),
+          style: TextStyle(fontWeight: FontWeight.bold),
         ),
         content: Text(
           'SplitMate operates 100% offline-first using Room local SQLite storage. All expense entries, group memberships, and settlement notes are stored safely on your device.',
@@ -146,7 +146,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('You', style: text.titleMedium!.copyWith(fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+                        Text('You', style: text.titleMedium!.copyWith(fontWeight: FontWeight.bold)),
                         const SizedBox(height: 2),
                         Text(
                           'Primary Account • INR (₹)',
@@ -160,7 +160,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          Text('Preferences', style: text.titleSmall!.copyWith(fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+          Text('Preferences', style: text.titleSmall!.copyWith(fontWeight: FontWeight.bold)),
           const SizedBox(height: 16),
           _SectionCard(
             child: Column(
@@ -172,7 +172,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          Text('Data & Testing', style: text.titleSmall!.copyWith(fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+          Text('Data & Testing', style: text.titleSmall!.copyWith(fontWeight: FontWeight.bold)),
           const SizedBox(height: 16),
           _SectionCard(
             child: _AccountSettingRow(
@@ -183,7 +183,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          Text('About', style: text.titleSmall!.copyWith(fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+          Text('About', style: text.titleSmall!.copyWith(fontWeight: FontWeight.bold)),
           const SizedBox(height: 16),
           _SectionCard(
             child: Column(
@@ -217,22 +217,15 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
   }
 }
 
+// Flat section body (no card border), matching the list-row style used
+// elsewhere (e.g. friends_screen.dart / FriendRowItem).
 class _SectionCard extends StatelessWidget {
   const _SectionCard({required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: ClipRRect(borderRadius: BorderRadius.circular(16), child: child),
-    );
-  }
+  Widget build(BuildContext context) => child;
 }
 
 class _AccountSettingRow extends StatelessWidget {
@@ -273,7 +266,7 @@ class _AccountSettingRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: text.titleSmall!.copyWith(color: AppColors.textPrimary)),
+                  Text(title, style: text.titleSmall),
                   const SizedBox(height: 2),
                   Text(subtitle, style: text.bodySmall!.copyWith(color: AppColors.textSecondary)),
                 ],

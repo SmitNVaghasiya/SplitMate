@@ -34,6 +34,15 @@ class EngineParticipantRow {
   final double paidAmount;
 }
 
+// One settlement row to record; friendPays = friend → current user.
+class SettlementAllocation {
+  const SettlementAllocation({required this.groupId, required this.friendPays, required this.amount});
+
+  final String? groupId;
+  final bool friendPays;
+  final double amount;
+}
+
 class EngineSettlementRow {
   const EngineSettlementRow({
     required this.id,
