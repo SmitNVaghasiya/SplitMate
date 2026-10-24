@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Comments</title>
+<script src="1923093f-0abf-4341-be5f-018bdea7582d"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>/* SplitMate design tokens — Warm Minimal (light) + Dark Premium (dark). Single source of truth; mirror into Flutter theme. */
+:root{
+--bg:#F7F6F2;--surface:#FFFFFF;--surface-2:#F1EFEA;--surface-3:#E9E7E1;--nav:#FFFFFF;
+--border:#E5E3DD;--border-strong:#D6D3CB;
+--text:#181817;--text-2:#6B6964;--text-3:#726F69;--icon:#4A4845;--disabled:#B8B5AE;
+--brand:#557568;--brand-hover:#486458;--on-brand:#FFFFFF;--brand-soft:#E4ECE8;
+--pos:#557568;--neg:#9A5A54;
+--danger:#A4453E;--danger-solid:#A4453E;--danger-soft:#F6E7E4;--danger-border:#E6C4BE;
+--on-accent:#FFFFFF;
+--av-sage:#6F8F82;--av-blue:#6E8599;--av-sand:#9A8466;--av-rose:#9C7474;
+--av-terracotta:#9A7160;--av-mint:#5F8C7C;--av-sky:#6A8FA8;--av-peach:#B0856B;
+--scrim:rgba(24,24,23,.40);--shadow-fab:0 2px 6px rgba(24,24,23,.10),0 8px 20px rgba(24,24,23,.12);--shadow-sheet:0 -4px 24px rgba(24,24,23,.10);
+--logo-sand:#D2AE82;--logo-olive:#5E5D42;--logo-sage:#4A6F60;
+color-scheme:light}
+@media (prefers-color-scheme:dark){:root{
+--bg:#111214;--surface:#191A1D;--surface-2:#202125;--surface-3:#2B2C30;--nav:#16171A;
+--border:#2B2C30;--border-strong:#3A3B40;
+--text:#F2F1ED;--text-2:#9B9C9F;--text-3:#8A8B8F;--icon:#B9BAB6;--disabled:#4A4B50;
+--brand:#719487;--brand-hover:#85A89A;--on-brand:#111214;--brand-soft:#24352F;
+--pos:#7FA294;--neg:#C8857E;
+--danger:#D0766E;--danger-solid:#B8554D;--danger-soft:#2A1E1C;--danger-border:#5C2F2B;
+--on-accent:#FFFFFF;
+--scrim:rgba(0,0,0,.60);--shadow-fab:0 2px 8px rgba(0,0,0,.45);--shadow-sheet:0 -4px 24px rgba(0,0,0,.50);
+--logo-olive:#8A8866;--logo-sage:#719487;
+color-scheme:dark}}
+body{font-feature-settings:'tnum' 1,'cv11' 1}
+</style>
+<style>/* latin-ext */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("ed43ca14-6915-4a05-9a0d-6246f29b683a") format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("992fff05-4166-4dde-95cb-98ad4a4c2726") format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("34210598-15e5-43ac-a793-fc073d51e2fa") format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("ebf00c2b-8469-47b1-8978-dc350e5bfbac") format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+  src: url("589c93ce-ebfa-41b9-804c-515b20c15e50") format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+  src: url("3d02e2df-3623-4054-8b7e-91dcec2e49e3") format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+</style>
+<style>
+body{margin:0;font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--text)}
+a{color:var(--brand);text-decoration:none}a:hover{color:var(--brand-hover)}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 1100px; position: relative; overflow: hidden; background: var(--bg); color: var(--text); display: flex; flex-direction: column; font-family: 'Inter','Helvetica Neue',sans-serif">
+
+<!-- Top bar -->
+<div style="height: 56px; padding: 0 8px 0 4px; display: flex; align-items: center; gap: 4px; flex-shrink: 0">
+<a href="ExpenseDetail.dc.html" aria-label="Back" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--text); border-radius: 22px"><svg width="24" height="24" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg></a>
+<h1 style="margin: 0; font-size: 18px; font-weight: 700; flex-grow: 1">Expense Details</h1>
+<span style="font-size: 11px; font-weight: 700; color: var(--text-2); background: var(--surface-3); border-radius: 10px; padding: 2px 8px; margin-right: 8px">V2</span>
+</div>
+
+<div style="flex-grow: 1; overflow: hidden; display: flex; flex-direction: column">
+
+<!-- Condensed expense header -->
+<div style="display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--surface-2)">
+<div style="width: 44px; height: 44px; border-radius: 12px; background: var(--av-terracotta); color: var(--on-accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v8M5 3v5a2 2 0 004 0V3M7 11v10M17 3c-2 1-3 3-3 6v3h3v9"></path></svg></div>
+<div style="flex-grow: 1">
+<span style="font-size: 15px; font-weight: 700; display: block">Beach shack dinner</span>
+<span style="font-size: 12px; color: var(--text-2)">Paid by you · 24 Sep 2026</span>
+</div>
+<span style="font-size: 16px; font-weight: 900">₹4,800.00</span>
+</div>
+
+<!-- Comments -->
+<div style="flex-grow: 1; overflow: hidden; padding: 12px 16px 0; display: flex; flex-direction: column">
+<span style="font-size: 13px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--text-2); margin-bottom: 12px">Comments</span>
+
+<div style="display: flex; flex-direction: column; gap: 16px">
+
+<div style="display: flex; gap: 12px">
+<div style="width: 36px; height: 36px; border-radius: 18px; background: var(--av-sky); color: var(--on-accent); display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; flex-shrink: 0">A</div>
+<div>
+<div style="display: flex; align-items: baseline; gap: 8px"><span style="font-size: 14px; font-weight: 700">Aarav</span><span style="font-size: 12px; color: var(--text-2)">2:14 PM</span></div>
+<span style="font-size: 15px; color: var(--text)">Was the tip included?</span>
+</div>
+</div>
+
+<div style="display: flex; gap: 12px">
+<div style="width: 36px; height: 36px; border-radius: 18px; background: var(--av-sage); color: var(--on-accent); display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; flex-shrink: 0">Y</div>
+<div>
+<div style="display: flex; align-items: baseline; gap: 8px"><span style="font-size: 14px; font-weight: 700">You</span><span style="font-size: 12px; color: var(--text-2)">2:20 PM</span></div>
+<span style="font-size: 15px; color: var(--text)">Yes, 10% tip</span>
+</div>
+</div>
+
+<div style="display: flex; gap: 12px">
+<div style="width: 36px; height: 36px; border-radius: 18px; background: var(--av-rose); color: var(--on-accent); display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; flex-shrink: 0">P</div>
+<div>
+<div style="display: flex; align-items: baseline; gap: 8px"><span style="font-size: 14px; font-weight: 700">Priya</span><span style="font-size: 12px; color: var(--text-2)">2:22 PM</span></div>
+<span style="font-size: 15px; color: var(--text)">Thanks!</span>
+</div>
+</div>
+
+</div>
+</div>
+
+<!-- Composer -->
+<div style="flex-shrink: 0; padding: 10px 16px; background: var(--surface); border-top: 1px solid var(--surface-2); display: flex; align-items: center; gap: 10px">
+<label for="cm" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Add a comment</label>
+<input id="cm" type="text" placeholder="Add a comment" style="flex-grow: 1; box-sizing: border-box; height: 44px; background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: 22px; padding: 0 16px; font-size: 15px; color: var(--text)">
+<button aria-label="Send" style="width: 44px; height: 44px; border-radius: 22px; background: var(--brand); border: none; color: var(--on-brand); display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg width="20" height="20" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14l-3-3M20 16H6l3 3"></path></svg></button>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:390,&quot;height&quot;:1100}}">
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+
+
+</body></html>

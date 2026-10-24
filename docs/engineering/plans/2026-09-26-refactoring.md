@@ -14,7 +14,7 @@ Environment: Flutter **3.44.8** (installed locally). The current stable release 
 
 | Item | Status |
 |---|---|
-| Remarks.md fixes (settle-up split across groups, Add Expense group chip, flat Friends page) | Done. Waiting for you to test on your phone. |
+| docs/product/REMARKS.md fixes (settle-up split across groups, Add Expense group chip, flat Friends page) | Done. Waiting for you to test on your phone. |
 | Shared layer: `lib/ui/format.dart` (`money`, `balanceLabel`, `balanceSentence`, `balanceColor`, `AmountInputFormatter`), `AmountField`, `UserAvatar.person`, `showContactNameDialog`, single `normalizePhone`, chip + list-tile theme, repository no longer builds UI strings | Done |
 | Amount-field bug (typing a 3rd decimal wipes the whole field in Settle Up / Add Money) | Fixed. The bad regex copies are gone and `format_test.dart` covers it. |
 | Moving each screen onto the shared layer | **About half done.** The agent was stopped when you asked for plan-only. The code compiles, `flutter analyze` is clean, and **all 63 tests pass**. |
@@ -81,6 +81,8 @@ What is still left to move, per file (counts of each pattern in the file):
 ---
 
 ## 4. Decisions (2026-09-26, after the external review)
+
+> Collected in [DECISIONS.md](../DECISIONS.md) as R1-R5.
 
 | # | Decision | Why |
 |---|---|---|

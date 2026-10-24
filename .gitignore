@@ -3,8 +3,13 @@
 local.properties
 debug.keystore
 .agents
-.claude
-/Images/
+.claude/*
+!.claude/agents/
 .gstack/
-docs/
-design/
+
+# Large or regenerable files inside the docs tree
+/Images/
+docs/reference/
+docs/design/shots/
+docs/design/archive/screens_original/
+docs/**/SplitMate — full app UI*.html

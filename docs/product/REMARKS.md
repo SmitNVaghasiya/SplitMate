@@ -1,5 +1,7 @@
 # 26/09/2026
 
+> User feedback notes. The fixes were done (see [sessions](../engineering/sessions.md)); kept as the original record.
+
 ## 1. Improve Add Expense UI
 
 * The **Add Expense screen** currently has all the required features, but the UI doesn't look polished or user-friendly.

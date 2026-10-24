@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Notification settings</title>
+<script src="54863f9d-73cb-4a06-95b9-6f9c5f0b36cc"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>/* SplitMate design tokens — Warm Minimal (light) + Dark Premium (dark). Single source of truth; mirror into Flutter theme. */
+:root{
+--bg:#F7F6F2;--surface:#FFFFFF;--surface-2:#F1EFEA;--surface-3:#E9E7E1;--nav:#FFFFFF;
+--border:#E5E3DD;--border-strong:#D6D3CB;
+--text:#181817;--text-2:#6B6964;--text-3:#86837D;--icon:#4A4845;--disabled:#B8B5AE;
+--brand:#557568;--brand-hover:#486458;--on-brand:#FFFFFF;--brand-soft:#E4ECE8;
+--pos:#557568;--neg:#9A5A54;
+--danger:#A4453E;--danger-solid:#A4453E;--danger-soft:#F6E7E4;--danger-border:#E6C4BE;
+--on-accent:#FFFFFF;
+--av-sage:#6F8F82;--av-blue:#6E8599;--av-sand:#9A8466;--av-rose:#9C7474;
+--av-terracotta:#9A7160;--av-mint:#5F8C7C;--av-sky:#6A8FA8;--av-peach:#B0856B;
+--logo-sand:#D2AE82;--logo-olive:#5E5D42;--logo-sage:#4A6F60;
+color-scheme:light}
+@media (prefers-color-scheme:dark){:root{
+--bg:#111214;--surface:#191A1D;--surface-2:#202125;--surface-3:#2B2C30;--nav:#16171A;
+--border:#2B2C30;--border-strong:#3A3B40;
+--text:#F2F1ED;--text-2:#9B9C9F;--text-3:#7C7D81;--icon:#B9BAB6;--disabled:#4A4B50;
+--brand:#719487;--brand-hover:#85A89A;--on-brand:#111214;--brand-soft:#24352F;
+--pos:#7FA294;--neg:#C8857E;
+--danger:#D0766E;--danger-solid:#B8554D;--danger-soft:#2A1E1C;--danger-border:#5C2F2B;
+--on-accent:#FFFFFF;
+--logo-olive:#8A8866;--logo-sage:#719487;
+color-scheme:dark}}
+body{font-feature-settings:'tnum' 1,'cv11' 1}
+</style>
+<style>/* latin-ext */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("79c45000-b55b-4bd8-bc89-06ad19a6d921") format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("1a124791-99ae-4d5e-8da5-24ba3f5b98ad") format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("e31e3e7d-96bb-4226-8ade-df2fcbf28b56") format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("af52dd31-a4a6-4f7f-b107-a8fb355224b1") format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+  src: url("d22e504f-d36c-4188-84d2-b3ffd3205fc0") format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+  src: url("a61a9d0f-9db9-480b-aecd-cfcb043e1c01") format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+</style>
+<style>
+body{margin:0;font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--text)}
+a{color:var(--brand);text-decoration:none}a:hover{color:var(--brand-hover)}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: var(--bg); color: var(--text); display: flex; flex-direction: column; font-family: 'Inter','Helvetica Neue',sans-serif">
+<div style="height: 56px; padding: 0 16px 0 8px; display: flex; align-items: center; gap: 4px; flex-shrink: 0">
+<a href="AccountOnline.dc.html" aria-label="Back" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--text)"><svg width="24" height="24" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg></a>
+<h1 style="margin: 0; font-size: 18px; font-weight: 700; flex-grow: 1">Notifications</h1>
+<span style="font-size: 11px; font-weight: 700; color: var(--text-2); background: var(--surface-3); border-radius: 10px; padding: 2px 8px">V2</span>
+</div>
+
+<div style="padding: 16px 16px 6px; font-size: 13px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--text-2)">Push notifications</div>
+
+<label style="min-height: 64px; padding: 8px 16px; box-sizing: border-box; display: flex; align-items: center; gap: 16px; position: relative">
+<span style="display: flex; flex-direction: column; gap: 3px; flex-grow: 1"><span style="font-size: 16px">New expenses</span><span style="font-size: 13px; color: var(--text-2)">When someone adds an expense with you</span></span>
+<input type="checkbox" checked="" style="position: absolute; width: 1px; height: 1px; opacity: 0">
+<span aria-hidden="true" style="flex-shrink: 0; width: 44px; height: 26px; border-radius: 13px; background: var(--brand); position: relative"><span style="position: absolute; top: 2px; left: 20px; width: 22px; height: 22px; border-radius: 11px; background: var(--on-brand); box-shadow: var(--shadow-fab)"></span></span>
+</label>
+<label style="min-height: 64px; padding: 8px 16px; box-sizing: border-box; display: flex; align-items: center; gap: 16px; position: relative">
+<span style="display: flex; flex-direction: column; gap: 3px; flex-grow: 1"><span style="font-size: 16px">Expense edits and deletes</span><span style="font-size: 13px; color: var(--text-2)">When an expense you're in changes</span></span>
+<input type="checkbox" checked="" style="position: absolute; width: 1px; height: 1px; opacity: 0">
+<span aria-hidden="true" style="flex-shrink: 0; width: 44px; height: 26px; border-radius: 13px; background: var(--brand); position: relative"><span style="position: absolute; top: 2px; left: 20px; width: 22px; height: 22px; border-radius: 11px; background: var(--on-brand); box-shadow: var(--shadow-fab)"></span></span>
+</label>
+<label style="min-height: 64px; padding: 8px 16px; box-sizing: border-box; display: flex; align-items: center; gap: 16px; position: relative">
+<span style="display: flex; flex-direction: column; gap: 3px; flex-grow: 1"><span style="font-size: 16px">Payments</span><span style="font-size: 13px; color: var(--text-2)">When someone records a settlement with you</span></span>
+<input type="checkbox" checked="" style="position: absolute; width: 1px; height: 1px; opacity: 0">
+<span aria-hidden="true" style="flex-shrink: 0; width: 44px; height: 26px; border-radius: 13px; background: var(--brand); position: relative"><span style="position: absolute; top: 2px; left: 20px; width: 22px; height: 22px; border-radius: 11px; background: var(--on-brand); box-shadow: var(--shadow-fab)"></span></span>
+</label>
+<label style="min-height: 64px; padding: 8px 16px; box-sizing: border-box; display: flex; align-items: center; gap: 16px; position: relative">
+<span style="display: flex; flex-direction: column; gap: 3px; flex-grow: 1"><span style="font-size: 16px">Comments</span><span style="font-size: 13px; color: var(--text-2)">Replies on expenses you're in</span></span>
+<input type="checkbox" checked="" style="position: absolute; width: 1px; height: 1px; opacity: 0">
+<span aria-hidden="true" style="flex-shrink: 0; width: 44px; height: 26px; border-radius: 13px; background: var(--brand); position: relative"><span style="position: absolute; top: 2px; left: 20px; width: 22px; height: 22px; border-radius: 11px; background: var(--on-brand); box-shadow: var(--shadow-fab)"></span></span>
+</label>
+<label style="min-height: 64px; padding: 8px 16px; box-sizing: border-box; display: flex; align-items: center; gap: 16px; position: relative">
+<span style="display: flex; flex-direction: column; gap: 3px; flex-grow: 1"><span style="font-size: 16px">Reminders</span><span style="font-size: 13px; color: var(--text-2)">When a friend reminds you to settle up</span></span>
+<input type="checkbox" checked="" style="position: absolute; width: 1px; height: 1px; opacity: 0">
+<span aria-hidden="true" style="flex-shrink: 0; width: 44px; height: 26px; border-radius: 13px; background: var(--brand); position: relative"><span style="position: absolute; top: 2px; left: 20px; width: 22px; height: 22px; border-radius: 11px; background: var(--on-brand); box-shadow: var(--shadow-fab)"></span></span>
+</label>
+<label style="min-height: 64px; padding: 8px 16px; box-sizing: border-box; display: flex; align-items: center; gap: 16px; position: relative">
+<span style="display: flex; flex-direction: column; gap: 3px; flex-grow: 1"><span style="font-size: 16px">Added to a group</span><span style="font-size: 13px; color: var(--text-2)">When someone adds you to a shared group</span></span>
+<input type="checkbox" checked="" style="position: absolute; width: 1px; height: 1px; opacity: 0">
+<span aria-hidden="true" style="flex-shrink: 0; width: 44px; height: 26px; border-radius: 13px; background: var(--brand); position: relative"><span style="position: absolute; top: 2px; left: 20px; width: 22px; height: 22px; border-radius: 11px; background: var(--on-brand); box-shadow: var(--shadow-fab)"></span></span>
+</label>
+
+<div style="margin: 16px; padding: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; display: flex; gap: 12px; align-items: flex-start; color: var(--icon)">
+<svg width="20" height="20" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v6M12 7.5h.01"></path></svg>
+<span style="font-size: 13px; line-height: 1.5">If notifications are blocked for SplitMate in your phone's settings, these switches have no effect. <a href="NotificationSettings.dc.html" style="font-weight: 700">Open phone settings</a></span>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:390,&quot;height&quot;:844}}">
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+
+
+</body></html>

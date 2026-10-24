@@ -1,18 +1,20 @@
 # Plan: Groups page redesign, context-aware Add Expense, guests, contacts
 
 Created 2026-09-26. Every decision below was agreed with the user. Do not reopen them.
-To continue in a new chat: "Read `Plans/26/09/2026/groups-redesign-and-add-expense-plan.md` and continue from the first unchecked step."
+To continue in a new chat: "Read `docs/engineering/plans/2026-09-26-groups-redesign-and-add-expense.md` and continue from the first unchecked step."
 
 ## 0. Read first
 
 - `ARCHITECTURE.md`: layers, rules, data model, commands. Follow its rules (screens never touch drift; all money math in `BalanceEngine`; writes via repository; `Routes.*` helpers only; colors from `AppColors`).
 - `FEATURES.md`: feature status table. Update it at the end of each phase.
-- Reference screenshot: `Images/Screenshot_20260915_144339_Splitwise.jpg` (Splitwise Groups tab).
+- Reference screenshot: `docs/reference/Screenshot_20260915_144339_Splitwise.jpg` (Splitwise Groups tab).
 - Flutter app root: `splitmate_flutter/`.
 - Before every commit: `flutter analyze` (0 issues) and `flutter test` (all pass). Then run the app and check the change by hand.
 - Build one phase at a time. Commit after each phase (only if the user asks to commit).
 
 ## 1. Agreed decisions
+
+> All decisions (this plan D1-D31 as G1-G31, plus later ones) are collected in [DECISIONS.md](../DECISIONS.md).
 
 | # | Decision |
 |---|---|
@@ -174,7 +176,7 @@ File ownership (an agent edits only its own files; the shared files use Edit onl
 
 The user asked for Add Expense to match Splitwise exactly. That merges the old D (picker), E (guests) and F (contacts) with new features: 5 split types, multiple payers and a date picker. They're built in parallel by 3 Sonnet agents with fixed file ownership.
 
-### Reference screenshots (`Images/`)
+### Reference screenshots (`docs/reference/`)
 
 | File | Shows |
 |---|---|

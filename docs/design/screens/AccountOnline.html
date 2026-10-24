@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Account (online)</title>
+<script src="952ca3f4-25b5-4773-9747-b4c5467b2d72"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>/* SplitMate design tokens — Warm Minimal (light) + Dark Premium (dark). Single source of truth; mirror into Flutter theme. */
+:root{
+--bg:#F7F6F2;--surface:#FFFFFF;--surface-2:#F1EFEA;--surface-3:#E9E7E1;--nav:#FFFFFF;
+--border:#E5E3DD;--border-strong:#D6D3CB;
+--text:#181817;--text-2:#6B6964;--text-3:#86837D;--icon:#4A4845;--disabled:#B8B5AE;
+--brand:#557568;--brand-hover:#486458;--on-brand:#FFFFFF;--brand-soft:#E4ECE8;
+--pos:#557568;--neg:#9A5A54;
+--danger:#A4453E;--danger-solid:#A4453E;--danger-soft:#F6E7E4;--danger-border:#E6C4BE;
+--on-accent:#FFFFFF;
+--av-sage:#6F8F82;--av-blue:#6E8599;--av-sand:#9A8466;--av-rose:#9C7474;
+--av-terracotta:#9A7160;--av-mint:#5F8C7C;--av-sky:#6A8FA8;--av-peach:#B0856B;
+--logo-sand:#D2AE82;--logo-olive:#5E5D42;--logo-sage:#4A6F60;
+color-scheme:light}
+@media (prefers-color-scheme:dark){:root{
+--bg:#111214;--surface:#191A1D;--surface-2:#202125;--surface-3:#2B2C30;--nav:#16171A;
+--border:#2B2C30;--border-strong:#3A3B40;
+--text:#F2F1ED;--text-2:#9B9C9F;--text-3:#7C7D81;--icon:#B9BAB6;--disabled:#4A4B50;
+--brand:#719487;--brand-hover:#85A89A;--on-brand:#111214;--brand-soft:#24352F;
+--pos:#7FA294;--neg:#C8857E;
+--danger:#D0766E;--danger-solid:#B8554D;--danger-soft:#2A1E1C;--danger-border:#5C2F2B;
+--on-accent:#FFFFFF;
+--logo-olive:#8A8866;--logo-sage:#719487;
+color-scheme:dark}}
+body{font-feature-settings:'tnum' 1,'cv11' 1}
+</style>
+<style>/* latin-ext */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("854a2d4b-e7db-42ea-b15e-63cbc2532dd5") format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("c8b4f6da-282c-4d74-b107-652887c78014") format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("8920920d-ffbe-4611-893a-d826c4565981") format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("172fff08-f463-443f-8a47-8d5693a7a06a") format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+  src: url("fbca3d2c-6798-4a34-b95f-5c8327a8049e") format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+  src: url("8309f167-16f9-4796-868f-0b9f92870ab5") format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+</style>
+<style>
+body{margin:0;font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--text)}
+a{color:var(--brand);text-decoration:none}a:hover{color:var(--brand-hover)}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 1000px; position: relative; overflow: hidden; background: var(--bg); color: var(--text); display: flex; flex-direction: column; font-family: 'Inter','Helvetica Neue',sans-serif">
+
+<div style="height: 56px; padding: 0 16px; display: flex; align-items: center; gap: 8px; flex-shrink: 0">
+<h1 style="margin: 0; font-size: 22px; font-weight: 900; flex-grow: 1">Account</h1>
+<span style="font-size: 11px; font-weight: 700; color: var(--text-2); background: var(--surface-3); border-radius: 10px; padding: 2px 8px">V2 + V3</span>
+</div>
+
+<div style="margin: 4px 16px 0; padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; display: flex; align-items: center; gap: 14px">
+<div style="width: 56px; height: 56px; border-radius: 28px; background: var(--brand); color: var(--on-brand); font-size: 20px; font-weight: 900; display: flex; align-items: center; justify-content: center; flex-shrink: 0">SV</div>
+<div style="display: flex; flex-direction: column; gap: 3px; flex-grow: 1">
+<span style="font-size: 17px; font-weight: 900">Smit Vaghasiya</span>
+<span style="font-size: 13px; color: var(--icon)">+91 98250 11280</span>
+<span style="font-size: 12px; color: var(--brand); display: flex; align-items: center; gap: 4px"><svg width="14" height="14" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>Synced 2 min ago</span>
+</div>
+<a href="ProfileSetup.dc.html" aria-label="Edit profile" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--icon)"><svg width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"></path><path d="M13.5 6.5l4 4"></path></svg></a>
+</div>
+
+<div style="padding: 20px 16px 6px; font-size: 13px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--text-2)">Share SplitMate</div>
+<a href="InviteFriend.dc.html" style="min-height: 56px; padding: 0 16px; display: flex; align-items: center; gap: 16px; color: var(--text)"><svg width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="color: var(--icon)"><circle cx="10" cy="8" r="4"></circle><path d="M3 20c.7-4 3.6-6 7-6s6.3 2 7 6"></path><path d="M19 7v6M16 10h6"></path></svg><span style="font-size: 16px; flex-grow: 1">Invite friends</span><svg width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg></a>
+<a href="DownloadQr.dc.html" style="min-height: 56px; padding: 0 16px; display: flex; align-items: center; gap: 16px; color: var(--text)"><svg width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="color: var(--icon)"><rect x="4" y="4" width="6" height="6"></rect><rect x="14" y="4" width="6" height="6"></rect><rect x="4" y="14" width="6" height="6"></rect><path d="M14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2"></path></svg><span style="font-size: 16px; flex-grow: 1">Download-app QR code</span><svg width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg></a>
+
+<div style="padding: 16px 16px 6px; font-size: 13px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--text-2)">Preferences</div>
+<a href="NotificationSettings.dc.html" style="min-height: 56px; padding: 0 16px; display: flex; align-items: center; gap: 16px; color: var(--text)"><svg width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="color: var(--icon)"><path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"></path><path d="M10 20a2 2 0 004 0"></path></svg><span style="font-size: 16px; flex-grow: 1">Notifications</span><span style="font-size: 14px; color: var(--text-2)">All on</span><svg width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg></a>
+<a href="AccountCurrency.dc.html" style="min-height: 56px; padding: 0 16px; display: flex; align-items: center; gap: 16px; color: var(--text)"><svg width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="color: var(--icon)"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3c2.5 3 2.5 15 0 18M12 3c-2.5 3-2.5 15 0 18"></path></svg><span style="font-size: 16px; flex-grow: 1">Default currency</span><span style="font-size: 14px; color: var(--text-2)">INR ₹</span><svg width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg></a>
+<a href="AccountTheme.dc.html" style="min-height: 56px; padding: 0 16px; display: flex; align-items: center; gap: 16px; color: var(--text)"><svg width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="color: var(--icon)"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"></path></svg><span style="font-size: 16px; flex-grow: 1">Theme</span><span style="font-size: 14px; color: var(--text-2)">Dark</span><svg width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg></a>
+
+<div style="padding: 16px 16px 6px; font-size: 13px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--text-2)">Tools</div>
+<a href="Recurring.dc.html" style="min-height: 56px; padding: 0 16px; display: flex; align-items: center; gap: 16px; color: var(--text)"><svg width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="color: var(--icon)"><path d="M17 3l3 3-3 3M4 11V9a3 3 0 013-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 01-3 3H4"></path></svg><span style="font-size: 16px; flex-grow: 1">Recurring expenses</span><span style="font-size: 11px; font-weight: 700; color: var(--text-2); background: var(--surface-3); border-radius: 10px; padding: 2px 8px">V3</span><svg width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg></a>
+<a href="Export.dc.html" style="min-height: 56px; padding: 0 16px; display: flex; align-items: center; gap: 16px; color: var(--text)"><svg width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="color: var(--icon)"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"></path></svg><span style="font-size: 16px; flex-grow: 1">Export data (CSV)</span><span style="font-size: 11px; font-weight: 700; color: var(--text-2); background: var(--surface-3); border-radius: 10px; padding: 2px 8px">V3</span><svg width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg></a>
+
+<div style="padding: 16px 16px 6px; font-size: 13px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--text-2)">Help</div>
+<a href="AccountFaq.dc.html" style="min-height: 56px; padding: 0 16px; display: flex; align-items: center; gap: 16px; color: var(--text)"><svg width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="color: var(--icon)"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9.5a2.5 2.5 0 114 2c-.9.6-1.5 1.1-1.5 2.2M12 17h.01"></path></svg><span style="font-size: 16px; flex-grow: 1">Help &amp; FAQ</span><svg width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg></a>
+<a href="AccountPrivacy.dc.html" style="min-height: 56px; padding: 0 16px; display: flex; align-items: center; gap: 16px; color: var(--text)"><svg width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="color: var(--icon)"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"></path></svg><span style="font-size: 16px; flex-grow: 1">Privacy &amp; data</span><svg width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg></a>
+
+<a href="Login.dc.html" style="margin: 16px 16px 0; height: 48px; border: 1.5px solid var(--danger); border-radius: 24px; color: var(--danger); font-size: 15px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px"><svg width="20" height="20" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"></path></svg>Sign out</a>
+<div style="display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px 0 8px">
+<svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M14.5 2.1A14 14 0 0 0 5.2 25.3L14.5 16.4Z" fill="var(--logo-sand)"></path><path d="M14.5 16.4L5.2 25.3A14 14 0 0 0 14.5 29.9Z" fill="var(--logo-olive)"></path><path d="M17.5 2.1A14 14 0 0 1 17.5 29.9Z" fill="var(--logo-sage)"></path></svg>
+<span style="font-size: 14px; font-weight: 900; letter-spacing: -0.2px; color: var(--text)">Split<span style="color: var(--brand)">Mate</span></span>
+<span style="font-size: 12px; color: var(--text-3)">v2.0.0</span>
+</div>
+
+<nav style="position: absolute; left: 0; right: 0; bottom: 0; height: 68px; background: var(--nav); border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr))">
+<a href="Main.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--text-2); font-size: 12px; font-weight: 700"><svg width="24" height="24" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"></path><path d="M16 4.5a3.5 3.5 0 010 7M18 14.8c2 .6 3.2 2.3 3.5 5.2"></path></svg>Groups</a>
+<a href="Friends.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--text-2); font-size: 12px; font-weight: 700"><svg width="24" height="24" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M4 20c.8-4 4-6 8-6s7.2 2 8 6"></path></svg>Friends</a>
+<a href="Activity.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--text-2); font-size: 12px; font-weight: 700"><svg width="24" height="24" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"></path></svg>Activity</a>
+<a href="AccountOnline.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--brand); font-size: 12px; font-weight: 700"><svg width="24" height="24" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="10" r="3"></circle><path d="M6.5 18.5c1.2-2.2 3.2-3.3 5.5-3.3s4.3 1.1 5.5 3.3"></path></svg>Account</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:390,&quot;height&quot;:1000}}">
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+
+
+</body></html>

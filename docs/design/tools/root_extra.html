@@ -1,0 +1,17 @@
+<style>
+html{background:#F7F6F2;color:#181817;font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+body{margin:0;padding:88px 48px 48px;display:flex;flex-wrap:wrap;align-items:flex-start;gap:48px 40px}
+.board h2{margin:0 0 12px;font-size:13px;font-weight:500;color:#6B6964}
+.board iframe{display:block;border:0;border-radius:28px;background:transparent;box-shadow:0 1px 2px rgba(24,24,23,.06),0 8px 24px rgba(24,24,23,.08)}
+html.dark{background:#0B0C0D;color:#F2F1ED}html.dark .board h2{color:#9B9C9F}
+html.dark .board iframe{color-scheme:dark;box-shadow:0 0 0 1px #2B2C30}
+.board iframe{color-scheme:light}
+#sm-toolbar{position:fixed;top:0;left:0;right:0;z-index:10;height:64px;padding:0 48px;display:flex;align-items:center;gap:16px;background:inherit;border-bottom:1px solid rgba(128,128,128,.2)}
+#sm-toolbar b{font-size:18px;letter-spacing:-.2px}#sm-toolbar b span{color:#557568}
+html.dark #sm-toolbar b span{color:#719487}
+#sm-toolbar .seg{margin-left:auto;display:flex;border:1px solid rgba(128,128,128,.35);border-radius:10px;overflow:hidden}
+#sm-toolbar .seg button{font:inherit;padding:8px 16px;border:0;background:transparent;color:inherit;cursor:pointer}
+#sm-toolbar .seg button[aria-pressed=true]{background:#557568;color:#fff}
+html.dark #sm-toolbar .seg button[aria-pressed=true]{background:#719487;color:#111214}
+</style>
+<style>/* toolbar injected below */</style>

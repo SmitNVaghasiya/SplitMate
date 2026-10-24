@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Groups (settled shown)</title>
+<script src="49440ea9-e66b-44dd-8ecd-29b3e329d7cb"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>/* SplitMate design tokens — Warm Minimal (light) + Dark Premium (dark). Single source of truth; mirror into Flutter theme. */
+:root{
+--bg:#F7F6F2;--surface:#FFFFFF;--surface-2:#F1EFEA;--surface-3:#E9E7E1;--nav:#FFFFFF;
+--border:#E5E3DD;--border-strong:#D6D3CB;
+--text:#181817;--text-2:#6B6964;--text-3:#726F69;--icon:#4A4845;--disabled:#B8B5AE;
+--brand:#557568;--brand-hover:#486458;--on-brand:#FFFFFF;--brand-soft:#E4ECE8;
+--pos:#557568;--neg:#9A5A54;
+--danger:#A4453E;--danger-solid:#A4453E;--danger-soft:#F6E7E4;--danger-border:#E6C4BE;
+--on-accent:#FFFFFF;
+--av-sage:#6F8F82;--av-blue:#6E8599;--av-sand:#9A8466;--av-rose:#9C7474;
+--av-terracotta:#9A7160;--av-mint:#5F8C7C;--av-sky:#6A8FA8;--av-peach:#B0856B;
+--scrim:rgba(24,24,23,.40);--shadow-fab:0 2px 6px rgba(24,24,23,.10),0 8px 20px rgba(24,24,23,.12);--shadow-sheet:0 -4px 24px rgba(24,24,23,.10);
+--logo-sand:#D2AE82;--logo-olive:#5E5D42;--logo-sage:#4A6F60;
+color-scheme:light}
+@media (prefers-color-scheme:dark){:root{
+--bg:#111214;--surface:#191A1D;--surface-2:#202125;--surface-3:#2B2C30;--nav:#16171A;
+--border:#2B2C30;--border-strong:#3A3B40;
+--text:#F2F1ED;--text-2:#9B9C9F;--text-3:#8A8B8F;--icon:#B9BAB6;--disabled:#4A4B50;
+--brand:#719487;--brand-hover:#85A89A;--on-brand:#111214;--brand-soft:#24352F;
+--pos:#7FA294;--neg:#C8857E;
+--danger:#D0766E;--danger-solid:#B8554D;--danger-soft:#2A1E1C;--danger-border:#5C2F2B;
+--on-accent:#FFFFFF;
+--scrim:rgba(0,0,0,.60);--shadow-fab:0 2px 8px rgba(0,0,0,.45);--shadow-sheet:0 -4px 24px rgba(0,0,0,.50);
+--logo-olive:#8A8866;--logo-sage:#719487;
+color-scheme:dark}}
+body{font-feature-settings:'tnum' 1,'cv11' 1}
+</style>
+<style>/* latin-ext */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("759438f4-13b2-446b-897f-f377c5e2a681") format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("dcb8caec-4598-4f3e-9bc7-7d8dc75b3af3") format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("af318886-4cc3-417d-88d7-d778b54f1e2d") format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("11483adc-4c14-4526-9df9-2a5dcc0f982f") format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+  src: url("d079875d-f3ac-4081-bce3-06d98ec7fa5c") format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+  src: url("784af080-c17a-460d-bb43-93c4ed919fbf") format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+</style>
+<style>
+body{margin:0;font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--text)}
+a{color:var(--brand);text-decoration:none}a:hover{color:var(--brand-hover)}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 1000px; position: relative; overflow: hidden; background: var(--bg); color: var(--text); display: flex; flex-direction: column; font-family: 'Inter','Helvetica Neue',sans-serif">
+
+<!-- Top bar -->
+<div style="height: 56px; padding: 0 8px 0 16px; display: flex; align-items: center; gap: 4px; flex-shrink: 0">
+<h1 style="margin: 0; font-size: 22px; font-weight: 900; letter-spacing: -0.2px; flex-grow: 1">Groups</h1>
+<a href="GroupsSearch.dc.html" aria-label="Search groups" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--text); border-radius: 22px"><svg width="24" height="24" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg></a>
+<a href="CreateGroup.dc.html" aria-label="Create group" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--text); border-radius: 22px"><svg width="24" height="24" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"></path><path d="M19 8v6M16 11h6"></path></svg></a>
+</div>
+
+<!-- Summary row -->
+<div style="margin: 4px 16px 8px; padding: 0 4px 0 14px; height: 52px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; display: flex; align-items: center; gap: 12px; flex-shrink: 0">
+<div style="display: flex; flex-direction: column; gap: 2px; flex-grow: 1">
+<span style="font-size: 12px; color: var(--text-2)">You are owed</span>
+<span style="font-size: 15px; font-weight: 700; color: var(--brand)">₹4,000.00</span>
+</div>
+<div style="width: 1px; height: 28px; background: var(--border-strong)"></div>
+<div style="display: flex; flex-direction: column; gap: 2px; flex-grow: 1">
+<span style="font-size: 12px; color: var(--text-2)">You owe</span>
+<span style="font-size: 15px; font-weight: 700; color: var(--neg)">₹1,180.50</span>
+</div>
+<a href="GroupsFilter.dc.html" aria-label="Filter groups" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--icon); border-radius: 22px"><svg width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M7 12h10M10 18h4"></path></svg></a>
+</div>
+
+<!-- List -->
+<div style="flex-grow: 1; overflow-y: auto; display: flex; flex-direction: column; padding: 4px 0 160px">
+
+<a href="GroupDetail.dc.html" style="display: flex; gap: 14px; padding: 12px 16px; color: var(--text)">
+<div style="width: 52px; height: 52px; border-radius: 14px; background: var(--av-blue); color: var(--on-accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg width="26" height="26" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="13" rx="2"></rect><path d="M9 7V5h6v2M4 12h16"></path></svg></div>
+<div style="flex-grow: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0">
+<div style="display: flex; align-items: baseline; gap: 8px">
+<span style="font-size: 16px; font-weight: 700; flex-grow: 1">Goa Trip</span>
+<span style="font-size: 12px; color: var(--brand)">you are owed</span>
+</div>
+<div style="display: flex; align-items: baseline; gap: 8px">
+<span style="font-size: 13px; color: var(--text-2); flex-grow: 1">4 people</span>
+<span style="font-size: 16px; font-weight: 700; color: var(--brand)">₹3,600.00</span>
+</div>
+<span style="font-size: 13px; color: var(--icon)">Aarav owes you <span style="color: var(--brand)">₹1,200.00</span></span>
+<span style="font-size: 13px; color: var(--icon)">Priya owes you <span style="color: var(--brand)">₹1,200.00</span></span>
+<span style="font-size: 13px; color: var(--icon)">Rohan owes you <span style="color: var(--brand)">₹900.00</span></span>
+<span style="font-size: 13px; color: var(--text-2)">+1 more</span>
+</div>
+</a>
+
+<a href="GroupDetail.dc.html" style="display: flex; gap: 14px; padding: 12px 16px; color: var(--text)">
+<div style="width: 52px; height: 52px; border-radius: 14px; background: var(--av-terracotta); color: var(--on-accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg width="26" height="26" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7v9H4z"></path><path d="M10 20v-5h4v5"></path></svg></div>
+<div style="flex-grow: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0">
+<div style="display: flex; align-items: baseline; gap: 8px">
+<span style="font-size: 16px; font-weight: 700; flex-grow: 1">Flat 302</span>
+<span style="font-size: 12px; color: var(--neg)">you owe</span>
+</div>
+<div style="display: flex; align-items: baseline; gap: 8px">
+<span style="font-size: 13px; color: var(--text-2); flex-grow: 1">3 people</span>
+<span style="font-size: 16px; font-weight: 700; color: var(--neg)">₹1,180.50</span>
+</div>
+<span style="font-size: 13px; color: var(--icon)">You owe Neha <span style="color: var(--neg)">₹780.50</span></span>
+<span style="font-size: 13px; color: var(--icon)">You owe Karan <span style="color: var(--neg)">₹400.00</span></span>
+</div>
+</a>
+
+<a href="GroupDetail.dc.html" style="display: flex; gap: 14px; padding: 12px 16px; color: var(--text)">
+<div style="width: 52px; height: 52px; border-radius: 14px; background: var(--av-sage); color: var(--on-accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg width="26" height="26" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"></rect><path d="M8 9h8M8 13h8M8 17h5"></path></svg></div>
+<div style="flex-grow: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0">
+<div style="display: flex; align-items: baseline; gap: 8px">
+<span style="font-size: 16px; font-weight: 700; flex-grow: 1">Office Lunch</span>
+<span style="font-size: 12px; color: var(--brand)">you are owed</span>
+</div>
+<div style="display: flex; align-items: baseline; gap: 8px">
+<span style="font-size: 13px; color: var(--text-2); flex-grow: 1">5 people</span>
+<span style="font-size: 16px; font-weight: 700; color: var(--brand)">₹650.00</span>
+</div>
+<span style="font-size: 13px; color: var(--icon)">Isha owes you <span style="color: var(--brand)">₹650.00</span></span>
+</div>
+</a>
+
+<a href="GroupDetail.dc.html" style="display: flex; gap: 14px; padding: 12px 16px; color: var(--text)">
+<div style="width: 52px; height: 52px; border-radius: 14px; background: var(--surface-3); color: var(--icon); display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg width="26" height="26" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.5-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.5-7 10-7 10z"></path></svg></div>
+<div style="flex-grow: 1; display: flex; flex-direction: column; gap: 3px">
+<span style="font-size: 16px; font-weight: 700; color: var(--text-2)">Priya &amp; Me</span>
+<span style="font-size: 13px; color: var(--text-3)">settled up</span>
+</div>
+</a>
+
+<a href="GroupDetail.dc.html" style="display: flex; gap: 14px; padding: 12px 16px; color: var(--text)">
+<div style="width: 52px; height: 52px; border-radius: 14px; background: var(--surface-3); color: var(--icon); display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg width="26" height="26" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="13" rx="2"></rect><path d="M9 7V5h6v2M4 12h16"></path></svg></div>
+<div style="flex-grow: 1; display: flex; flex-direction: column; gap: 3px">
+<span style="font-size: 16px; font-weight: 700; color: var(--text-2)">Weekend Trek</span>
+<span style="font-size: 13px; color: var(--text-3)">settled up</span>
+</div>
+</a>
+
+<a href="GroupDetail.dc.html" style="display: flex; gap: 14px; padding: 12px 16px; color: var(--text)">
+<div style="width: 52px; height: 52px; border-radius: 14px; background: var(--surface-3); color: var(--icon); display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg width="26" height="26" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"></rect><path d="M8 9h8M8 13h8M8 17h5"></path></svg></div>
+<div style="flex-grow: 1; display: flex; flex-direction: column; gap: 3px">
+<span style="font-size: 16px; font-weight: 700; color: var(--text-2)">Diwali Party</span>
+<span style="font-size: 13px; color: var(--text-3)">settled up</span>
+</div>
+</a>
+
+<a href="Main.dc.html" style="margin: 4px 16px; height: 44px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; font-weight: 700; color: var(--icon); border-radius: 12px">Hide settled-up groups<svg width="18" height="18" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15l-6-6-6 6"></path></svg></a>
+
+<a href="NonGroup.dc.html" style="display: flex; gap: 14px; padding: 12px 16px; color: var(--text); border-top: 1px solid var(--surface-2)">
+<div style="width: 52px; height: 52px; border-radius: 14px; background: var(--surface); border: 1px dashed var(--disabled); box-sizing: border-box; color: var(--icon); display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg width="26" height="26" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"></path><path d="M9 8h6M9 12h6M9 16h3"></path></svg></div>
+<div style="flex-grow: 1; display: flex; flex-direction: column; gap: 3px">
+<div style="display: flex; align-items: baseline; gap: 8px">
+<span style="font-size: 16px; font-weight: 700; flex-grow: 1">Non-group expenses</span>
+<span style="font-size: 12px; color: var(--neg)">you owe</span>
+</div>
+<div style="display: flex; align-items: baseline; gap: 8px">
+<span style="font-size: 13px; color: var(--text-2); flex-grow: 1">2 people</span>
+<span style="font-size: 16px; font-weight: 700; color: var(--neg)">₹250.00</span>
+</div>
+</div>
+</a>
+
+<a href="CreateGroup.dc.html" style="display: flex; align-items: center; gap: 14px; padding: 12px 16px; color: var(--text); border-top: 1px solid var(--surface-2)"><div style="width: 52px; height: 52px; border-radius: 14px; background: var(--surface-3); color: var(--icon); display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg width="26" height="26" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"></path><path d="M19 8v6M16 11h6"></path></svg></div><span style="font-size: 16px; font-weight: 700; color: var(--brand)">Start a new group</span></a>
+</div>
+
+<!-- FAB -->
+<a href="AddExpense.dc.html" style="position: absolute; right: 16px; bottom: 84px; height: 56px; padding: 0 22px 0 18px; display: flex; align-items: center; gap: 10px; background: var(--brand); color: var(--on-brand); border-radius: 28px; font-size: 15px; font-weight: 900; box-shadow: var(--shadow-fab)"><svg width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"></path><path d="M9 8h6M9 12h6M9 16h3"></path></svg>Add expense</a>
+
+<!-- Bottom nav -->
+<nav style="position: absolute; left: 0; right: 0; bottom: 0; height: 68px; background: var(--nav); border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr))">
+<a href="Main.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--brand); font-size: 12px; font-weight: 700"><svg width="24" height="24" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"></path><path d="M16 4.5a3.5 3.5 0 010 7M18 14.8c2 .6 3.2 2.3 3.5 5.2"></path></svg>Groups</a>
+<a href="Friends.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--text-2); font-size: 12px; font-weight: 700"><svg width="24" height="24" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M4 20c.8-4 4-6 8-6s7.2 2 8 6"></path></svg>Friends</a>
+<a href="Activity.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--text-2); font-size: 12px; font-weight: 700"><svg width="24" height="24" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"></path></svg>Activity</a>
+<a href="Account.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--text-2); font-size: 12px; font-weight: 700"><svg width="24" height="24" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="10" r="3"></circle><path d="M6.5 18.5c1.2-2.2 3.2-3.3 5.5-3.3s4.3 1.1 5.5 3.3"></path></svg>Account</a>
+</nav>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:390,&quot;height&quot;:1000}}">
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+
+
+</body></html>

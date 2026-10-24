@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<title>Activity</title>
+<script src="899326c7-1706-41ca-8800-448056cdd459"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>/* SplitMate design tokens — Warm Minimal (light) + Dark Premium (dark). Single source of truth; mirror into Flutter theme. */
+:root{
+--bg:#F7F6F2;--surface:#FFFFFF;--surface-2:#F1EFEA;--surface-3:#E9E7E1;--nav:#FFFFFF;
+--border:#E5E3DD;--border-strong:#D6D3CB;
+--text:#181817;--text-2:#6B6964;--text-3:#726F69;--icon:#4A4845;--disabled:#B8B5AE;
+--brand:#557568;--brand-hover:#486458;--on-brand:#FFFFFF;--brand-soft:#E4ECE8;
+--pos:#557568;--neg:#9A5A54;
+--danger:#A4453E;--danger-solid:#A4453E;--danger-soft:#F6E7E4;--danger-border:#E6C4BE;
+--on-accent:#FFFFFF;
+--av-sage:#6F8F82;--av-blue:#6E8599;--av-sand:#9A8466;--av-rose:#9C7474;
+--av-terracotta:#9A7160;--av-mint:#5F8C7C;--av-sky:#6A8FA8;--av-peach:#B0856B;
+--scrim:rgba(24,24,23,.40);--shadow-fab:0 2px 6px rgba(24,24,23,.10),0 8px 20px rgba(24,24,23,.12);--shadow-sheet:0 -4px 24px rgba(24,24,23,.10);
+--logo-sand:#D2AE82;--logo-olive:#5E5D42;--logo-sage:#4A6F60;
+color-scheme:light}
+@media (prefers-color-scheme:dark){:root{
+--bg:#111214;--surface:#191A1D;--surface-2:#202125;--surface-3:#2B2C30;--nav:#16171A;
+--border:#2B2C30;--border-strong:#3A3B40;
+--text:#F2F1ED;--text-2:#9B9C9F;--text-3:#8A8B8F;--icon:#B9BAB6;--disabled:#4A4B50;
+--brand:#719487;--brand-hover:#85A89A;--on-brand:#111214;--brand-soft:#24352F;
+--pos:#7FA294;--neg:#C8857E;
+--danger:#D0766E;--danger-solid:#B8554D;--danger-soft:#2A1E1C;--danger-border:#5C2F2B;
+--on-accent:#FFFFFF;
+--scrim:rgba(0,0,0,.60);--shadow-fab:0 2px 8px rgba(0,0,0,.45);--shadow-sheet:0 -4px 24px rgba(0,0,0,.50);
+--logo-olive:#8A8866;--logo-sage:#719487;
+color-scheme:dark}}
+body{font-feature-settings:'tnum' 1,'cv11' 1}
+</style>
+<style>/* latin-ext */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("80cda9bf-b5d4-4d8a-8a3a-c0b289a1a92a") format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("0efa5768-aca8-49b6-8ae2-9bfa94e0ce25") format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("d0de91fc-ea5b-4d6d-b9aa-e164381e1d21") format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("d5fe05d0-7c76-4e93-bd7a-244b291b8409") format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+  src: url("680e6def-22c4-4921-877d-8ae0ce63d45e") format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+  src: url("a8b0cb3c-4562-4a51-875e-c19e17c796b5") format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+</style>
+<style>
+body{margin:0;font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--text)}
+a{color:var(--brand);text-decoration:none}a:hover{color:var(--brand-hover)}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: var(--bg); color: var(--text); display: flex; flex-direction: column; font-family: 'Inter','Helvetica Neue',sans-serif">
+
+<!-- Top bar -->
+<div style="height: 56px; padding: 0 16px; display: flex; align-items: center; gap: 4px; flex-shrink: 0">
+<h1 style="margin: 0; font-size: 22px; font-weight: 900; letter-spacing: -0.2px; flex-grow: 1">Activity</h1>
+</div>
+
+<!-- Feed -->
+<div style="flex-grow: 1; overflow-y: auto; display: flex; flex-direction: column; padding: 4px 0 160px">
+
+<div style="padding: 14px 16px 6px; font-size: 13px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--text-2)">Yesterday</div>
+<a href="ExpenseDetail.dc.html" style="display: flex; align-items: center; gap: 14px; padding: 10px 16px; color: var(--text)">
+<div style="width: 44px; height: 44px; border-radius: 12px; background: var(--surface-3); color: var(--icon); display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14l-3-3M20 16H6l3 3"></path></svg></div>
+<div style="flex-grow: 1; min-width: 0"><span style="font-size: 15px; color: var(--text)">Rohan paid you <span style="font-weight: 700">₹500.00</span></span><div style="font-size: 13px; color: var(--text-2)">Goa Trip</div></div>
+</a>
+
+<div style="padding: 14px 16px 6px; font-size: 13px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--text-2)">24 Sep</div>
+<a href="ExpenseDetail.dc.html" style="display: flex; align-items: center; gap: 14px; padding: 10px 16px; color: var(--text)">
+<div style="width: 44px; height: 44px; border-radius: 12px; background: var(--av-terracotta); color: var(--on-accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v8M5 3v5a2 2 0 004 0V3M7 11v10M17 3c-2 1-3 3-3 6v3h3v9"></path></svg></div>
+<div style="flex-grow: 1; min-width: 0"><span style="font-size: 15px; color: var(--text)">You added "Beach shack dinner" in Goa Trip</span><div style="font-size: 13px; color: var(--brand); font-weight: 700">you lent ₹3,600.00</div></div>
+</a>
+
+<div style="padding: 14px 16px 6px; font-size: 13px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--text-2)">23 Sep</div>
+<a href="ExpenseDetail.dc.html" style="display: flex; align-items: center; gap: 14px; padding: 10px 16px; color: var(--text)">
+<div style="width: 44px; height: 44px; border-radius: 12px; background: var(--av-blue); color: var(--on-accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15l1.5-6h13L20 15v4H4z"></path><circle cx="8" cy="15" r="1"></circle><circle cx="16" cy="15" r="1"></circle></svg></div>
+<div style="flex-grow: 1; min-width: 0"><span style="font-size: 15px; color: var(--text)">You added "Scooter rental" in Goa Trip</span><div style="font-size: 13px; color: var(--brand); font-weight: 700">you lent ₹1,800.00</div></div>
+</a>
+<a href="ExpenseDetail.dc.html" style="display: flex; align-items: center; gap: 14px; padding: 10px 16px; color: var(--text)">
+<div style="width: 44px; height: 44px; border-radius: 12px; background: var(--av-rose); color: var(--on-accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"></rect><path d="M8 6v12M16 6v12"></path></svg></div>
+<div style="flex-grow: 1; min-width: 0"><span style="font-size: 15px; color: var(--text)">You added "Water sports" in Goa Trip</span><div style="font-size: 13px; color: var(--brand); font-weight: 700">you lent ₹750.00</div></div>
+</a>
+
+<div style="padding: 14px 16px 6px; font-size: 13px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--text-2)">22 Sep</div>
+<a href="ExpenseDetail.dc.html" style="display: flex; align-items: center; gap: 14px; padding: 10px 16px; color: var(--text)">
+<div style="width: 44px; height: 44px; border-radius: 12px; background: var(--av-peach); color: var(--on-accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18V7M3 13h18v5M21 18v-5a3 3 0 00-3-3h-7v3"></path><circle cx="7" cy="10" r="1.5"></circle></svg></div>
+<div style="flex-grow: 1; min-width: 0"><span style="font-size: 15px; color: var(--text)">Priya added "Villa booking" in Goa Trip</span><div style="font-size: 13px; color: var(--neg); font-weight: 700">you borrowed ₹3,000.00</div></div>
+</a>
+
+<div style="padding: 14px 16px 6px; font-size: 13px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--text-2)">21 Sep</div>
+<a href="ExpenseDetail.dc.html" style="display: flex; align-items: center; gap: 14px; padding: 10px 16px; color: var(--text)">
+<div style="width: 44px; height: 44px; border-radius: 12px; background: var(--av-blue); color: var(--on-accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15l1.5-6h13L20 15v4H4z"></path><circle cx="8" cy="15" r="1"></circle><circle cx="16" cy="15" r="1"></circle></svg></div>
+<div style="flex-grow: 1; min-width: 0"><span style="font-size: 15px; color: var(--text)">Rohan added "Cab to airport"</span><div style="font-size: 13px; color: var(--neg); font-weight: 700">you borrowed ₹400.00</div></div>
+</a>
+
+<div style="padding: 14px 16px 6px; font-size: 13px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--text-2)">20 Sep</div>
+<a href="ExpenseDetail.dc.html" style="display: flex; align-items: center; gap: 14px; padding: 10px 16px; color: var(--text)">
+<div style="width: 44px; height: 44px; border-radius: 12px; background: var(--surface-3); color: var(--icon); display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"></path><path d="M9 8h6M9 12h6M9 16h3"></path></svg></div>
+<div style="flex-grow: 1; min-width: 0"><span style="font-size: 15px; color: var(--text)">Neha added "Electricity bill" in Flat 302</span><div style="font-size: 13px; color: var(--neg); font-weight: 700">you borrowed ₹780.50</div></div>
+</a>
+
+<div style="padding: 14px 16px 6px; font-size: 13px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--text-2)">19 Sep</div>
+<a href="ExpenseDetail.dc.html" style="display: flex; align-items: center; gap: 14px; padding: 10px 16px; color: var(--text)">
+<div style="width: 44px; height: 44px; border-radius: 12px; background: var(--av-terracotta); color: var(--on-accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v8M5 3v5a2 2 0 004 0V3M7 11v10M17 3c-2 1-3 3-3 6v3h3v9"></path></svg></div>
+<div style="flex-grow: 1; min-width: 0"><span style="font-size: 15px; color: var(--text)">You added "Coffee"</span><div style="font-size: 13px; color: var(--brand); font-weight: 700">you lent ₹150.00</div></div>
+</a>
+
+<div style="padding: 14px 16px 6px; font-size: 13px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--text-2)">18 Sep</div>
+<a href="ExpenseDetail.dc.html" style="display: flex; align-items: center; gap: 14px; padding: 10px 16px; color: var(--text)">
+<div style="width: 44px; height: 44px; border-radius: 12px; background: var(--av-sage); color: var(--on-accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2 11h11l2-8H6.5"></path><circle cx="9" cy="19" r="1.5"></circle><circle cx="17" cy="19" r="1.5"></circle></svg></div>
+<div style="flex-grow: 1; min-width: 0"><span style="font-size: 15px; color: var(--text)">Karan added "Groceries – DMart" in Flat 302</span><div style="font-size: 13px; color: var(--neg); font-weight: 700">you borrowed ₹400.00</div></div>
+</a>
+
+</div>
+
+<!-- FAB -->
+<a href="AddExpense.dc.html" style="position: absolute; right: 16px; bottom: 84px; height: 56px; padding: 0 22px 0 18px; display: flex; align-items: center; gap: 10px; background: var(--brand); color: var(--on-brand); border-radius: 28px; font-size: 15px; font-weight: 900; box-shadow: var(--shadow-fab)"><svg width="22" height="22" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"></path><path d="M9 8h6M9 12h6M9 16h3"></path></svg>Add expense</a>
+
+<!-- Bottom nav -->
+<nav style="position: absolute; left: 0; right: 0; bottom: 0; height: 68px; background: var(--nav); border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr))">
+<a href="Main.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--text-2); font-size: 12px; font-weight: 700"><svg width="24" height="24" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"></path><path d="M16 4.5a3.5 3.5 0 010 7M18 14.8c2 .6 3.2 2.3 3.5 5.2"></path></svg>Groups</a>
+<a href="Friends.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--text-2); font-size: 12px; font-weight: 700"><svg width="24" height="24" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M4 20c.8-4 4-6 8-6s7.2 2 8 6"></path></svg>Friends</a>
+<a href="Activity.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--brand); font-size: 12px; font-weight: 700"><svg width="24" height="24" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"></path></svg>Activity</a>
+<a href="Account.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--text-2); font-size: 12px; font-weight: 700"><svg width="24" height="24" sc-camel-view-box="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="10" r="3"></circle><path d="M6.5 18.5c1.2-2.2 3.2-3.3 5.5-3.3s4.3 1.1 5.5 3.3"></path></svg>Account</a>
+</nav>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;$preview&quot;:{&quot;width&quot;:390,&quot;height&quot;:844}}">
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+
+
+</body></html>

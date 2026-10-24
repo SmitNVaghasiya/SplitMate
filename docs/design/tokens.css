@@ -1,0 +1,33 @@
+/* SplitMate design tokens — Emerald (light + dark, follows system). Source of truth: COLOR_THEME.md; mirror into splitmate_flutter/lib/ui/theme/tokens.dart.
+   Superseded (2026-10-24): Warm Minimal sage light + Dark Premium. Old values kept for reference:
+   light bg #F7F6F2 surface-2 #F1EFEA border #E5E3DD text #181817 brand #557568 pos #557568 neg #9A5A54 danger #A4453E
+   dark  bg #111214 surface #191A1D border #2B2C30 text #F2F1ED brand #719487 pos #7FA294 neg #C8857E danger #D0766E
+   old avatars: sage #6F8F82 blue #6E8599 sand #9A8466 rose #9C7474 terracotta #9A7160 mint #5F8C7C sky #6A8FA8 peach #B0856B
+   Old names (--av-sage etc., --surface-3, --border-strong, --brand-hover, --danger-border, --on-accent, --logo-*) are kept so existing screens still render. */
+:root{
+--bg:#F8FAF9;--surface:#FFFFFF;--surface-2:#F1F5F3;--surface-3:#E7EDEA;--nav:#FFFFFF;
+--border:#E3E8E6;--border-strong:#CBD3CF;
+--text:#0F1A15;--text-2:#5B6762;--text-3:#808A86;--icon:#4A5550;--disabled:#B8C0BC;
+--brand:#0B8457;--brand-hover:#096F49;--on-brand:#FFFFFF;--brand-bright:#22C55E;--on-brand-bright:#062B1C;--brand-soft:#E3F6EC;
+--pos:#0B8457;--neg:#C2410C;--neg-soft:#FDEEE6;
+--danger:#DC2626;--danger-solid:#DC2626;--danger-soft:#FDECEC;--danger-border:#F3C4C4;
+--on-accent:#FFFFFF;
+--av-green:#16A36A;--av-blue:#3B82C4;--av-amber:#D08A2E;--av-rose:#C2557A;
+--av-violet:#7C5CC4;--av-teal:#0E9AA7;--av-coral:#D9603B;--av-slate:#5B7083;
+/* legacy aliases -> Emerald avatars */
+--av-sage:var(--av-green);--av-sand:var(--av-amber);--av-terracotta:var(--av-coral);--av-mint:var(--av-teal);--av-sky:var(--av-blue);--av-peach:var(--av-violet);
+--scrim:rgba(15,26,21,.40);--shadow-fab:0 2px 6px rgba(15,26,21,.10),0 8px 20px rgba(15,26,21,.12);--shadow-sheet:0 -4px 24px rgba(15,26,21,.10);
+--logo-sand:#D2AE82;--logo-olive:#5E5D42;--logo-sage:#4A6F60;
+color-scheme:light}
+@media (prefers-color-scheme:dark){:root{
+--bg:#14171A;--surface:#1C2024;--surface-2:#252A2E;--surface-3:#2F3539;--nav:#1C2024;
+--border:#30363A;--border-strong:#3E4549;
+--text:#F3F5F4;--text-2:#A3ACA9;--text-3:#7E8784;--icon:#B9C0BD;--disabled:#4A5054;
+--brand:#34D399;--brand-hover:#5BE0B0;--on-brand:#062B1C;--brand-bright:#34D399;--on-brand-bright:#062B1C;--brand-soft:#173327;
+--pos:#4ADE80;--neg:#FB923C;--neg-soft:#3A2416;
+--danger:#F87171;--danger-solid:#B91C1C;--danger-soft:#3A1C1C;--danger-border:#5C2F2B;
+--on-accent:#FFFFFF;
+--scrim:rgba(0,0,0,.60);--shadow-fab:0 2px 8px rgba(0,0,0,.45);--shadow-sheet:0 -4px 24px rgba(0,0,0,.50);
+--logo-olive:#8A8866;--logo-sage:#719487;
+color-scheme:dark}}
+body{font-feature-settings:'tnum' 1,'cv11' 1}
