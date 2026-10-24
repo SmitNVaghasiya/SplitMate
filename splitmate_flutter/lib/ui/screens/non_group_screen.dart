@@ -8,7 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../domain/models.dart';
 import '../../providers/providers.dart';
 import '../router.dart';
-import '../theme/colors.dart';
+import '../theme/tokens.dart';
 import '../widgets/shared_widgets.dart';
 
 class NonGroupScreen extends ConsumerWidget {
@@ -19,9 +19,10 @@ class NonGroupScreen extends ConsumerWidget {
     final summaryAsync = ref.watch(nonGroupSummaryProvider);
     final balancesAsync = ref.watch(nonGroupBalancesProvider);
     final text = Theme.of(context).textTheme;
+    final tokens = context.tokens;
 
     return Scaffold(
-      backgroundColor: AppColors.canvas,
+      backgroundColor: tokens.bg,
       appBar: PreferredSize(
         preferredSize: const Size.fromHeight(kToolbarHeight),
         child: SplitMateTopBar(
@@ -50,12 +51,12 @@ class NonGroupScreen extends ConsumerWidget {
                     children: [
                       Text(
                         'No one-off expenses yet',
-                        style: text.titleMedium!.copyWith(color: AppColors.textPrimary),
+                        style: text.titleMedium!.copyWith(color: tokens.text),
                       ),
                       const SizedBox(height: 6),
                       Text(
                         'Add an expense without a group and it shows up here.',
-                        style: text.bodyMedium!.copyWith(color: AppColors.textSecondary),
+                        style: text.bodyMedium!.copyWith(color: tokens.text2),
                         textAlign: TextAlign.center,
                       ),
                     ],
@@ -93,22 +94,23 @@ class _NonGroupSummaryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final tokens = context.tokens;
     final owedToUser = summary.userNetBalance > 0.01 ? summary.userNetBalance : 0.0;
     final userOwes = summary.userNetBalance < -0.01 ? -summary.userNetBalance : 0.0;
     final settled = owedToUser == 0.0 && userOwes == 0.0;
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: tokens.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: tokens.border),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: settled
             ? Text(
                 'You are all settled up',
-                style: text.bodyMedium!.copyWith(color: AppColors.textMuted),
+                style: text.bodyMedium!.copyWith(color: tokens.text3),
               )
             : Row(
                 children: [
@@ -116,17 +118,17 @@ class _NonGroupSummaryRow extends StatelessWidget {
                     child: _AmountColumn(
                       label: 'You are owed',
                       amount: owedToUser,
-                      color: AppColors.owedText,
+                      color: tokens.pos,
                     ),
                   ),
-                  const VerticalDivider(width: 1, color: AppColors.border),
+                  VerticalDivider(width: 1, color: tokens.border),
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.only(left: 16),
                       child: _AmountColumn(
                         label: 'You owe',
                         amount: userOwes,
-                        color: AppColors.oweText,
+                        color: tokens.neg,
                       ),
                     ),
                   ),
@@ -150,11 +152,15 @@ class _AmountColumn extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: text.bodySmall!.copyWith(color: AppColors.textSecondary)),
+        Text(label, style: text.bodySmall!.copyWith(color: context.tokens.text2)),
         const SizedBox(height: 2),
         Text(
           '₹${formatCurrency(amount)}',
-          style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700, color: color),
+          style: text.titleMedium!.copyWith(
+            fontWeight: FontWeight.w700,
+            color: color,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
         ),
       ],
     );

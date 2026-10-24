@@ -10,7 +10,7 @@ import '../../data/database/app_database.dart';
 import '../../domain/balance_engine.dart';
 import '../../domain/models.dart';
 import '../../providers/providers.dart';
-import '../theme/colors.dart';
+import '../theme/tokens.dart';
 import '../widgets/shared_widgets.dart';
 import '../widgets/with_you_and_picker.dart';
 import 'adjust_split_screen.dart';
@@ -191,14 +191,14 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
 
     return peopleAsync.when(
       loading: () => _scaffold(const Center(child: CircularProgressIndicator())),
-      error: (error, _) => _scaffold(Center(child: Text('Error: $error', style: const TextStyle(color: AppColors.textSecondary)))),
+      error: (error, _) => _scaffold(Center(child: Text('Error: $error', style: TextStyle(color: context.tokens.text2)))),
       data: (allPeople) {
         if (allPeople.isEmpty) return _scaffold(const Center(child: CircularProgressIndicator()));
         final currentUser = allPeople.firstWhere((p) => p.isCurrentUser, orElse: () => allPeople.first);
 
         return groupsAsync.when(
           loading: () => _scaffold(const Center(child: CircularProgressIndicator())),
-          error: (error, _) => _scaffold(Center(child: Text('Error: $error', style: const TextStyle(color: AppColors.textSecondary)))),
+          error: (error, _) => _scaffold(Center(child: Text('Error: $error', style: TextStyle(color: context.tokens.text2)))),
           data: (allGroups) {
             if (isEdit) {
               final activityAsync = ref.watch(activityFeedProvider);
@@ -222,7 +222,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   }
 
   Widget _scaffold(Widget body) {
-    return Scaffold(backgroundColor: AppColors.canvas, body: SafeArea(child: body));
+    return Scaffold(backgroundColor: context.tokens.bg, body: SafeArea(child: body));
   }
 
   Widget _buildForm(BuildContext context, PeopleRow currentUser, List<Group> allGroups, bool isEdit) {
@@ -238,27 +238,27 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
             : (allInvolved.firstWhere((p) => p.id == _singlePayerId, orElse: () => Person(id: _singlePayerId, displayName: 'someone')).displayName));
 
     return Scaffold(
-      backgroundColor: AppColors.canvas,
+      backgroundColor: context.tokens.bg,
       body: SafeArea(
         child: Column(
           children: [
             Material(
-              color: AppColors.surface,
+              color: context.tokens.surface,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
                 child: Row(
                   children: [
-                    IconButton(onPressed: () => context.pop(), icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary)),
+                    IconButton(onPressed: () => context.pop(), icon: Icon(Icons.arrow_back, color: context.tokens.text)),
                     Expanded(
                       child: Text(
                         isEdit ? 'Edit expense' : 'Add expense',
-                        style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                        style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: context.tokens.text),
                       ),
                     ),
                     IconButton(
                       key: const Key('saveExpenseButton'),
                       onPressed: _saving ? null : () => _save(currentUser, shares),
-                      icon: Icon(Icons.check, color: _saving ? AppColors.textMuted : AppColors.brand),
+                      icon: Icon(Icons.check, color: _saving ? context.tokens.text3 : context.tokens.brand),
                     ),
                   ],
                 ),
@@ -313,12 +313,12 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                       key: const Key('descriptionField'),
                       controller: _descriptionController,
                       onChanged: (_) => setState(() {}),
-                      style: textTheme.titleLarge?.copyWith(color: AppColors.textPrimary),
+                      style: textTheme.titleLarge?.copyWith(color: context.tokens.text),
                       decoration: InputDecoration(
                         hintText: 'Enter a description',
-                        hintStyle: const TextStyle(color: AppColors.textMuted),
-                        enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: AppColors.border)),
-                        focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: AppColors.brand)),
+                        hintStyle: TextStyle(color: context.tokens.text3),
+                        enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: context.tokens.border)),
+                        focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: context.tokens.brand)),
                       ),
                     ),
                   ),
@@ -345,9 +345,9 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  Text('Paid by', style: textTheme.bodyLarge?.copyWith(color: AppColors.textPrimary)),
+                  Text('Paid by', style: textTheme.bodyLarge?.copyWith(color: context.tokens.text)),
                   _pillButton(payerLabel, () => _openPaidBy(allInvolved), key: const Key('paidByButton')),
-                  Text('and split', style: textTheme.bodyLarge?.copyWith(color: AppColors.textPrimary)),
+                  Text('and split', style: textTheme.bodyLarge?.copyWith(color: context.tokens.text)),
                   _pillButton(_splitTypeLabels[_splitType] ?? 'equally', () => _openAdjustSplit(allInvolved), key: const Key('splitButton')),
                 ],
               ),
@@ -370,24 +370,24 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
         height: 44,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: AppColors.surfaceElevated,
+          color: context.tokens.surface2,
           borderRadius: BorderRadius.circular(12),
         ),
-        child: Icon(icon, color: AppColors.brand),
+        child: Icon(icon, color: context.tokens.brand),
       ),
     );
   }
 
   // Subtle filled pill for "paid by" / "split" — brand-colored text on a
-  // surfaceElevated background, no outline.
+  // surface2 background, no outline.
   Widget _pillButton(String label, VoidCallback onTap, {Key? key}) {
     return FilledButton(
       key: key,
       onPressed: onTap,
       style: FilledButton.styleFrom(
-        backgroundColor: AppColors.surfaceElevated,
-        foregroundColor: AppColors.brand,
-        textStyle: const TextStyle(fontWeight: FontWeight.w600),
+        backgroundColor: context.tokens.surface2,
+        foregroundColor: context.tokens.brand,
+        textStyle: Theme.of(context).textTheme.labelLarge,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         elevation: 0,
@@ -411,7 +411,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
 
   Widget _bottomBar(TextTheme textTheme, Group? selectedGroup) {
     return Material(
-      color: AppColors.surface,
+      color: context.tokens.surface,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         child: Row(
@@ -425,12 +425,12 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(selectedGroup == null ? Icons.group_outlined : Icons.group, color: AppColors.brand, size: 20),
+                    Icon(selectedGroup == null ? Icons.group_outlined : Icons.group, color: context.tokens.brand, size: 20),
                     const SizedBox(width: 6),
                     Flexible(
                       child: Text(
                         selectedGroup?.name ?? 'No group',
-                        style: const TextStyle(color: AppColors.brand),
+                        style: TextStyle(color: context.tokens.brand),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -440,10 +440,10 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
             ),
             TextButton.icon(
               onPressed: _pickDate,
-              icon: const Icon(Icons.calendar_today_outlined, color: AppColors.brand, size: 18),
-              label: Text(_dateLabel(), style: const TextStyle(color: AppColors.brand)),
+              icon: Icon(Icons.calendar_today_outlined, color: context.tokens.brand, size: 18),
+              label: Text(_dateLabel(), style: TextStyle(color: context.tokens.brand)),
             ),
-            IconButton(onPressed: _editNote, icon: const Icon(Icons.notes, color: AppColors.brand)),
+            IconButton(onPressed: _editNote, icon: Icon(Icons.notes, color: context.tokens.brand)),
           ],
         ),
       ),
@@ -453,7 +453,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   Future<void> _pickCategory() async {
     final selected = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.tokens.surface,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
       builder: (sheetContext) => SafeArea(
         child: GridView.count(
@@ -467,9 +467,9 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(categoryIcon(category), color: AppColors.brand, size: 28),
+                    Icon(categoryIcon(category), color: sheetContext.tokens.brand, size: 28),
                     const SizedBox(height: 6),
-                    Text(category, style: const TextStyle(color: AppColors.textPrimary, fontSize: 12)),
+                    Text(category, style: TextStyle(color: sheetContext.tokens.text, fontSize: 12)),
                   ],
                 ),
               ),
@@ -494,7 +494,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
     final controller = TextEditingController(text: _noteController.text);
     final result = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.tokens.surface,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
       builder: (sheetContext) => Padding(
@@ -506,7 +506,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
               controller: controller,
               autofocus: true,
               maxLines: 3,
-              style: const TextStyle(color: AppColors.textPrimary),
+              style: TextStyle(color: sheetContext.tokens.text),
               decoration: const InputDecoration(hintText: 'Add a note or receipt details'),
             ),
             const SizedBox(height: 12),

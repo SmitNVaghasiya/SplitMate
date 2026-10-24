@@ -14,7 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/contacts_service.dart';
 import '../../domain/models.dart';
 import '../../providers/providers.dart';
-import '../theme/colors.dart';
+import '../theme/tokens.dart';
 import 'group_widgets.dart';
 import 'shared_widgets.dart';
 
@@ -156,6 +156,7 @@ class _WithYouAndPickerState extends ConsumerState<WithYouAndPicker> {
   @override
   Widget build(BuildContext context) {
     final active = widget.focusNode.hasFocus;
+    final tokens = context.tokens;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -166,9 +167,10 @@ class _WithYouAndPickerState extends ConsumerState<WithYouAndPicker> {
             spacing: 6,
             runSpacing: 6,
             children: [
-              RichText(
-                text: TextSpan(
-                  style: const TextStyle(color: AppColors.textPrimary, fontSize: 16),
+              // Text.rich (not RichText) so the span inherits the theme font.
+              Text.rich(
+                TextSpan(
+                  style: Theme.of(context).textTheme.bodyLarge!.copyWith(color: tokens.text),
                   children: const [
                     TextSpan(text: 'With '),
                     TextSpan(text: 'you', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -187,18 +189,18 @@ class _WithYouAndPickerState extends ConsumerState<WithYouAndPicker> {
                   ),
                   label: Text(widget.selectedGroup!.name),
                   onDeleted: _removeGroup,
-                  backgroundColor: AppColors.surfaceElevated,
-                  labelStyle: const TextStyle(color: AppColors.textPrimary, fontSize: 13),
-                  deleteIconColor: AppColors.textSecondary,
+                  backgroundColor: tokens.surface2,
+                  labelStyle: TextStyle(color: tokens.text, fontSize: 13),
+                  deleteIconColor: tokens.text2,
                 ),
               for (final person in widget.participants)
                 if (widget.guestIds.contains(person.id) || widget.selectedGroup == null)
                   Chip(
                     label: Text(widget.guestIds.contains(person.id) ? '${person.displayName} · guest' : person.displayName),
                     onDeleted: () => _removeParticipant(person.id),
-                    backgroundColor: AppColors.surfaceElevated,
-                    labelStyle: const TextStyle(color: AppColors.textPrimary, fontSize: 13),
-                    deleteIconColor: AppColors.textSecondary,
+                    backgroundColor: tokens.surface2,
+                    labelStyle: TextStyle(color: tokens.text, fontSize: 13),
+                    deleteIconColor: tokens.text2,
                   ),
               SizedBox(
                 width: 180,
@@ -206,19 +208,19 @@ class _WithYouAndPickerState extends ConsumerState<WithYouAndPicker> {
                   controller: _controller,
                   focusNode: widget.focusNode,
                   onChanged: (_) => setState(() {}),
-                  style: const TextStyle(color: AppColors.textPrimary),
+                  style: TextStyle(color: tokens.text),
                   decoration: InputDecoration(
                     isDense: true,
                     border: InputBorder.none,
                     hintText: widget.participants.isEmpty ? 'Enter names, emails, or phone...' : 'Add more...',
-                    hintStyle: const TextStyle(color: AppColors.textMuted),
+                    hintStyle: TextStyle(color: tokens.text3),
                   ),
                 ),
               ),
             ],
           ),
         ),
-        const Divider(height: 1, color: AppColors.border),
+        Divider(height: 1, color: tokens.border),
         Expanded(child: active ? _suggestions() : widget.child),
       ],
     );
@@ -226,10 +228,11 @@ class _WithYouAndPickerState extends ConsumerState<WithYouAndPicker> {
 
   Widget _sectionHeader(String label) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-        child: Text(label, style: const TextStyle(color: AppColors.textSecondary, fontWeight: FontWeight.bold)),
+        child: Text(label, style: TextStyle(color: context.tokens.text2, fontWeight: FontWeight.bold)),
       );
 
   Widget _suggestions() {
+    final tokens = context.tokens;
     final groupsAsync = ref.watch(groupsProvider);
     final friendsAsync = ref.watch(friendsProvider);
     final allGroups = groupsAsync.value ?? const <Group>[];
@@ -264,7 +267,7 @@ class _WithYouAndPickerState extends ConsumerState<WithYouAndPicker> {
           for (final group in filteredGroups)
             ListTile(
               leading: GroupThumbnail(seed: group.id, type: group.type, size: 40),
-              title: Text(group.name, style: const TextStyle(color: AppColors.textPrimary)),
+              title: Text(group.name, style: TextStyle(color: tokens.text)),
               onTap: () => _pickGroup(group),
             ),
         ],
@@ -273,7 +276,7 @@ class _WithYouAndPickerState extends ConsumerState<WithYouAndPicker> {
           for (final friend in filteredFriends)
             ListTile(
               leading: UserAvatar.person(friend.person),
-              title: Text(friend.person.displayName, style: const TextStyle(color: AppColors.textPrimary)),
+              title: Text(friend.person.displayName, style: TextStyle(color: tokens.text)),
               onTap: () => _addParticipant(friend.person),
             ),
         ],
@@ -281,16 +284,16 @@ class _WithYouAndPickerState extends ConsumerState<WithYouAndPicker> {
           _sectionHeader('Contacts'),
           for (final contact in filteredContacts)
             ListTile(
-              leading: const CircleAvatar(backgroundColor: AppColors.surfaceElevated, child: Icon(Icons.person, color: AppColors.textSecondary)),
-              title: Text(contact.name, style: const TextStyle(color: AppColors.textPrimary)),
-              subtitle: Text(contact.phone, style: const TextStyle(color: AppColors.textMuted)),
+              leading: CircleAvatar(backgroundColor: tokens.surface2, child: Icon(Icons.person, color: tokens.text2)),
+              title: Text(contact.name, style: TextStyle(color: tokens.text)),
+              subtitle: Text(contact.phone, style: TextStyle(color: tokens.text3)),
               onTap: () => _pickContact(contact),
             ),
         ],
         if (query.isNotEmpty && !widget.groupsOnly)
           ListTile(
-            leading: const Icon(Icons.person_add_alt, color: AppColors.brand),
-            title: Text('Add "$query" as a new person', style: const TextStyle(color: AppColors.brand)),
+            leading: Icon(Icons.person_add_alt, color: tokens.brand),
+            title: Text('Add "$query" as a new person', style: TextStyle(color: tokens.brand)),
             onTap: () => _addNewPerson(query),
           ),
       ],

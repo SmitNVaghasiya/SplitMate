@@ -6,7 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../data/database/app_database.dart';
 import '../../providers/providers.dart';
-import '../theme/colors.dart';
+import '../theme/tokens.dart';
 import '../widgets/shared_widgets.dart';
 import '../router.dart';
 
@@ -82,21 +82,22 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final tokens = context.tokens;
     final allPeopleAsync = ref.watch(allPeopleProvider);
 
     return Scaffold(
-      backgroundColor: AppColors.canvas,
+      backgroundColor: tokens.bg,
       body: SafeArea(
         child: Column(
           children: [
             ColoredBox(
-              color: AppColors.surface,
+              color: tokens.surface,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 child: Row(
                   children: [
                     IconButton(
-                      icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
+                      icon: Icon(Icons.arrow_back, color: tokens.text),
                       tooltip: 'Back',
                       onPressed: () => context.pop(),
                     ),
@@ -107,9 +108,9 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
             ),
             Expanded(
               child: allPeopleAsync.when(
-                loading: () => const Center(child: CircularProgressIndicator(color: AppColors.brand)),
+                loading: () => Center(child: CircularProgressIndicator(color: tokens.brand)),
                 error: (error, _) => Center(
-                  child: Text('Failed to load people: $error', style: const TextStyle(color: AppColors.textMuted)),
+                  child: Text('Failed to load people: $error', style: TextStyle(color: tokens.text3)),
                 ),
                 data: (allPeople) {
                   _initMembers(allPeople);
@@ -189,6 +190,7 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final tokens = context.tokens;
     final memberCount = widget.selectedMemberIds.values.where((v) => v).length;
     final isFormValid = widget.nameController.text.trim().isNotEmpty && memberCount > 0;
 
@@ -198,19 +200,19 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
         Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            color: tokens.surface,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.border),
+            border: Border.all(color: tokens.border),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Group Name', style: text.bodySmall!.copyWith(color: AppColors.textSecondary)),
+              Text('Group Name', style: text.bodySmall!.copyWith(color: tokens.text2)),
               const SizedBox(height: 6),
               TextField(
                 controller: widget.nameController,
                 decoration: const InputDecoration(hintText: 'e.g. Goa Trip, Flatmates, Roadtrip'),
-                style: const TextStyle(color: AppColors.textPrimary),
+                style: TextStyle(color: tokens.text),
               ),
             ],
           ),
@@ -231,9 +233,9 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
                 label: Text(type),
                 selected: selected,
                 onSelected: (_) => widget.onTypeSelected(type),
-                selectedColor: AppColors.brand,
-                backgroundColor: AppColors.surface,
-                labelStyle: TextStyle(color: selected ? AppColors.canvas : AppColors.textSecondary),
+                selectedColor: tokens.brandSoft,
+                backgroundColor: tokens.surface,
+                labelStyle: TextStyle(color: selected ? tokens.brand : tokens.text2),
                 side: BorderSide.none,
               );
             },
@@ -258,9 +260,9 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            color: tokens.surface,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.border),
+            border: Border.all(color: tokens.border),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -272,8 +274,9 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
                   FilledButton(
                     onPressed: widget.onAddPerson,
                     style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.surfaceElevated,
-                      foregroundColor: AppColors.brand,
+                      backgroundColor: tokens.surface2,
+                      foregroundColor: tokens.brand,
+                      textStyle: text.labelMedium,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     ),
                     child: Row(
@@ -281,7 +284,7 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
                       children: [
                         const Icon(Icons.add, size: 16),
                         const SizedBox(width: 4),
-                        Text('Add Person', style: text.labelMedium),
+                        const Text('Add Person'),
                       ],
                     ),
                   ),
@@ -296,16 +299,16 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
                       Checkbox(
                         value: widget.selectedMemberIds[person.id] == true,
                         onChanged: (checked) => widget.onMemberToggled(person.id, checked ?? false),
-                        activeColor: AppColors.brand,
-                        checkColor: AppColors.canvas,
-                        side: const BorderSide(color: AppColors.border),
+                        activeColor: tokens.brand,
+                        checkColor: tokens.onBrand,
+                        side: BorderSide(color: tokens.border),
                       ),
                       const SizedBox(width: 6),
                       UserAvatar(name: person.displayName, size: 32),
                       const SizedBox(width: 10),
                       Text(
                         person.isCurrentUser ? 'You (Admin)' : person.displayName,
-                        style: text.bodyMedium!.copyWith(color: AppColors.textPrimary),
+                        style: text.bodyMedium!.copyWith(color: tokens.text),
                       ),
                     ],
                   ),
@@ -319,13 +322,14 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
           child: FilledButton(
             onPressed: isFormValid ? widget.onCreateGroup : null,
             style: FilledButton.styleFrom(
-              backgroundColor: AppColors.brand,
-              foregroundColor: AppColors.canvas,
-              disabledBackgroundColor: AppColors.border,
-              disabledForegroundColor: AppColors.textMuted,
+              backgroundColor: tokens.brand,
+              foregroundColor: tokens.onBrand,
+              disabledBackgroundColor: tokens.border,
+              disabledForegroundColor: tokens.text3,
+              textStyle: text.titleMedium!.copyWith(fontWeight: FontWeight.w700),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             ),
-            child: Text('Create Group', style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
+            child: const Text('Create Group'),
           ),
         ),
       ],
@@ -342,6 +346,7 @@ class _IconOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.tokens;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
@@ -350,11 +355,11 @@ class _IconOption extends StatelessWidget {
         height: 46,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.brand : AppColors.surface,
+          color: isSelected ? tokens.brand : tokens.surface,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: isSelected ? AppColors.brand : AppColors.border),
+          border: Border.all(color: isSelected ? tokens.brand : tokens.border),
         ),
-        child: Icon(icon, size: 24, color: isSelected ? AppColors.canvas : AppColors.brand),
+        child: Icon(icon, size: 24, color: isSelected ? tokens.onBrand : tokens.brand),
       ),
     );
   }

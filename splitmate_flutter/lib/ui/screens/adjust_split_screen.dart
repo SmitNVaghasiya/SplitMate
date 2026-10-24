@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../../domain/balance_engine.dart';
 import '../../domain/models.dart';
-import '../theme/colors.dart';
+import '../theme/tokens.dart';
 import '../widgets/shared_widgets.dart';
 
 class AdjustSplitResult {
@@ -142,20 +142,21 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final tokens = context.tokens;
     return Scaffold(
-      backgroundColor: AppColors.canvas,
+      backgroundColor: tokens.bg,
       body: SafeArea(
         child: Column(
           children: [
             Material(
-              color: AppColors.surface,
+              color: tokens.surface,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
                 child: Row(
                   children: [
                     IconButton(
                       onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
+                      icon: Icon(Icons.arrow_back, color: tokens.text),
                     ),
                     Expanded(
                       child: Text('Adjust split', style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
@@ -163,20 +164,20 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
                     IconButton(
                       key: const Key('adjustSplitConfirm'),
                       onPressed: _isValid ? _confirm : null,
-                      icon: Icon(Icons.check, color: _isValid ? AppColors.brand : AppColors.textMuted),
+                      icon: Icon(Icons.check, color: _isValid ? tokens.brand : tokens.text3),
                     ),
                   ],
                 ),
               ),
             ),
             Material(
-              color: AppColors.surface,
+              color: tokens.surface,
               child: TabBar(
                 controller: _tabController,
                 isScrollable: true,
-                labelColor: AppColors.brand,
-                unselectedLabelColor: AppColors.textSecondary,
-                indicatorColor: AppColors.brand,
+                labelColor: tokens.brand,
+                unselectedLabelColor: tokens.text2,
+                indicatorColor: tokens.brand,
                 tabs: [for (final label in _tabLabels) Tab(text: label)],
               ),
             ),
@@ -199,6 +200,7 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
   }
 
   Widget _tabScaffold(TextTheme textTheme, {required String title, required String hint, required List<Widget> rows, required Widget footer}) {
+    final tokens = context.tokens;
     return Column(
       children: [
         Padding(
@@ -207,7 +209,7 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
             children: [
               Text(title, style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
               const SizedBox(height: 6),
-              Text(hint, textAlign: TextAlign.center, style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary)),
+              Text(hint, textAlign: TextAlign.center, style: textTheme.bodySmall?.copyWith(color: tokens.text2)),
             ],
           ),
         ),
@@ -215,7 +217,7 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
         Container(
           width: double.infinity,
           padding: const EdgeInsets.symmetric(vertical: 14),
-          color: AppColors.surface,
+          color: tokens.surface,
           child: footer,
         ),
       ],
@@ -223,6 +225,7 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
   }
 
   Widget _equalTab(TextTheme textTheme) {
+    final tokens = context.tokens;
     final perPerson = _equalIds.isEmpty ? 0.0 : BalanceEngine.roundToTwoDecimals(widget.totalAmount / _equalIds.length);
     final allChecked = widget.people.every((p) => _equalChecked[p.id] == true);
     return _tabScaffold(
@@ -234,7 +237,8 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
           CheckboxListTile(
             value: _equalChecked[person.id] == true,
             onChanged: (v) => setState(() => _equalChecked[person.id] = v ?? false),
-            activeColor: AppColors.brand,
+            activeColor: tokens.brand,
+            tileColor: _equalChecked[person.id] == true ? tokens.brandSoft : null,
             title: Text(person.isCurrentUser ? 'You' : person.displayName),
             secondary: UserAvatar.person(person),
           ),
@@ -244,8 +248,9 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
         children: [
           Column(
             children: [
-              Text('${money(perPerson)}/person', style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
-              Text('(${_equalIds.length} people)', style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary)),
+              Text('${money(perPerson)}/person',
+                  style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, fontFeatures: const [FontFeature.tabularFigures()])),
+              Text('(${_equalIds.length} people)', style: textTheme.bodySmall?.copyWith(color: tokens.text2)),
             ],
           ),
           Row(
@@ -253,7 +258,7 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
               const Text('All'),
               Checkbox(
                 value: allChecked,
-                activeColor: AppColors.brand,
+                activeColor: tokens.brand,
                 onChanged: (v) => setState(() {
                   for (final p in widget.people) {
                     _equalChecked[p.id] = v ?? false;
@@ -268,8 +273,10 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
   }
 
   Widget _exactTab(TextTheme textTheme) {
+    final tokens = context.tokens;
     final assigned = _exactAmounts.values.fold(0.0, (a, b) => a + b);
     final remaining = BalanceEngine.validateExactSplit(widget.totalAmount, _exactAmounts);
+    final isBalanced = remaining.abs() < 0.01;
     return _tabScaffold(
       textTheme,
       title: 'Split unequally',
@@ -285,17 +292,19 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
       footer: Column(
         children: [
           Text('${money(assigned)} of ${money(widget.totalAmount)}',
-              style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
-          Text('${money(remaining.abs())} left',
-              style: textTheme.bodySmall?.copyWith(color: remaining.abs() < 0.01 ? AppColors.brand : AppColors.oweText)),
+              style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, fontFeatures: const [FontFeature.tabularFigures()])),
+          Text(isBalanced ? '${money(remaining.abs())} left' : '${money(remaining.abs())} left — not fully assigned',
+              style: textTheme.bodySmall?.copyWith(color: isBalanced ? tokens.brand : tokens.danger)),
         ],
       ),
     );
   }
 
   Widget _percentTab(TextTheme textTheme) {
+    final tokens = context.tokens;
     final totalPct = _percentages.values.fold(0.0, (a, b) => a + b);
     final remaining = BalanceEngine.validatePercentageSplit(_percentages);
+    final isBalanced = remaining.abs() < 0.01;
     final computed = BalanceEngine.computeShares(
       splitType: 'PERCENTAGE',
       totalAmount: widget.totalAmount,
@@ -311,21 +320,24 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
           ListTile(
             leading: UserAvatar.person(person),
             title: Text(person.isCurrentUser ? 'You' : person.displayName),
-            subtitle: Text(money(computed[person.id] ?? 0.0), style: const TextStyle(color: AppColors.textMuted)),
+            subtitle: Text(money(computed[person.id] ?? 0.0),
+                style: TextStyle(color: tokens.text3, fontFeatures: const [FontFeature.tabularFigures()])),
             trailing: SizedBox(width: 80, child: _moneyField(_percent(person.id), suffix: '%')),
           ),
       ],
       footer: Column(
         children: [
-          Text('${_pctFmt(totalPct)}% of 100%', style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
-          Text('${_pctFmt(remaining.abs())}% left',
-              style: textTheme.bodySmall?.copyWith(color: remaining.abs() < 0.01 ? AppColors.brand : AppColors.oweText)),
+          Text('${_pctFmt(totalPct)}% of 100%',
+              style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, fontFeatures: const [FontFeature.tabularFigures()])),
+          Text(isBalanced ? '${_pctFmt(remaining.abs())}% left' : '${_pctFmt(remaining.abs())}% left — not fully assigned',
+              style: textTheme.bodySmall?.copyWith(color: isBalanced ? tokens.brand : tokens.danger)),
         ],
       ),
     );
   }
 
   Widget _sharesTab(TextTheme textTheme) {
+    final tokens = context.tokens;
     final totalShares = _shareUnits.values.fold(0.0, (a, b) => a + b);
     final computed = BalanceEngine.computeShares(
       splitType: 'SHARES',
@@ -342,16 +354,18 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
           ListTile(
             leading: UserAvatar.person(person),
             title: Text(person.isCurrentUser ? 'You' : person.displayName),
-            subtitle: Text(money(computed[person.id] ?? 0.0), style: const TextStyle(color: AppColors.textMuted)),
+            subtitle: Text(money(computed[person.id] ?? 0.0),
+                style: TextStyle(color: tokens.text3, fontFeatures: const [FontFeature.tabularFigures()])),
             trailing: SizedBox(width: 80, child: _moneyField(_shares(person.id), decimal: false, key: Key('sharesField_${person.id}'))),
           ),
       ],
       footer: Text('${_pctFmt(totalShares)} total shares',
-          style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+          style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, fontFeatures: const [FontFeature.tabularFigures()])),
     );
   }
 
   Widget _adjustmentTab(TextTheme textTheme) {
+    final tokens = context.tokens;
     final computed = BalanceEngine.computeShares(
       splitType: 'ADJUSTMENT',
       totalAmount: widget.totalAmount,
@@ -367,31 +381,34 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
           ListTile(
             leading: UserAvatar.person(person),
             title: Text(person.isCurrentUser ? 'You' : person.displayName),
-            subtitle: Text(money(computed[person.id] ?? 0.0), style: const TextStyle(color: AppColors.textMuted)),
+            subtitle: Text(money(computed[person.id] ?? 0.0),
+                style: TextStyle(color: tokens.text3, fontFeatures: const [FontFeature.tabularFigures()])),
             trailing: SizedBox(width: 100, child: _moneyField(_adjust(person.id), allowNegative: true)),
           ),
       ],
       footer: Text('Adjustments are added to an equal split of the remainder',
           textAlign: TextAlign.center,
-          style: textTheme.bodySmall?.copyWith(color: AppColors.textSecondary)),
+          style: textTheme.bodySmall?.copyWith(color: tokens.text2)),
     );
   }
 
   String _pctFmt(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
 
   Widget _moneyField(TextEditingController controller, {String? suffix, bool decimal = true, bool allowNegative = false, Key? key}) {
+    final tokens = context.tokens;
     return TextField(
       key: key,
       controller: controller,
       textAlign: TextAlign.right,
+      style: TextStyle(fontFeatures: const [FontFeature.tabularFigures()]),
       keyboardType: TextInputType.numberWithOptions(decimal: decimal, signed: allowNegative),
       decoration: InputDecoration(
         prefixText: suffix == null ? '₹ ' : null,
         suffixText: suffix,
         hintText: '0',
         isDense: true,
-        enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: AppColors.border)),
-        focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: AppColors.brand)),
+        enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: tokens.border)),
+        focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: tokens.brand)),
       ),
     );
   }

@@ -20,7 +20,9 @@ class SplitMateApp extends StatelessWidget {
     return MaterialApp.router(
       title: 'SplitMate',
       debugShowCheckedModeBanner: false,
-      theme: buildAppTheme(),
+      theme: lightTheme,
+      darkTheme: darkTheme,
+      themeMode: ThemeMode.system,
       routerConfig: appRouter,
     );
   }

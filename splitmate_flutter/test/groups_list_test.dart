@@ -6,7 +6,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:splitmate_flutter/data/database/app_database.dart';
 import 'package:splitmate_flutter/data/repository/splitmate_repository.dart';
-import 'package:splitmate_flutter/ui/theme/colors.dart';
+import 'package:splitmate_flutter/ui/theme/tokens.dart';
 import 'package:splitmate_flutter/ui/widgets/group_widgets.dart';
 
 AppDatabase _makeInMemoryDb() => AppDatabase(NativeDatabase.memory());
@@ -139,7 +139,7 @@ void main() {
       final second = GroupThumbnail.paletteIndexFor(seed);
 
       expect(first, second);
-      expect(first, inInclusiveRange(0, AppColors.thumbnailPalette.length - 1));
+      expect(first, inInclusiveRange(0, SplitTokens.avatarPalette.length - 1));
     });
 
     test('different seeds can map to different indices', () {

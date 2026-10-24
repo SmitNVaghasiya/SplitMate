@@ -6,26 +6,44 @@ import 'package:go_router/go_router.dart';
 import '../../domain/models.dart';
 import '../format.dart';
 import '../router.dart';
-import '../theme/colors.dart';
+import '../theme/tokens.dart';
 
 export '../format.dart';
+
+// Balance color: sage for positive ("owes you"), rust for negative ("you
+// owe"), neutral muted for settled. Callers must keep the text label next to
+// the amount (colorblind safety) — this only supplies the color.
+Color _balanceColor(BuildContext context, double net) {
+  final tokens = context.tokens;
+  if (net > 0.01) return tokens.pos;
+  if (net < -0.01) return tokens.neg;
+  return tokens.text3;
+}
 
 class UserAvatar extends StatelessWidget {
   const UserAvatar({
     super.key,
     required this.name,
     this.size = 48,
-    this.backgroundColor = AppColors.brand,
+    this.backgroundColor,
   });
 
-  // Preferred: the person's own avatar color, so they look the same everywhere.
+  // The person's avatar color comes from the av-* palette, picked from the
+  // name so a person looks the same everywhere (stored hex values are ignored).
   UserAvatar.person(Person person, {super.key, this.size = 48})
       : name = person.displayName,
-        backgroundColor = parseHexColor(person.avatarColorHex);
+        backgroundColor = null;
 
   final String name;
   final double size;
-  final Color backgroundColor;
+  // Explicit override; when null, the av-* palette color for [name] is used.
+  final Color? backgroundColor;
+
+  /// Stable palette color for [name] (same name -> same color).
+  static Color colorFor(String name) {
+    final hash = name.codeUnits.fold<int>(7, (h, c) => (h * 31 + c) & 0x7fffffff);
+    return SplitTokens.avatarPalette[hash % SplitTokens.avatarPalette.length];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -41,11 +59,11 @@ class UserAvatar extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(color: backgroundColor, shape: BoxShape.circle),
+      decoration: BoxDecoration(color: backgroundColor ?? colorFor(name), shape: BoxShape.circle),
       child: Text(
         initials.isEmpty ? '?' : initials,
         style: TextStyle(
-          color: Colors.white,
+          color: SplitTokens.onAvatar,
           fontWeight: FontWeight.w700,
           fontSize: size * 0.4,
         ),
@@ -64,7 +82,7 @@ class FriendRowItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final net = friend.netBalance;
-    final color = balanceColor(net);
+    final color = _balanceColor(context, net);
     final label = balanceLabel(net);
 
     const maxSubLines = 2;
@@ -91,7 +109,7 @@ class FriendRowItem extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       'In ${breakdown.groupName}: ${balanceLabel(breakdown.net)} ${money(breakdown.amount)}',
-                      style: text.bodySmall!.copyWith(color: AppColors.textMuted),
+                      style: text.bodySmall!.copyWith(color: context.tokens.text3),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -100,7 +118,7 @@ class FriendRowItem extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       'Plus $extraCount more balance${extraCount == 1 ? '' : 's'}',
-                      style: text.bodySmall!.copyWith(color: AppColors.textMuted),
+                      style: text.bodySmall!.copyWith(color: context.tokens.text3),
                     ),
                   ],
                 ],
@@ -150,7 +168,7 @@ class ExpenseRowItem extends StatelessWidget {
                     style: text.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
                 const SizedBox(height: 2),
                 Text('$payer paid ${money(expense.amount)}',
-                    style: text.bodySmall!.copyWith(color: AppColors.textSecondary)),
+                    style: text.bodySmall!.copyWith(color: context.tokens.text2)),
               ],
             ),
           ),
@@ -190,14 +208,14 @@ class SettlementRowItem extends StatelessWidget {
                     style: text.titleSmall),
                 const SizedBox(height: 2),
                 Text('Settlement via ${settlement.paymentMethod}',
-                    style: text.bodySmall!.copyWith(color: AppColors.textMuted)),
+                    style: text.bodySmall!.copyWith(color: context.tokens.text3)),
               ],
             ),
           ),
           const SizedBox(width: 8),
           Text(
             money(settlement.amount),
-            style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700, color: AppColors.owedText),
+            style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700, color: context.tokens.pos),
           ),
         ],
       ),
@@ -220,7 +238,7 @@ class SplitMateTopBar extends StatelessWidget {
         children: [
           if (onBack != null) ...[
             IconButton(
-              icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
+              icon: Icon(Icons.arrow_back, color: context.tokens.text),
               tooltip: 'Back',
               onPressed: onBack,
             ),
@@ -262,7 +280,7 @@ class SplitMateBottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: const BoxDecoration(border: Border(top: BorderSide(color: AppColors.border))),
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: context.tokens.border))),
       child: NavigationBar(
         selectedIndex: selectedIndex,
         onDestinationSelected: onSelected,
@@ -322,7 +340,7 @@ class _AddPersonDialogState extends State<_AddPersonDialog> {
         children: [
           Text(
             "Enter person's name to add them to your friends and groups.",
-            style: text.bodyMedium!.copyWith(color: AppColors.textSecondary),
+            style: text.bodyMedium!.copyWith(color: context.tokens.text2),
           ),
           const SizedBox(height: 14),
           TextField(
@@ -352,7 +370,7 @@ class _AddPersonDialogState extends State<_AddPersonDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
+          style: TextButton.styleFrom(foregroundColor: context.tokens.text2),
           child: const Text('Cancel'),
         ),
         FilledButton(
@@ -415,10 +433,10 @@ class _IconBadge extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: AppColors.surfaceElevated,
+        color: context.tokens.surface2,
         borderRadius: BorderRadius.circular(radius),
       ),
-      child: Icon(icon, color: AppColors.brand, size: iconSize),
+      child: Icon(icon, color: context.tokens.brand, size: iconSize),
     );
   }
 }
@@ -440,7 +458,7 @@ class _BalanceColumn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = balanceColor(amount);
+    final color = _balanceColor(context, amount);
     final label = amount > 0.01
         ? positiveLabel
         : amount < -0.01
@@ -495,11 +513,6 @@ IconData categoryIcon(String category) {
   }
 }
 
-Color parseHexColor(String hex) {
-  final value = int.tryParse(hex.replaceFirst('#', ''), radix: 16);
-  if (value == null) return AppColors.brand;
-  return Color(hex.length <= 7 ? 0xFF000000 | value : value);
-}
 
 // Money input used by Add expense, Settle up and Add money: ₹ prefix,
 // max 2 decimals, underline style.
@@ -519,7 +532,10 @@ class AmountField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.displaySmall!.copyWith(fontWeight: FontWeight.w700);
+    final style = Theme.of(context).textTheme.displaySmall!.copyWith(
+          fontWeight: FontWeight.w700,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        );
     return TextField(
       controller: controller,
       onChanged: onChanged,
@@ -531,9 +547,9 @@ class AmountField extends StatelessWidget {
       decoration: InputDecoration(
         hintText: '0.00',
         prefixText: '₹ ',
-        prefixStyle: style.copyWith(color: AppColors.textSecondary),
-        enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: AppColors.border)),
-        focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: AppColors.brand, width: 2)),
+        prefixStyle: style.copyWith(color: context.tokens.text2),
+        enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: context.tokens.border)),
+        focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: context.tokens.brand, width: 2)),
       ),
     );
   }
@@ -565,13 +581,13 @@ Future<String?> showContactNameDialog(BuildContext context, {required String nam
               onSubmitted: (_) => submit(),
             ),
             const SizedBox(height: 10),
-            Text(phone, style: const TextStyle(color: AppColors.textMuted)),
+            Text(phone, style: TextStyle(color: dialogContext.tokens.text3)),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
+            style: TextButton.styleFrom(foregroundColor: dialogContext.tokens.text2),
             child: const Text('Cancel'),
           ),
           FilledButton(onPressed: submit, child: const Text('Add')),

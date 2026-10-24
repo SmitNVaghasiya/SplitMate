@@ -8,7 +8,7 @@ import '../../data/contacts_service.dart';
 import '../../domain/models.dart';
 import '../../providers/providers.dart';
 import '../router.dart';
-import '../theme/colors.dart';
+import '../theme/tokens.dart';
 import '../widgets/shared_widgets.dart';
 
 class FriendsScreen extends ConsumerStatefulWidget {
@@ -59,7 +59,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
     final picked = await showModalBottomSheet<DeviceContact>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.tokens.surface,
       builder: (_) => _ContactPickerSheet(contacts: contacts, existingPhones: existingPhones),
     );
     if (picked == null || !mounted) return;
@@ -80,6 +80,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   Widget build(BuildContext context) {
     final friendsAsync = ref.watch(friendsProvider);
     final text = Theme.of(context).textTheme;
+    final tokens = context.tokens;
 
     return Scaffold(
       appBar: PreferredSize(
@@ -89,16 +90,16 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
           actions: [
             IconButton(
               onPressed: () => setState(() => _searchActive = !_searchActive),
-              icon: Icon(Icons.search, color: _searchActive ? AppColors.brand : AppColors.textSecondary),
+              icon: Icon(Icons.search, color: _searchActive ? tokens.brand : tokens.text2),
             ),
             IconButton(
               onPressed: _addPerson,
-              icon: const Icon(Icons.person_add, color: AppColors.brand),
+              icon: Icon(Icons.person_add, color: tokens.brand),
             ),
           ],
         ),
       ),
-      backgroundColor: AppColors.canvas,
+      backgroundColor: tokens.bg,
       floatingActionButton: const AddExpenseFab(),
       body: friendsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -135,20 +136,20 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
                           children: [
                             Text(
                               'No friends added yet',
-                              style: text.titleMedium!.copyWith(color: AppColors.textPrimary),
+                              style: text.titleMedium!.copyWith(color: tokens.text),
                             ),
                             const SizedBox(height: 6),
                             Text(
                               'Add people to split non-group expenses or invite them to groups.',
-                              style: text.bodyMedium!.copyWith(color: AppColors.textSecondary),
+                              style: text.bodyMedium!.copyWith(color: tokens.text2),
                               textAlign: TextAlign.center,
                             ),
                             const SizedBox(height: 16),
                             ElevatedButton(
                               onPressed: _addPerson,
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.brand,
-                                foregroundColor: AppColors.canvas,
+                                backgroundColor: tokens.brand,
+                                foregroundColor: tokens.onBrand,
                               ),
                               child: const Text('Add Person'),
                             ),
@@ -164,7 +165,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
                               onTap: () => context.push(Routes.friendDetail(friend.person.id)),
                             ),
                             if (friend != filteredFriends.last)
-                              const Divider(height: 1, color: AppColors.border),
+                              Divider(height: 1, color: tokens.border),
                           ],
                         ],
                       ),
@@ -196,9 +197,10 @@ class _OverallBalanceLine extends StatelessWidget {
       if (friend.netBalance < -0.01) userOwes += -friend.netBalance;
     }
 
-    final style = text.headlineSmall!.copyWith(fontWeight: FontWeight.w700, color: AppColors.textPrimary);
-    final owedStyle = style.copyWith(color: AppColors.owedText);
-    final oweStyle = style.copyWith(color: AppColors.oweText);
+    final tokens = context.tokens;
+    final style = text.headlineSmall!.copyWith(fontWeight: FontWeight.w700, color: tokens.text);
+    final owedStyle = style.copyWith(color: tokens.pos, fontFeatures: const [FontFeature.tabularFigures()]);
+    final oweStyle = style.copyWith(color: tokens.neg, fontFeatures: const [FontFeature.tabularFigures()]);
 
     if (owedToUser <= 0.01 && userOwes <= 0.01) {
       return Text('You are all settled up', style: style);
@@ -234,6 +236,7 @@ class _ContactPickerSheetState extends State<_ContactPickerSheet> {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final tokens = context.tokens;
     final normalizedExisting = widget.existingPhones.map(normalizePhone).toSet();
     final query = _query.trim().toLowerCase();
 
@@ -257,7 +260,7 @@ class _ContactPickerSheetState extends State<_ContactPickerSheet> {
                       child: Text('Pick from contacts', style: text.titleLarge!.copyWith(fontWeight: FontWeight.w700)),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.close, color: AppColors.textSecondary),
+                      icon: Icon(Icons.close, color: tokens.text2),
                       onPressed: () => Navigator.of(context).pop(),
                     ),
                   ],
@@ -280,7 +283,7 @@ class _ContactPickerSheetState extends State<_ContactPickerSheet> {
                     ? Center(
                         child: Text(
                           query.isEmpty ? 'No contacts to show' : 'No contacts match "$_query"',
-                          style: text.bodyMedium!.copyWith(color: AppColors.textMuted),
+                          style: text.bodyMedium!.copyWith(color: tokens.text3),
                         ),
                       )
                     : ListView.builder(
@@ -291,7 +294,7 @@ class _ContactPickerSheetState extends State<_ContactPickerSheet> {
                           return ListTile(
                             leading: UserAvatar(name: contact.name, size: 40),
                             title: Text(contact.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                            subtitle: Text(contact.phone, style: const TextStyle(color: AppColors.textMuted)),
+                            subtitle: Text(contact.phone, style: TextStyle(color: tokens.text3)),
                             onTap: () => Navigator.of(context).pop(contact),
                           );
                         },

@@ -2,6 +2,8 @@
 
 Splitwise-style expense splitter for the user's own friend group (not for Play Store). Flutter, Android first. Test phone: Samsung SM G781B over USB.
 
+**Task list: `TASKS.md` at the root.** Continue from the first unchecked item; tick items when done.
+
 ## Layout
 - `splitmate_flutter/` — the app (the only one we work on).
 - `splitmate_flutter_ShadCn/` — old restyle copy, read-only, to be removed after user OK.

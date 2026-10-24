@@ -7,7 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../domain/models.dart';
 import '../../providers/providers.dart';
 import '../router.dart';
-import '../theme/colors.dart';
+import '../theme/tokens.dart';
 import '../widgets/shared_widgets.dart';
 
 class ExpenseDetailScreen extends ConsumerStatefulWidget {
@@ -25,10 +25,11 @@ class _ExpenseDetailScreenState extends ConsumerState<ExpenseDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final activityAsync = ref.watch(activityFeedProvider);
+    final tokens = context.tokens;
 
     return activityAsync.when(
-      loading: () => _scaffold(const Center(child: CircularProgressIndicator())),
-      error: (error, _) => _scaffold(Center(child: Text('Error: $error', style: const TextStyle(color: AppColors.textSecondary)))),
+      loading: () => _scaffold(context, const Center(child: CircularProgressIndicator())),
+      error: (error, _) => _scaffold(context, Center(child: Text('Error: $error', style: TextStyle(color: tokens.text2)))),
       data: (items) {
         Expense? expense;
         for (final item in items) {
@@ -39,7 +40,7 @@ class _ExpenseDetailScreenState extends ConsumerState<ExpenseDetailScreen> {
         }
 
         if (expense == null) {
-          return _scaffold(const Center(child: Text('Expense not found', style: TextStyle(color: AppColors.textSecondary))));
+          return _scaffold(context, Center(child: Text('Expense not found', style: TextStyle(color: tokens.text2))));
         }
 
         return _buildDetail(context, expense);
@@ -47,43 +48,44 @@ class _ExpenseDetailScreenState extends ConsumerState<ExpenseDetailScreen> {
     );
   }
 
-  Widget _scaffold(Widget body) {
-    return Scaffold(backgroundColor: AppColors.canvas, body: SafeArea(child: body));
+  Widget _scaffold(BuildContext context, Widget body) {
+    return Scaffold(backgroundColor: context.tokens.bg, body: SafeArea(child: body));
   }
 
   Widget _buildDetail(BuildContext context, Expense expense) {
     final textTheme = Theme.of(context).textTheme;
+    final tokens = context.tokens;
 
     return Scaffold(
-      backgroundColor: AppColors.canvas,
+      backgroundColor: tokens.bg,
       body: SafeArea(
         child: Stack(
           children: [
             Column(
               children: [
                 Material(
-                  color: AppColors.surface,
+                  color: tokens.surface,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                     child: Row(
                       children: [
                         IconButton(
                           onPressed: () => context.pop(),
-                          icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
+                          icon: Icon(Icons.arrow_back, color: tokens.text),
                         ),
                         Expanded(
                           child: Text(
                             'Expense Details',
-                            style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                            style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: tokens.text),
                           ),
                         ),
                         IconButton(
                           onPressed: () => context.push(Routes.editExpense(expense.id)),
-                          icon: const Icon(Icons.edit, color: AppColors.brand),
+                          icon: Icon(Icons.edit, color: tokens.brand),
                         ),
                         IconButton(
                           onPressed: () => setState(() => _showDeleteDialog = true),
-                          icon: const Icon(Icons.delete, color: AppColors.oweText),
+                          icon: Icon(Icons.delete, color: tokens.danger),
                         ),
                       ],
                     ),
@@ -93,19 +95,19 @@ class _ExpenseDetailScreenState extends ConsumerState<ExpenseDetailScreen> {
                   child: ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
-                      _headerCard(textTheme, expense),
+                      _headerCard(context, textTheme, expense),
                       if (expense.note != null && expense.note!.trim().isNotEmpty) ...[
                         const SizedBox(height: 16),
-                        _noteCard(textTheme, expense.note!),
+                        _noteCard(context, textTheme, expense.note!),
                       ],
                       const SizedBox(height: 16),
                       Text(
                         'Split Breakdown (${expense.splitType.toLowerCase()})',
-                        style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                        style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: tokens.text),
                       ),
                       const SizedBox(height: 16),
                       for (final part in expense.participants) ...[
-                        _participantCard(textTheme, part),
+                        _participantCard(context, textTheme, part),
                         const SizedBox(height: 16),
                       ],
                     ],
@@ -120,77 +122,85 @@ class _ExpenseDetailScreenState extends ConsumerState<ExpenseDetailScreen> {
     );
   }
 
-  Widget _headerCard(TextTheme textTheme, Expense expense) {
+  Widget _headerCard(BuildContext context, TextTheme textTheme, Expense expense) {
+    final tokens = context.tokens;
     final payerName = expense.payer.isCurrentUser ? 'You' : expense.payer.displayName;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: tokens.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: tokens.border),
       ),
       child: Column(
         children: [
           Container(
             width: 56,
             height: 56,
-            decoration: BoxDecoration(color: AppColors.surfaceElevated, borderRadius: BorderRadius.circular(14)),
+            decoration: BoxDecoration(color: tokens.surface2, borderRadius: BorderRadius.circular(14)),
             alignment: Alignment.center,
-            child: Icon(categoryIcon(expense.category), color: AppColors.brand, size: 28),
+            child: Icon(categoryIcon(expense.category), color: tokens.brand, size: 28),
           ),
           const SizedBox(height: 12),
           Text(
             expense.description,
-            style: textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+            style: textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold, color: tokens.text),
           ),
           const SizedBox(height: 4),
           Text(
             '₹${formatCurrency(expense.amount)}',
-            style: textTheme.headlineLarge?.copyWith(fontWeight: FontWeight.bold, fontSize: 32, color: AppColors.brand),
+            style: textTheme.headlineLarge?.copyWith(
+              fontWeight: FontWeight.bold,
+              fontSize: 32,
+              color: tokens.brand,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
           const SizedBox(height: 8),
           Text(
             'Paid by $payerName on ${formatDate(expense.dateMillis)}',
-            style: textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
+            style: textTheme.bodyMedium?.copyWith(color: tokens.text2),
           ),
           if (expense.groupName != null && expense.groupName!.trim().isNotEmpty) ...[
             const SizedBox(height: 6),
-            Text('Group: ${expense.groupName}', style: textTheme.bodySmall?.copyWith(color: AppColors.textMuted)),
+            Text('Group: ${expense.groupName}', style: textTheme.bodySmall?.copyWith(color: tokens.text3)),
           ],
         ],
       ),
     );
   }
 
-  Widget _noteCard(TextTheme textTheme, String note) {
+  Widget _noteCard(BuildContext context, TextTheme textTheme, String note) {
+    final tokens = context.tokens;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.surfaceElevated,
+        color: tokens.surface2,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: tokens.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Note', style: textTheme.labelSmall?.copyWith(color: AppColors.textMuted)),
+          Text('Note', style: textTheme.labelSmall?.copyWith(color: tokens.text3)),
           const SizedBox(height: 4),
-          Text(note, style: textTheme.bodyMedium?.copyWith(color: AppColors.textPrimary)),
+          Text(note, style: textTheme.bodyMedium?.copyWith(color: tokens.text)),
         ],
       ),
     );
   }
 
-  Widget _participantCard(TextTheme textTheme, ExpenseParticipantShare part) {
+  Widget _participantCard(BuildContext context, TextTheme textTheme, ExpenseParticipantShare part) {
+    final tokens = context.tokens;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: tokens.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: tokens.border),
       ),
       child: Row(
         children: [
@@ -199,7 +209,7 @@ class _ExpenseDetailScreenState extends ConsumerState<ExpenseDetailScreen> {
           Expanded(
             child: Text(
               part.person.isCurrentUser ? 'You' : part.person.displayName,
-              style: textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500, color: AppColors.textPrimary),
+              style: textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500, color: tokens.text),
             ),
           ),
           Column(
@@ -207,10 +217,14 @@ class _ExpenseDetailScreenState extends ConsumerState<ExpenseDetailScreen> {
             children: [
               Text(
                 '₹${formatCurrency(part.shareAmount)}',
-                style: textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                style: textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: tokens.text,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
               if (part.percentage != null)
-                Text('${part.percentage}%', style: textTheme.labelSmall?.copyWith(color: AppColors.textMuted)),
+                Text('${part.percentage}%', style: textTheme.labelSmall?.copyWith(color: tokens.text3)),
             ],
           ),
         ],
@@ -219,23 +233,24 @@ class _ExpenseDetailScreenState extends ConsumerState<ExpenseDetailScreen> {
   }
 
   Widget _deleteDialog(BuildContext context, Expense expense) {
+    final tokens = context.tokens;
     return Positioned.fill(
       child: Material(
-        color: Colors.black54,
+        color: tokens.scrim,
         child: Center(
           child: Container(
             margin: const EdgeInsets.symmetric(horizontal: 32),
             padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(16)),
+            decoration: BoxDecoration(color: tokens.surface, borderRadius: BorderRadius.circular(16)),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Delete this expense?', style: Theme.of(context).textTheme.titleLarge?.copyWith(color: AppColors.textPrimary)),
+                Text('Delete this expense?', style: Theme.of(context).textTheme.titleLarge?.copyWith(color: tokens.text)),
                 const SizedBox(height: 8),
                 Text(
                   'Your balances will be recalculated immediately.',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: tokens.text2),
                 ),
                 const SizedBox(height: 20),
                 Row(
@@ -243,7 +258,7 @@ class _ExpenseDetailScreenState extends ConsumerState<ExpenseDetailScreen> {
                   children: [
                     TextButton(
                       onPressed: () => setState(() => _showDeleteDialog = false),
-                      style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
+                      style: TextButton.styleFrom(foregroundColor: tokens.text2),
                       child: const Text('Cancel'),
                     ),
                     const SizedBox(width: 8),
@@ -258,7 +273,7 @@ class _ExpenseDetailScreenState extends ConsumerState<ExpenseDetailScreen> {
                           popOnSuccess: true,
                         );
                       },
-                      style: ElevatedButton.styleFrom(backgroundColor: AppColors.oweText, foregroundColor: AppColors.canvas),
+                      style: ElevatedButton.styleFrom(backgroundColor: tokens.dangerSolid, foregroundColor: SplitTokens.onDangerSolid),
                       child: const Text('Delete', style: TextStyle(fontWeight: FontWeight.bold)),
                     ),
                   ],

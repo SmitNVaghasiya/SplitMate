@@ -7,7 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../domain/models.dart';
 import '../../providers/providers.dart';
 import '../router.dart';
-import '../theme/colors.dart';
+import '../theme/tokens.dart';
 import '../widgets/shared_widgets.dart';
 
 class ActivityScreen extends ConsumerWidget {
@@ -17,13 +17,14 @@ class ActivityScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final activitiesAsync = ref.watch(activityFeedProvider);
     final text = Theme.of(context).textTheme;
+    final tokens = context.tokens;
 
     return Scaffold(
       appBar: PreferredSize(
         preferredSize: const Size.fromHeight(kToolbarHeight),
         child: const SplitMateTopBar(title: 'Activity'),
       ),
-      backgroundColor: AppColors.canvas,
+      backgroundColor: tokens.bg,
       floatingActionButton: const AddExpenseFab(),
       body: activitiesAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -34,11 +35,11 @@ class ActivityScreen extends ConsumerWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('No recent activity', style: text.titleMedium!.copyWith(color: AppColors.textPrimary)),
+                  Text('No recent activity', style: text.titleMedium!.copyWith(color: tokens.text)),
                   const SizedBox(height: 6),
                   Text(
                     'Expenses and settlements you add will appear here.',
-                    style: text.bodyMedium!.copyWith(color: AppColors.textMuted),
+                    style: text.bodyMedium!.copyWith(color: tokens.text3),
                   ),
                 ],
               ),

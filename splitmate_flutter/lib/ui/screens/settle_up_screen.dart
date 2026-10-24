@@ -9,7 +9,7 @@ import 'package:go_router/go_router.dart';
 import '../../data/database/app_database.dart';
 import '../../domain/models.dart';
 import '../../providers/providers.dart';
-import '../theme/colors.dart';
+import '../theme/tokens.dart';
 import '../widgets/shared_widgets.dart';
 
 class SettleUpScreen extends ConsumerStatefulWidget {
@@ -76,8 +76,8 @@ class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
                   final friend = people.where((p) => p.id == widget.friendId).firstOrNull;
 
                   if (friend == null || currentUser == null) {
-                    return const Center(
-                      child: Text('Friend not found', style: TextStyle(color: AppColors.textSecondary)),
+                    return Center(
+                      child: Text('Friend not found', style: TextStyle(color: context.tokens.text2)),
                     );
                   }
 
@@ -135,6 +135,7 @@ class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
 
   Widget _buildBody(BuildContext context, PeopleRow friend, PeopleRow currentUser) {
     final text = Theme.of(context).textTheme;
+    final tokens = context.tokens;
     final currentInputAmount = _currentInputAmount;
     final remainingBalance = (widget.defaultAmount - currentInputAmount).abs();
     final isValid = currentInputAmount > 0.001;
@@ -150,12 +151,12 @@ class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            UserAvatar(name: payer.displayName, size: 64, backgroundColor: parseHexColor(payer.avatarColorHex)),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16),
-              child: Icon(Icons.arrow_forward, color: AppColors.textSecondary, size: 28),
+            UserAvatar(name: payer.displayName, size: 64),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Icon(Icons.arrow_forward, color: tokens.text2, size: 28),
             ),
-            UserAvatar(name: receiver.displayName, size: 64, backgroundColor: parseHexColor(receiver.avatarColorHex)),
+            UserAvatar(name: receiver.displayName, size: 64),
           ],
         ),
         const SizedBox(height: 20),
@@ -176,14 +177,15 @@ class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
             remainingBalance <= 0.01 ? 'Balance will be fully settled' : '${money(remainingBalance)} will remain',
             textAlign: TextAlign.center,
             style: text.bodySmall!.copyWith(
-              color: remainingBalance <= 0.01 ? AppColors.brand : AppColors.textSecondary,
+              color: remainingBalance <= 0.01 ? tokens.brand : tokens.text2,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         const SizedBox(height: 16),
         Center(
           child: TextButton.icon(
             onPressed: () => setState(() => _showMoreOptions = !_showMoreOptions),
-            style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
+            style: TextButton.styleFrom(foregroundColor: tokens.text2),
             icon: Icon(_showMoreOptions ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down, size: 18),
             label: const Text('Payment method & note'),
           ),
@@ -198,10 +200,10 @@ class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
                   selected: _paymentMethod == method,
                   onSelected: (_) => setState(() => _paymentMethod = method),
                   label: Text(method),
-                  selectedColor: AppColors.brand,
-                  backgroundColor: AppColors.surface,
+                  selectedColor: tokens.brand,
+                  backgroundColor: tokens.surface,
                   labelStyle: TextStyle(
-                    color: _paymentMethod == method ? AppColors.canvas : AppColors.textSecondary,
+                    color: _paymentMethod == method ? tokens.onBrand : tokens.text2,
                   ),
                 ),
             ],
@@ -218,11 +220,14 @@ class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
           child: FilledButton(
             onPressed: isValid ? () => _save(friend, currentUser, currentInputAmount) : null,
             style: FilledButton.styleFrom(
-              disabledBackgroundColor: AppColors.border,
-              disabledForegroundColor: AppColors.textMuted,
+              backgroundColor: tokens.brand,
+              foregroundColor: tokens.onBrand,
+              disabledBackgroundColor: tokens.border,
+              disabledForegroundColor: tokens.text3,
+              textStyle: text.titleMedium!.copyWith(fontWeight: FontWeight.w700),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
             ),
-            child: Text('Record payment', style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
+            child: const Text('Record payment'),
           ),
         ),
       ],

@@ -7,7 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../domain/models.dart';
 import '../../providers/providers.dart';
 import '../router.dart';
-import '../theme/colors.dart';
+import '../theme/tokens.dart';
 import '../widgets/shared_widgets.dart';
 
 class FriendDetailScreen extends ConsumerWidget {
@@ -51,8 +51,9 @@ class _FriendDetailBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final friendBalance = this.friendBalance;
+    final tokens = context.tokens;
     if (friendBalance == null) {
-      return const Center(child: Text('Friend not found', style: TextStyle(color: AppColors.textSecondary)));
+      return Center(child: Text('Friend not found', style: TextStyle(color: tokens.text2)));
     }
 
     final person = friendBalance.person;
@@ -61,7 +62,7 @@ class _FriendDetailBody extends StatelessWidget {
     final text = Theme.of(context).textTheme;
 
     final balanceText = balanceSentence(net, person.displayName);
-    final balanceTextColor = net.abs() <= 0.01 ? AppColors.textPrimary : balanceColor(net);
+    final balanceTextColor = net.abs() <= 0.01 ? tokens.text : balanceColor(context, net);
 
     return Column(
       children: [
@@ -84,12 +85,16 @@ class _FriendDetailBody extends StatelessWidget {
                   ),
                   if (person.phone != null) ...[
                     const SizedBox(height: 2),
-                    Text(person.phone!, style: text.bodySmall!.copyWith(color: AppColors.textMuted)),
+                    Text(person.phone!, style: text.bodySmall!.copyWith(color: tokens.text3)),
                   ],
                   const SizedBox(height: 4),
                   Text(
                     balanceText,
-                    style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700, color: balanceTextColor),
+                    style: text.titleMedium!.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: balanceTextColor,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 18),
@@ -113,8 +118,8 @@ class _FriendDetailBody extends StatelessWidget {
                         child: OutlinedButton(
                           onPressed: () => context.push(Routes.addMoney(person.id)),
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.textPrimary,
-                            side: const BorderSide(color: AppColors.brand),
+                            foregroundColor: tokens.text,
+                            side: BorderSide(color: tokens.brand),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                           ),
                           child: const Text('Add Money', style: TextStyle(fontWeight: FontWeight.w600)),
@@ -131,7 +136,7 @@ class _FriendDetailBody extends StatelessWidget {
                   style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700),
                 ),
                 for (final breakdown in friendBalance.groupBreakdowns) ...[
-                  const Divider(height: 1, color: AppColors.border),
+                  Divider(height: 1, color: tokens.border),
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     child: Row(
@@ -144,7 +149,7 @@ class _FriendDetailBody extends StatelessWidget {
                               Text(breakdown.groupName, style: text.titleSmall),
                               Text(
                                 breakdown.isOwedToUser ? '${person.displayName} owes you' : 'You owe',
-                                style: text.bodySmall!.copyWith(color: AppColors.textMuted),
+                                style: text.bodySmall!.copyWith(color: tokens.text3),
                               ),
                             ],
                           ),
@@ -153,7 +158,8 @@ class _FriendDetailBody extends StatelessWidget {
                           money(breakdown.amount),
                           style: text.titleMedium!.copyWith(
                             fontWeight: FontWeight.w700,
-                            color: breakdown.isOwedToUser ? AppColors.owedText : AppColors.oweText,
+                            color: breakdown.isOwedToUser ? tokens.pos : tokens.neg,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],
@@ -181,7 +187,7 @@ class _RenameMenu extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return PopupMenuButton<String>(
-      icon: const Icon(Icons.more_vert, color: AppColors.textPrimary),
+      icon: Icon(Icons.more_vert, color: context.tokens.text),
       onSelected: (value) async {
         if (value != 'rename') return;
         final name = await _showRenameDialog(context, person.displayName);
@@ -207,6 +213,7 @@ Future<String?> _showRenameDialog(BuildContext context, String currentName) {
     context: context,
     builder: (dialogContext) {
       final text = Theme.of(dialogContext).textTheme;
+      final tokens = dialogContext.tokens;
       return AlertDialog(
         title: Text('Rename', style: text.titleLarge),
         content: TextField(
@@ -222,7 +229,7 @@ Future<String?> _showRenameDialog(BuildContext context, String currentName) {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
+            style: TextButton.styleFrom(foregroundColor: tokens.text2),
             child: const Text('Cancel'),
           ),
           FilledButton(

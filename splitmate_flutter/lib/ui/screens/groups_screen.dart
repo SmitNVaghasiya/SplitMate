@@ -10,7 +10,7 @@ import 'package:go_router/go_router.dart';
 import '../../domain/models.dart';
 import '../../providers/providers.dart';
 import '../router.dart';
-import '../theme/colors.dart';
+import '../theme/tokens.dart';
 import '../widgets/group_widgets.dart';
 import '../widgets/shared_widgets.dart';
 
@@ -41,6 +41,7 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
     final groupsAsync = ref.watch(groupsProvider);
     final nonGroupAsync = ref.watch(nonGroupSummaryProvider);
     final text = Theme.of(context).textTheme;
+    final tokens = context.tokens;
 
     return Scaffold(
       appBar: PreferredSize(
@@ -50,17 +51,17 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
           actions: [
             IconButton(
               onPressed: () => setState(() => _searchActive = !_searchActive),
-              icon: Icon(Icons.search, color: _searchActive ? AppColors.brand : AppColors.textSecondary),
+              icon: Icon(Icons.search, color: _searchActive ? tokens.brand : tokens.text2),
             ),
             IconButton(
               onPressed: () => context.push(Routes.createGroup),
-              icon: const Icon(Icons.group_add, color: AppColors.brand),
+              icon: Icon(Icons.group_add, color: tokens.brand),
             ),
           ],
         ),
       ),
       floatingActionButton: const AddExpenseFab(),
-      backgroundColor: AppColors.canvas,
+      backgroundColor: tokens.bg,
       body: groupsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => Center(child: Text('Failed to load: $error')),
@@ -134,11 +135,11 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
                         padding: const EdgeInsets.symmetric(vertical: 32),
                         child: Column(
                           children: [
-                            Text('No groups yet', style: text.titleMedium!.copyWith(color: AppColors.textPrimary)),
+                            Text('No groups yet', style: text.titleMedium!.copyWith(color: tokens.text)),
                             const SizedBox(height: 6),
                             Text(
                               'Create a group to start splitting shared expenses.',
-                              style: text.bodyMedium!.copyWith(color: AppColors.textSecondary),
+                              style: text.bodyMedium!.copyWith(color: tokens.text2),
                               textAlign: TextAlign.center,
                             ),
                           ],
@@ -147,7 +148,7 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
                     else if (nothingMatches)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 32),
-                        child: Text('No matching groups', style: text.titleMedium!.copyWith(color: AppColors.textPrimary)),
+                        child: Text('No matching groups', style: text.titleMedium!.copyWith(color: tokens.text)),
                       )
                     else ...[
                       for (final group in active)
@@ -162,8 +163,8 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
                       OutlinedButton(
                         onPressed: () => setState(() => _showHiddenSettled = !_showHiddenSettled),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.textSecondary,
-                          side: const BorderSide(color: AppColors.border),
+                          foregroundColor: tokens.text2,
+                          side: BorderSide(color: tokens.border),
                         ),
                         child: Text(_showHiddenSettled
                             ? 'Hide settled-up groups'
@@ -177,8 +178,8 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
                     OutlinedButton.icon(
                       onPressed: () => context.push(Routes.createGroup),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.brand,
-                        side: const BorderSide(color: AppColors.brand),
+                        foregroundColor: tokens.brand,
+                        side: BorderSide(color: tokens.brand),
                       ),
                       icon: const Icon(Icons.group_add),
                       label: const Text('Start a new group', style: TextStyle(fontWeight: FontWeight.w600)),

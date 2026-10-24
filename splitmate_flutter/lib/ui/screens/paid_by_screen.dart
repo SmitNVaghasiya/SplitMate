@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../domain/balance_engine.dart';
 import '../../domain/models.dart';
-import '../theme/colors.dart';
+import '../theme/tokens.dart';
 import '../widgets/shared_widgets.dart';
 
 class PaidByResult {
@@ -33,15 +33,16 @@ class PaidByScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final tokens = context.tokens;
 
     return Scaffold(
-      backgroundColor: AppColors.canvas,
+      backgroundColor: tokens.bg,
       body: SafeArea(
         child: Column(
           children: [
             _header(context, textTheme, title: 'Choose payer', showCheck: false),
             SizedBox(
-              height: 76,
+              height: 92,
               child: ListView.separated(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 scrollDirection: Axis.horizontal,
@@ -58,7 +59,7 @@ class PaidByScreen extends StatelessWidget {
                         const SizedBox(height: 4),
                         Text(
                           person.isCurrentUser ? 'You' : person.displayName,
-                          style: const TextStyle(color: AppColors.textSecondary, fontSize: 11),
+                          style: TextStyle(color: tokens.text2, fontSize: 11),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -68,7 +69,7 @@ class PaidByScreen extends StatelessWidget {
                 },
               ),
             ),
-            const Divider(color: AppColors.border, height: 1),
+            Divider(color: tokens.border, height: 1),
             Expanded(
               child: ListView(
                 children: [
@@ -77,13 +78,13 @@ class PaidByScreen extends StatelessWidget {
                       leading: UserAvatar.person(person),
                       title: Text(
                         person.isCurrentUser ? 'You' : person.displayName,
-                        style: const TextStyle(color: AppColors.textPrimary),
+                        style: TextStyle(color: tokens.text),
                       ),
                       onTap: () => Navigator.of(context).pop(PaidByResult.single(person.id)),
                     ),
                   ListTile(
-                    leading: const Icon(Icons.groups, color: AppColors.textSecondary),
-                    title: const Text('Multiple people', style: TextStyle(color: AppColors.textPrimary)),
+                    leading: Icon(Icons.groups, color: tokens.text2),
+                    title: Text('Multiple people', style: TextStyle(color: tokens.text)),
                     onTap: () async {
                       final result = await Navigator.of(context).push<PaidByResult>(
                         MaterialPageRoute(
@@ -109,23 +110,24 @@ class PaidByScreen extends StatelessWidget {
 }
 
 Widget _header(BuildContext context, TextTheme textTheme, {required String title, required bool showCheck, VoidCallback? onCheck, bool checkEnabled = true}) {
+  final tokens = context.tokens;
   return Material(
-    color: AppColors.surface,
+    color: tokens.surface,
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
       child: Row(
         children: [
           IconButton(
             onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
+            icon: Icon(Icons.arrow_back, color: tokens.text),
           ),
           Expanded(
-            child: Text(title, style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+            child: Text(title, style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: tokens.text)),
           ),
           if (showCheck)
             IconButton(
               onPressed: checkEnabled ? onCheck : null,
-              icon: Icon(Icons.check, color: checkEnabled ? AppColors.brand : AppColors.textMuted),
+              icon: Icon(Icons.check, color: checkEnabled ? tokens.brand : tokens.text3),
             ),
         ],
       ),
@@ -177,8 +179,9 @@ class _EnterPaidAmountsScreenState extends State<_EnterPaidAmountsScreen> {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final tokens = context.tokens;
     return Scaffold(
-      backgroundColor: AppColors.canvas,
+      backgroundColor: tokens.bg,
       body: SafeArea(
         child: Column(
           children: [
@@ -204,7 +207,7 @@ class _EnterPaidAmountsScreenState extends State<_EnterPaidAmountsScreen> {
                       leading: UserAvatar.person(person),
                       title: Text(
                         person.isCurrentUser ? 'You' : person.displayName,
-                        style: const TextStyle(color: AppColors.textPrimary),
+                        style: TextStyle(color: tokens.text),
                       ),
                       trailing: SizedBox(
                         width: 100,
@@ -212,13 +215,13 @@ class _EnterPaidAmountsScreenState extends State<_EnterPaidAmountsScreen> {
                           controller: _controllerFor(person.id),
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                           textAlign: TextAlign.right,
-                          style: const TextStyle(color: AppColors.textPrimary),
-                          decoration: const InputDecoration(
+                          style: TextStyle(color: tokens.text, fontFeatures: const [FontFeature.tabularFigures()]),
+                          decoration: InputDecoration(
                             prefixText: '₹ ',
                             hintText: '0.00',
                             isDense: true,
-                            enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: AppColors.border)),
-                            focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: AppColors.brand)),
+                            enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: tokens.border)),
+                            focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: tokens.brand)),
                           ),
                         ),
                       ),
@@ -229,17 +232,23 @@ class _EnterPaidAmountsScreenState extends State<_EnterPaidAmountsScreen> {
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(vertical: 16),
-              color: AppColors.surface,
+              color: tokens.surface,
               child: Column(
                 children: [
                   Text(
                     '₹${formatCurrency(_paidTotal)} of ₹${formatCurrency(widget.totalAmount)}',
-                    style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                    style: textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: tokens.text,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '₹${formatCurrency(_remaining.abs())} left',
-                    style: textTheme.bodySmall?.copyWith(color: _isValid ? AppColors.brand : AppColors.oweText),
+                    _isValid
+                        ? '₹${formatCurrency(_remaining.abs())} left'
+                        : '₹${formatCurrency(_remaining.abs())} left — not fully assigned',
+                    style: textTheme.bodySmall?.copyWith(color: _isValid ? tokens.brand : tokens.danger),
                   ),
                 ],
               ),

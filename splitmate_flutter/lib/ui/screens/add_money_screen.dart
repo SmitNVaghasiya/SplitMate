@@ -6,7 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../data/database/app_database.dart';
 import '../../providers/providers.dart';
-import '../theme/colors.dart';
+import '../theme/tokens.dart';
 import '../widgets/shared_widgets.dart';
 
 class AddMoneyScreen extends ConsumerStatefulWidget {
@@ -58,8 +58,8 @@ class _AddMoneyScreenState extends ConsumerState<AddMoneyScreen> {
                   final friend = people.where((p) => p.id == widget.friendId).firstOrNull;
 
                   if (friend == null || currentUser == null) {
-                    return const Center(
-                      child: Text('Person not found', style: TextStyle(color: AppColors.textSecondary)),
+                    return Center(
+                      child: Text('Person not found', style: TextStyle(color: context.tokens.text2)),
                     );
                   }
 
@@ -75,6 +75,7 @@ class _AddMoneyScreenState extends ConsumerState<AddMoneyScreen> {
 
   Widget _buildBody(BuildContext context, PeopleRow friend, PeopleRow currentUser) {
     final text = Theme.of(context).textTheme;
+    final tokens = context.tokens;
     final amount = _amount;
 
     return SingleChildScrollView(
@@ -89,7 +90,7 @@ class _AddMoneyScreenState extends ConsumerState<AddMoneyScreen> {
             style: text.headlineMedium!.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 6),
-          Text('Record payment received', style: text.bodyLarge!.copyWith(color: AppColors.textSecondary)),
+          Text('Record payment received', style: text.bodyLarge!.copyWith(color: tokens.text2)),
           const SizedBox(height: 36),
           AmountField(controller: _amountController, center: true),
           const SizedBox(height: 18),
@@ -122,14 +123,14 @@ class _AddMoneyScreenState extends ConsumerState<AddMoneyScreen> {
                     }
                   : null,
               style: FilledButton.styleFrom(
-                disabledBackgroundColor: AppColors.border,
-                disabledForegroundColor: AppColors.textMuted,
+                backgroundColor: tokens.brand,
+                foregroundColor: tokens.onBrand,
+                disabledBackgroundColor: tokens.border,
+                disabledForegroundColor: tokens.text3,
+                textStyle: text.titleMedium!.copyWith(fontWeight: FontWeight.w700, fontFeatures: const [FontFeature.tabularFigures()]),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
               ),
-              child: Text(
-                'Record ${money(amount)} Received',
-                style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700),
-              ),
+              child: Text('Record ${money(amount)} Received'),
             ),
           ),
           const SizedBox(height: 16),

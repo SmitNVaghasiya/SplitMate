@@ -1,4 +1,5 @@
-// Port of ui/screens/AccountScreen.kt.
+// Port of ui/screens/AccountScreen.kt. Grouped settings cards: a bordered card
+// per section with plain Material ListTiles separated by dividers.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,7 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../providers/providers.dart';
 import '../router.dart';
-import '../theme/colors.dart';
+import '../theme/tokens.dart';
 import '../widgets/shared_widgets.dart';
 
 class AccountScreen extends ConsumerStatefulWidget {
@@ -20,29 +21,25 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
   Future<void> _confirmReset() async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) {
-        final text = Theme.of(dialogContext).textTheme;
-        return AlertDialog(
-          backgroundColor: AppColors.surface,
-          title: Text('Reset Sample Data?', style: text.titleLarge),
-          content: Text(
+      builder: (dialogContext) => _InfoDialog(
+        title: 'Reset sample data?',
+        body: const [
+          _DialogText(
             'This will restore the realistic initial groups (Goa Trip, Bro, Core Group) and friends for testing.',
-            style: text.bodyMedium!.copyWith(color: AppColors.textSecondary),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              style: ElevatedButton.styleFrom(backgroundColor: AppColors.brand, foregroundColor: AppColors.canvas),
-              child: const Text('Reset Now', style: TextStyle(fontWeight: FontWeight.bold)),
-            ),
-          ],
-        );
-      },
+        ],
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            style: TextButton.styleFrom(foregroundColor: dialogContext.tokens.text2),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Reset now'),
+          ),
+        ],
+      ),
     );
 
     if (confirmed != true || !mounted) return;
@@ -60,39 +57,23 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
   void _showFaqDialog() {
     showDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text(
-          'SplitMate FAQ',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              '• How does SplitMate work?',
-              style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.brand),
-            ),
-            Text(
-              'SplitMate records shared expenses, computes pairwise net debts between people, and provides simple settle up tracking.',
-              style: Theme.of(dialogContext).textTheme.bodySmall!.copyWith(color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 10),
-            const Text(
-              '• What is debt simplification?',
-              style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.brand),
-            ),
-            Text(
-              'Debt simplification uses a minimum cash-flow algorithm to reduce the total number of payments needed in a group to settle all balances.',
-              style: Theme.of(dialogContext).textTheme.bodySmall!.copyWith(color: AppColors.textSecondary),
-            ),
-          ],
-        ),
+      builder: (dialogContext) => _InfoDialog(
+        title: 'SplitMate FAQ',
+        body: const [
+          _DialogHeading('How does SplitMate work?'),
+          _DialogText(
+            'SplitMate records shared expenses, computes pairwise net debts between people, and provides simple settle up tracking.',
+          ),
+          SizedBox(height: 16),
+          _DialogHeading('What is debt simplification?'),
+          _DialogText(
+            'Debt simplification uses a minimum cash-flow algorithm to reduce the total number of payments needed in a group to settle all balances.',
+          ),
+        ],
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Close', style: TextStyle(color: AppColors.brand)),
+            child: const Text('Close'),
           ),
         ],
       ),
@@ -102,20 +83,17 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
   void _showPrivacyDialog() {
     showDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text(
-          'Privacy & Data',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        content: Text(
-          'SplitMate operates 100% offline-first using Room local SQLite storage. All expense entries, group memberships, and settlement notes are stored safely on your device.',
-          style: Theme.of(dialogContext).textTheme.bodyMedium!.copyWith(color: AppColors.textSecondary),
-        ),
+      builder: (dialogContext) => _InfoDialog(
+        title: 'Privacy & data',
+        body: const [
+          _DialogText(
+            'SplitMate works fully offline. All expense entries, group memberships, and settlement notes are stored on this phone.',
+          ),
+        ],
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Understood', style: TextStyle(color: AppColors.brand)),
+            child: const Text('Understood'),
           ),
         ],
       ),
@@ -124,92 +102,70 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
+    final t = context.tokens;
 
     return Scaffold(
-      appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(kToolbarHeight),
-        child: const SplitMateTopBar(title: 'Account'),
+      appBar: const PreferredSize(
+        preferredSize: Size.fromHeight(kToolbarHeight),
+        child: SplitMateTopBar(title: 'Account'),
       ),
-      backgroundColor: AppColors.canvas,
+      backgroundColor: t.bg,
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
-          _SectionCard(
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Row(
-                children: [
-                  const UserAvatar(name: 'You', size: 52),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('You', style: text.titleMedium!.copyWith(fontWeight: FontWeight.bold)),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Primary Account • INR (₹)',
-                          style: text.bodySmall!.copyWith(color: AppColors.textSecondary),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+          const _ProfileHeader(),
+          const SizedBox(height: 28),
+          _SettingsGroup(
+            label: 'Preferences',
+            children: [
+              _SettingTile(
+                icon: Icons.currency_rupee,
+                title: 'Currency',
+                subtitle: 'Indian Rupee (₹)',
+                onTap: () {},
               ),
-            ),
+              _SettingTile(
+                icon: Icons.dark_mode_outlined,
+                title: 'Theme',
+                subtitle: 'Follows system (light & dark)',
+                onTap: () {},
+              ),
+            ],
           ),
-          const SizedBox(height: 16),
-          Text('Preferences', style: text.titleSmall!.copyWith(fontWeight: FontWeight.bold)),
-          const SizedBox(height: 16),
-          _SectionCard(
-            child: Column(
-              children: [
-                _AccountSettingRow(icon: Icons.attach_money, title: 'Currency', subtitle: 'Indian Rupee (₹)', onTap: () {}),
-                const Divider(height: 1, color: AppColors.border),
-                _AccountSettingRow(icon: Icons.dark_mode, title: 'Theme', subtitle: 'Dark charcoal & mint', onTap: () {}),
-              ],
-            ),
+          const SizedBox(height: 28),
+          _SettingsGroup(
+            label: 'Data & testing',
+            children: [
+              _SettingTile(
+                icon: Icons.restart_alt,
+                title: 'Reset to sample data',
+                subtitle: 'Reloads realistic groups, friends, and expenses',
+                onTap: _confirmReset,
+              ),
+            ],
           ),
-          const SizedBox(height: 16),
-          Text('Data & Testing', style: text.titleSmall!.copyWith(fontWeight: FontWeight.bold)),
-          const SizedBox(height: 16),
-          _SectionCard(
-            child: _AccountSettingRow(
-              icon: Icons.refresh,
-              title: 'Reset to Sample Data',
-              subtitle: 'Reloads realistic groups, friends, and expenses',
-              onTap: _confirmReset,
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text('About', style: text.titleSmall!.copyWith(fontWeight: FontWeight.bold)),
-          const SizedBox(height: 16),
-          _SectionCard(
-            child: Column(
-              children: [
-                _AccountSettingRow(
-                  icon: Icons.help_outline,
-                  title: 'Help & FAQ',
-                  subtitle: 'How balances and debt simplification work',
-                  onTap: _showFaqDialog,
-                ),
-                const Divider(height: 1, color: AppColors.border),
-                _AccountSettingRow(
-                  icon: Icons.lock,
-                  title: 'Privacy & Offline Mode',
-                  subtitle: 'Local Room SQLite security',
-                  onTap: _showPrivacyDialog,
-                ),
-                const Divider(height: 1, color: AppColors.border),
-                _AccountSettingRow(
-                  icon: Icons.info,
-                  title: 'SplitMate Version',
-                  subtitle: 'v1.0.0 (Production Build)',
-                  onTap: () {},
-                ),
-              ],
-            ),
+          const SizedBox(height: 28),
+          _SettingsGroup(
+            label: 'About',
+            children: [
+              _SettingTile(
+                icon: Icons.help_outline,
+                title: 'Help & FAQ',
+                subtitle: 'How balances and debt simplification work',
+                onTap: _showFaqDialog,
+              ),
+              _SettingTile(
+                icon: Icons.lock_outline,
+                title: 'Privacy & offline mode',
+                subtitle: 'Data stays on this phone',
+                onTap: _showPrivacyDialog,
+              ),
+              const _SettingTile(
+                icon: Icons.info_outline,
+                title: 'SplitMate version',
+                subtitle: 'v1.0.0 (Production Build)',
+              ),
+            ],
           ),
         ],
       ),
@@ -217,64 +173,179 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
   }
 }
 
-// Flat section body (no card border), matching the list-row style used
-// elsewhere (e.g. friends_screen.dart / FriendRowItem).
-class _SectionCard extends StatelessWidget {
-  const _SectionCard({required this.child});
+/// Section label above a bordered card whose rows are split by dividers.
+class _SettingsGroup extends StatelessWidget {
+  const _SettingsGroup({required this.label, required this.children});
 
-  final Widget child;
+  final String label;
+  final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => child;
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final text = Theme.of(context).textTheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 8),
+          child: Text(label, style: text.labelLarge!.copyWith(color: t.text2)),
+        ),
+        // Material (not a decorated Container) so ListTile ink shows on the card.
+        Material(
+          color: t.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(SplitRadius.card),
+            side: BorderSide(color: t.border),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              for (final (i, child) in children.indexed) ...[
+                if (i > 0) Divider(height: 1, thickness: 1, color: t.border),
+                child,
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }
 
-class _AccountSettingRow extends StatelessWidget {
-  const _AccountSettingRow({
+class _SettingTile extends StatelessWidget {
+  const _SettingTile({
     required this.icon,
     required this.title,
     required this.subtitle,
-    required this.onTap,
+    this.onTap,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
     final text = Theme.of(context).textTheme;
 
-    return InkWell(
+    return ListTile(
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: AppColors.surfaceElevated,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              alignment: Alignment.center,
-              child: Icon(icon, color: AppColors.brand, size: 20),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      leading: Icon(icon, size: 20, color: t.icon),
+      title: Text(title, style: text.titleSmall),
+      subtitle: Text(subtitle, style: text.bodySmall!.copyWith(color: t.text2)),
+      trailing: onTap == null ? null : Icon(Icons.chevron_right, size: 20, color: t.text3),
+    );
+  }
+}
+
+class _ProfileHeader extends StatelessWidget {
+  const _ProfileHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final text = Theme.of(context).textTheme;
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(SplitRadius.card),
+        border: Border.all(color: t.border),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(color: t.brandSoft, shape: BoxShape.circle),
+            alignment: Alignment.center,
+            child: Text(
+              'Y',
+              style: text.titleLarge!.copyWith(color: t.brand, fontWeight: FontWeight.w600),
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: text.titleSmall),
-                  const SizedBox(height: 2),
-                  Text(subtitle, style: text.bodySmall!.copyWith(color: AppColors.textSecondary)),
-                ],
-              ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('You', style: text.titleMedium!.copyWith(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 4),
+                Text(
+                  'Primary account · INR (₹)',
+                  style: text.bodySmall!.copyWith(color: t.text2),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
+}
+
+/// Token-themed dialog shell with a right-aligned action row.
+class _InfoDialog extends StatelessWidget {
+  const _InfoDialog({required this.title, required this.body, required this.actions});
+
+  final String title;
+  final List<Widget> body;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final text = Theme.of(context).textTheme;
+
+    return AlertDialog(
+      backgroundColor: t.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(SplitRadius.card),
+        side: BorderSide(color: t.border),
+      ),
+      titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
+      contentPadding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
+      actionsPadding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
+      title: Text(title, style: text.titleLarge!.copyWith(fontWeight: FontWeight.w600)),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: body,
+      ),
+      actions: actions,
+    );
+  }
+}
+
+class _DialogHeading extends StatelessWidget {
+  const _DialogHeading(this.data);
+
+  final String data;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Text(
+          data,
+          style: Theme.of(context).textTheme.titleSmall!.copyWith(fontWeight: FontWeight.w600),
+        ),
+      );
+}
+
+class _DialogText extends StatelessWidget {
+  const _DialogText(this.data);
+
+  final String data;
+
+  @override
+  Widget build(BuildContext context) => Text(
+        data,
+        style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: context.tokens.text2, height: 1.45),
+      );
 }

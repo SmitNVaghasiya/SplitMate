@@ -7,7 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../domain/models.dart';
 import '../../providers/providers.dart';
-import '../theme/colors.dart';
+import '../theme/tokens.dart';
 import '../widgets/shared_widgets.dart';
 import '../router.dart';
 
@@ -20,18 +20,19 @@ class GroupDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final detailAsync = ref.watch(groupDetailProvider(groupId));
 
+    final tokens = context.tokens;
     return Scaffold(
-      backgroundColor: AppColors.canvas,
+      backgroundColor: tokens.bg,
       floatingActionButton: AddExpenseFab(groupId: groupId),
       body: SafeArea(
         child: detailAsync.when(
-          loading: () => const Center(child: CircularProgressIndicator(color: AppColors.brand)),
+          loading: () => Center(child: CircularProgressIndicator(color: tokens.brand)),
           error: (error, _) => Center(
-            child: Text('Failed to load group: $error', style: const TextStyle(color: AppColors.textMuted)),
+            child: Text('Failed to load group: $error', style: TextStyle(color: tokens.text3)),
           ),
           data: (groupData) {
             if (groupData == null) {
-              return const Center(child: CircularProgressIndicator(color: AppColors.brand));
+              return Center(child: CircularProgressIndicator(color: tokens.brand));
             }
             return _GroupDetailBody(groupData: groupData);
           },
@@ -49,6 +50,7 @@ class _GroupDetailBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final text = Theme.of(context).textTheme;
+    final tokens = context.tokens;
     final userNet = groupData.userNetBalance;
     final members = groupData.members;
 
@@ -91,7 +93,7 @@ class _GroupDetailBody extends ConsumerWidget {
                         UserAvatar.person(member, size: 44),
                         const SizedBox(height: 4),
                         Text(member.displayName,
-                            style: text.labelSmall!.copyWith(color: AppColors.textSecondary)),
+                            style: text.labelSmall!.copyWith(color: tokens.text2)),
                       ],
                     );
                   },
@@ -106,7 +108,7 @@ class _GroupDetailBody extends ConsumerWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   child: Text('No expenses recorded in this group yet.',
-                      style: text.bodyMedium!.copyWith(color: AppColors.textMuted)),
+                      style: text.bodyMedium!.copyWith(color: tokens.text3)),
                 )
               else ...[
                 const SizedBox(height: 8),
@@ -138,15 +140,16 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final tokens = context.tokens;
 
     return ColoredBox(
-      color: AppColors.surface,
+      color: tokens.surface,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(
           children: [
             IconButton(
-              icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
+              icon: Icon(Icons.arrow_back, color: tokens.text),
               tooltip: 'Back',
               onPressed: () => context.pop(),
             ),
@@ -154,11 +157,11 @@ class _TopBar extends StatelessWidget {
               width: 36,
               height: 36,
               decoration: BoxDecoration(
-                color: AppColors.surfaceElevated,
+                color: tokens.surface2,
                 borderRadius: BorderRadius.circular(8),
               ),
               alignment: Alignment.center,
-              child: Icon(groupIcon(groupData.groupIconName), color: AppColors.brand, size: 20),
+              child: Icon(groupIcon(groupData.groupIconName), color: tokens.brand, size: 20),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -167,12 +170,12 @@ class _TopBar extends StatelessWidget {
                 children: [
                   Text(groupData.groupName, style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
                   Text('${groupData.members.length} people',
-                      style: text.bodySmall!.copyWith(color: AppColors.textMuted)),
+                      style: text.bodySmall!.copyWith(color: tokens.text3)),
                 ],
               ),
             ),
             IconButton(
-              icon: const Icon(Icons.share, color: AppColors.brand),
+              icon: Icon(Icons.share, color: tokens.brand),
               tooltip: 'Invite to Group',
               onPressed: () => _shareGroupInvite(context, groupData.groupName, groupData.groupInviteCode),
             ),
@@ -201,17 +204,18 @@ class _BalanceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final tokens = context.tokens;
 
     final Color netColor;
     final String statusText;
     if (userNet > 0.01) {
-      netColor = AppColors.owedText;
+      netColor = tokens.pos;
       statusText = 'You are owed ₹${formatCurrency(userNet)} overall';
     } else if (userNet < -0.01) {
-      netColor = AppColors.oweText;
+      netColor = tokens.neg;
       statusText = 'You owe ₹${formatCurrency(-userNet)} overall';
     } else {
-      netColor = AppColors.textPrimary;
+      netColor = tokens.text;
       statusText = 'You are all settled up in this group';
     }
 
@@ -229,25 +233,30 @@ class _BalanceCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: tokens.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: tokens.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Group Balance', style: text.bodyMedium!.copyWith(color: AppColors.textSecondary)),
+          Text('Group Balance', style: text.bodyMedium!.copyWith(color: tokens.text2)),
           const SizedBox(height: 4),
           Text(
             statusText,
-            style: text.titleLarge!.copyWith(fontWeight: FontWeight.w700, fontSize: 20, color: netColor),
+            style: text.titleLarge!.copyWith(
+              fontWeight: FontWeight.w700,
+              fontSize: 20,
+              color: netColor,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
           const SizedBox(height: 16),
           // The "Add Expense" action lives in the AddExpenseFab on this
           // screen's Scaffold (Phase C); only Settle Up stays here.
           SizedBox(
             width: double.infinity,
-            child: OutlinedButton(
+            child: FilledButton(
               onPressed: targetPerson == null
                   ? null
                   : () => context.push(Routes.settleUp(
@@ -256,17 +265,17 @@ class _BalanceCard extends StatelessWidget {
                         defaultAmount: defaultAmount,
                         isFriendOwesUser: isFriendOwes,
                       )),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.textPrimary,
-                side: const BorderSide(color: AppColors.border),
+              style: FilledButton.styleFrom(
+                backgroundColor: tokens.brand,
+                foregroundColor: tokens.onBrand,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
-                children: const [
-                  Icon(Icons.payment, size: 18, color: AppColors.brand),
-                  SizedBox(width: 6),
-                  Text('Settle Up', style: TextStyle(fontWeight: FontWeight.w600)),
+                children: [
+                  Icon(Icons.payment, size: 18, color: tokens.onBrand),
+                  const SizedBox(width: 6),
+                  Text('Settle Up', style: TextStyle(fontWeight: FontWeight.w600, color: tokens.onBrand)),
                 ],
               ),
             ),
@@ -285,14 +294,15 @@ class _SimplifyDebtsCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final text = Theme.of(context).textTheme;
+    final tokens = context.tokens;
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: AppColors.surfaceElevated,
+        color: tokens.surface2,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: tokens.border),
       ),
       child: Row(
         children: [
@@ -300,18 +310,18 @@ class _SimplifyDebtsCard extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Simplify group debts', style: text.titleSmall!.copyWith(color: AppColors.textPrimary)),
+                Text('Simplify group debts', style: text.titleSmall!.copyWith(color: tokens.text)),
                 Text('Minimizes the total number of transactions needed',
-                    style: text.bodySmall!.copyWith(color: AppColors.textMuted)),
+                    style: text.bodySmall!.copyWith(color: tokens.text3)),
               ],
             ),
           ),
           Switch(
             value: groupData.simplifyDebts,
-            activeThumbColor: AppColors.canvas,
-            activeTrackColor: AppColors.brand,
-            inactiveThumbColor: AppColors.textSecondary,
-            inactiveTrackColor: AppColors.surface,
+            activeThumbColor: tokens.bg,
+            activeTrackColor: tokens.brand,
+            inactiveThumbColor: tokens.text2,
+            inactiveTrackColor: tokens.surface,
             onChanged: (value) async {
               // Only a failure produces a snackbar, per the Kotlin ViewModel.
               final messenger = ScaffoldMessenger.of(context);
@@ -338,6 +348,7 @@ class _GuestsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final tokens = context.tokens;
 
     return Padding(
       padding: const EdgeInsets.only(top: 24),
@@ -348,7 +359,7 @@ class _GuestsSection extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             "Added to an expense but not group members",
-            style: text.bodySmall!.copyWith(color: AppColors.textMuted),
+            style: text.bodySmall!.copyWith(color: tokens.text3),
           ),
           const SizedBox(height: 10),
           for (final guest in groupData.guests) ...[
@@ -371,6 +382,7 @@ class _GuestRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final text = Theme.of(context).textTheme;
+    final tokens = context.tokens;
 
     final debt = debts.cast<PairwiseDebt?>().firstWhere(
           (d) =>
@@ -380,22 +392,22 @@ class _GuestRow extends ConsumerWidget {
         );
 
     var balanceLabel = 'settled up';
-    var balanceLabelColor = AppColors.textMuted;
+    var balanceLabelColor = tokens.text3;
     if (debt != null) {
       final guestOwesUser = debt.fromPerson.id == guest.id;
       balanceLabel = guestOwesUser
           ? 'owes you ₹${formatCurrency(debt.amount)}'
           : 'you owe ₹${formatCurrency(debt.amount)}';
-      balanceLabelColor = guestOwesUser ? AppColors.owedText : AppColors.oweText;
+      balanceLabelColor = guestOwesUser ? tokens.pos : tokens.neg;
     }
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: tokens.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: tokens.border),
       ),
       child: Row(
         children: [
@@ -406,7 +418,13 @@ class _GuestRow extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(guest.displayName, style: text.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
-                Text(balanceLabel, style: text.bodySmall!.copyWith(color: balanceLabelColor)),
+                Text(
+                  balanceLabel,
+                  style: text.bodySmall!.copyWith(
+                    color: balanceLabelColor,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
               ],
             ),
           ),
@@ -434,6 +452,7 @@ class _PairwiseDebtRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final tokens = context.tokens;
     final isDebtorUser = debt.fromPerson.isCurrentUser;
     final isCreditorUser = debt.toPerson.isCurrentUser;
 
@@ -448,29 +467,33 @@ class _PairwiseDebtRow extends StatelessWidget {
 
     final Color badgeColor;
     if (isCreditorUser) {
-      badgeColor = AppColors.owedText;
+      badgeColor = tokens.pos;
     } else if (isDebtorUser) {
-      badgeColor = AppColors.oweText;
+      badgeColor = tokens.neg;
     } else {
-      badgeColor = AppColors.textSecondary;
+      badgeColor = tokens.text2;
     }
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: tokens.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: tokens.border),
       ),
       child: Row(
         children: [
           Expanded(
-            child: Text(label, style: text.bodyMedium!.copyWith(color: AppColors.textPrimary)),
+            child: Text(label, style: text.bodyMedium!.copyWith(color: tokens.text)),
           ),
           Text(
             '₹${formatCurrency(debt.amount)}',
-            style: text.titleSmall!.copyWith(fontWeight: FontWeight.w700, color: badgeColor),
+            style: text.titleSmall!.copyWith(
+              fontWeight: FontWeight.w700,
+              color: badgeColor,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
         ],
       ),

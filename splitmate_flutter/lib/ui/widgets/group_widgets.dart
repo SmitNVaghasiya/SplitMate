@@ -10,7 +10,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../domain/models.dart';
-import '../theme/colors.dart';
+import '../theme/tokens.dart';
 import 'shared_widgets.dart' show formatCurrency;
 
 // D16: the four Groups-tab filter options.
@@ -49,6 +49,7 @@ class CompactGroupsSummaryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final tokens = context.tokens;
     final allSettled = owedToUser <= 0.01 && userOwes <= 0.01;
 
     return Padding(
@@ -59,22 +60,22 @@ class CompactGroupsSummaryRow extends StatelessWidget {
             child: allSettled
                 ? Text(
                     'You are all settled up',
-                    style: text.bodyMedium!.copyWith(color: AppColors.textSecondary),
+                    style: text.bodyMedium!.copyWith(color: tokens.text2),
                   )
                 : Wrap(
                     spacing: 16,
                     runSpacing: 4,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      _AmountChunk(label: 'You are owed', amount: owedToUser, color: AppColors.owedText),
-                      _AmountChunk(label: 'You owe', amount: userOwes, color: AppColors.oweText),
+                      _AmountChunk(label: 'You are owed', amount: owedToUser, color: tokens.pos),
+                      _AmountChunk(label: 'You owe', amount: userOwes, color: tokens.neg),
                     ],
                   ),
           ),
           IconButton(
             onPressed: onFilterTap,
             tooltip: 'Filter groups',
-            icon: Icon(Icons.tune, color: filterActive ? AppColors.brand : AppColors.textSecondary),
+            icon: Icon(Icons.tune, color: filterActive ? tokens.brand : tokens.text2),
           ),
         ],
       ),
@@ -94,7 +95,7 @@ class _AmountChunk extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     return RichText(
       text: TextSpan(
-        style: text.bodyMedium!.copyWith(color: AppColors.textSecondary),
+        style: text.bodyMedium!.copyWith(color: context.tokens.text2),
         children: [
           TextSpan(text: '$label '),
           TextSpan(
@@ -111,9 +112,10 @@ class _AmountChunk extends StatelessWidget {
 // Filter bottom sheet (D16).
 // ---------------------------------------------------------------------------
 Future<GroupFilter?> showGroupFilterSheet(BuildContext context, GroupFilter current) {
+  final tokens = context.tokens;
   return showModalBottomSheet<GroupFilter>(
     context: context,
-    backgroundColor: AppColors.surface,
+    backgroundColor: tokens.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
     ),
@@ -121,9 +123,9 @@ Future<GroupFilter?> showGroupFilterSheet(BuildContext context, GroupFilter curr
       Widget option(GroupFilter value, String label) => ListTile(
             leading: Icon(
               current == value ? Icons.radio_button_checked : Icons.radio_button_off,
-              color: current == value ? AppColors.brand : AppColors.textSecondary,
+              color: current == value ? tokens.brand : tokens.text2,
             ),
-            title: Text(label, style: const TextStyle(color: AppColors.textPrimary)),
+            title: Text(label, style: TextStyle(color: tokens.text)),
             onTap: () => Navigator.of(sheetContext).pop(value),
           );
 
@@ -131,13 +133,13 @@ Future<GroupFilter?> showGroupFilterSheet(BuildContext context, GroupFilter curr
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 18, 20, 6),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 6),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
                   'Filter groups',
-                  style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold, fontSize: 16),
+                  style: TextStyle(color: tokens.text, fontWeight: FontWeight.bold, fontSize: 16),
                 ),
               ),
             ),
@@ -174,8 +176,11 @@ class GroupThumbnail extends StatelessWidget {
   // Exposed for tests: same seed -> same palette index every time.
   static int paletteIndexFor(String seed) {
     final rnd = math.Random(seed.hashCode);
-    return rnd.nextInt(AppColors.thumbnailPalette.length);
+    return rnd.nextInt(SplitTokens.avatarPalette.length);
   }
+
+  // Fixed avatarPalette index used for the Non-group expenses thumbnail base.
+  static const int _nonGroupPaletteIndex = 4;
 
   static IconData _iconForType(String type) {
     switch (type) {
@@ -204,9 +209,11 @@ class GroupThumbnail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final base = _nonGroup ? AppColors.nonGroupThumbnailBase : AppColors.thumbnailPalette[paletteIndexFor(seed)];
-    final accentA = _nonGroup ? AppColors.nonGroupThumbnailAccentA : _lighten(base, 0.16);
-    final accentB = _nonGroup ? AppColors.nonGroupThumbnailAccentB : _darken(base, 0.16);
+    final base = _nonGroup
+        ? SplitTokens.avatarPalette[_nonGroupPaletteIndex]
+        : SplitTokens.avatarPalette[paletteIndexFor(seed)];
+    final accentA = _lighten(base, 0.16);
+    final accentB = _darken(base, 0.16);
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
@@ -216,7 +223,7 @@ class GroupThumbnail extends StatelessWidget {
         child: CustomPaint(
           painter: _ThumbnailPainter(base: base, accentA: accentA, accentB: accentB),
           child: Center(
-            child: Icon(_iconForType(type), color: Colors.white, size: size * 0.4),
+            child: Icon(_iconForType(type), color: SplitTokens.onAvatar, size: size * 0.4),
           ),
         ),
       ),
@@ -232,8 +239,8 @@ class _ThumbnailPainter extends CustomPainter {
   final Color accentB;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = base);
+  void paint(Canvas bg, Size size) {
+    bg.drawRect(Offset.zero & size, Paint()..color = base);
 
     final w = size.width;
     final h = size.height;
@@ -243,14 +250,14 @@ class _ThumbnailPainter extends CustomPainter {
       ..lineTo(w, 0)
       ..lineTo(w, h * 0.58)
       ..close();
-    canvas.drawPath(path1, Paint()..color = accentA.withValues(alpha: 0.9));
+    bg.drawPath(path1, Paint()..color = accentA.withValues(alpha: 0.9));
 
     final path2 = Path()
       ..moveTo(0, h * 0.42)
       ..lineTo(w * 0.55, h)
       ..lineTo(0, h)
       ..close();
-    canvas.drawPath(path2, Paint()..color = accentB.withValues(alpha: 0.9));
+    bg.drawPath(path2, Paint()..color = accentB.withValues(alpha: 0.9));
   }
 
   @override
@@ -315,12 +322,13 @@ class _ThumbnailRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final tokens = context.tokens;
     final settled = netBalance.abs() <= 0.01;
     final statusColor = netBalance > 0.01
-        ? AppColors.owedText
+        ? tokens.pos
         : netBalance < -0.01
-            ? AppColors.oweText
-            : AppColors.textMuted;
+            ? tokens.neg
+            : tokens.text3;
     final statusLabel = settled
         ? 'settled up'
         : netBalance > 0.01
@@ -346,7 +354,7 @@ class _ThumbnailRow extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: text.titleMedium!.copyWith(color: AppColors.textPrimary),
+                    style: text.titleMedium!.copyWith(color: tokens.text),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -359,7 +367,7 @@ class _ThumbnailRow extends StatelessWidget {
                   if (extra > 0)
                     Padding(
                       padding: const EdgeInsets.only(top: 2),
-                      child: Text('+$extra more', style: text.bodySmall!.copyWith(color: AppColors.textMuted)),
+                      child: Text('+$extra more', style: text.bodySmall!.copyWith(color: tokens.text3)),
                     ),
                 ],
               ),
@@ -379,10 +387,11 @@ class _DebtLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final tokens = context.tokens;
     final userIsCreditor = debt.toPerson.isCurrentUser;
     final otherName = userIsCreditor ? debt.fromPerson.displayName : debt.toPerson.displayName;
     final amountStr = '₹${formatCurrency(debt.amount)}';
-    final color = userIsCreditor ? AppColors.owedText : AppColors.oweText;
+    final color = userIsCreditor ? tokens.pos : tokens.neg;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
@@ -390,7 +399,7 @@ class _DebtLine extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         text: TextSpan(
-          style: text.bodySmall!.copyWith(color: AppColors.textSecondary),
+          style: text.bodySmall!.copyWith(color: tokens.text2),
           children: userIsCreditor
               ? [
                   TextSpan(text: '$otherName owes you '),

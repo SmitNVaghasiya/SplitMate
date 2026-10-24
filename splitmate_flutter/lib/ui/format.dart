@@ -3,9 +3,10 @@
 // Re-exported by widgets/shared_widgets.dart.
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
 
-import 'theme/colors.dart';
+import 'theme/tokens.dart';
 
 final _wholeFormat = NumberFormat('#,##0', 'en_US');
 final _decimalFormat = NumberFormat('#,##0.00', 'en_US');
@@ -24,8 +25,10 @@ String formatDate(int millis) =>
 bool _owed(double net) => net > 0.01;
 bool _owes(double net) => net < -0.01;
 
-Color balanceColor(double net) =>
-    _owed(net) ? AppColors.owedText : (_owes(net) ? AppColors.oweText : AppColors.textMuted);
+Color balanceColor(BuildContext context, double net) {
+  final tokens = context.tokens;
+  return _owed(net) ? tokens.pos : (_owes(net) ? tokens.neg : tokens.text3);
+}
 
 /// Short label next to an amount: "owes you" / "you owe" / "settled up".
 String balanceLabel(double net) => _owed(net) ? 'owes you' : (_owes(net) ? 'you owe' : 'settled up');
