@@ -5,3 +5,6 @@ debug.keystore
 .agents
 .claude
 /Images/
+.gstack/
+docs/
+design/

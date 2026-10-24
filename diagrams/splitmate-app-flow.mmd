@@ -1,0 +1,248 @@
+graph LR
+  START(["App launch: seed sample data if DB empty"]) --> G0
+
+  subgraph NAV["Bottom nav (tabs only, hidden on detail/form pages)"]
+    N1["Groups tab"]
+    N2["Friends tab"]
+    N3["Activity tab"]
+    N4["Account tab"]
+    N5["System back on non-Groups tab -> Groups"]
+  end
+  N1 --> G0
+  N2 --> F0
+  N3 --> AC0
+  N4 --> AT0
+
+  subgraph GROUPS["GROUPS TAB  /groups"]
+    G0["SCREEN: Groups"]
+    G1["Search icon: toggle search field"]
+    G2["Create-group icon (top right)"]
+    G3["Summary row: You are owed / You owe"]
+    G4["Filter icon"]
+    G5["Group rows: thumbnail, status, up to 3 debt lines, +N more"]
+    G6["Non-group expenses row (always last)"]
+    G7["Show N settled-up groups / Hide toggle"]
+    G8["Start a new group button"]
+    G9["FAB: Add expense"]
+  end
+
+  subgraph FILTER["Filter sheet"]
+    FS["All / Outstanding / Groups you owe / Groups that owe you"]
+  end
+  G4 --> FS
+  G2 --> CG0
+  G8 --> CG0
+  G5 -->|tap group| GD0
+  G6 --> NG0
+  G9 -->|no preselect| AE0
+
+  subgraph FRIENDS["FRIENDS TAB  /friends"]
+    F0["SCREEN: Friends"]
+    F1["Search icon: toggle search field"]
+    F2["Add-person icon"]
+    F3["Overall line: you are owed X and you owe Y"]
+    F4["Friend rows: avatar, name, In group lines, owes you / you owe amount"]
+    F5["Empty state: Add Person button"]
+    F6["FAB: Add expense"]
+  end
+  F2 --> APD
+  F5 --> APD
+  F4 -->|tap friend| FD0
+  F6 -->|no preselect| AE0
+
+  subgraph ADDPERSON["Add Person dialog"]
+    APD["Name field + Cancel / Add Person"]
+    APC["Pick from contacts button"]
+  end
+  APD -.-> APC
+  APC --> CPS
+  subgraph CONTACTS["Contact picker sheet"]
+    CPS["Search contacts + contact list (hides existing numbers)"]
+  end
+  CPS --> CND
+  subgraph CNAME["Name in SplitMate dialog"]
+    CND["Editable name + phone (read only) + Add"]
+  end
+
+  subgraph ACTIVITY["ACTIVITY TAB  /activity"]
+    AC0["SCREEN: Activity"]
+    AC1["Expense rows: category icon, you lent / you borrowed"]
+    AC2["Settlement rows: X paid Y (not tappable)"]
+    AC3["Empty state: No recent activity"]
+    AC4["FAB: Add expense"]
+  end
+  AC1 -->|tap expense| ED0
+  AC4 -->|no preselect| AE0
+
+  subgraph ACCOUNT["ACCOUNT TAB  /account (no FAB)"]
+    AT0["SCREEN: Account"]
+    AT1["Profile: You, Primary Account INR"]
+    AT2["Currency row (does nothing yet)"]
+    AT3["Theme row (does nothing yet)"]
+    AT4["Reset to Sample Data"]
+    AT5["Help and FAQ"]
+    AT6["Privacy and Offline Mode"]
+    AT7["Version row (does nothing)"]
+  end
+  AT4 --> RSD["Confirm dialog: Cancel / Reset Now"]
+  RSD -->|reset then go| G0
+  AT5 --> FAQ["FAQ dialog"]
+  AT6 --> PRV["Privacy dialog"]
+
+  subgraph CREATEGROUP["CREATE GROUP  /create-group"]
+    CG0["SCREEN: Create a Group"]
+    CG1["Back"]
+    CG2["Group name field"]
+    CG3["Type chips: Trip / Home / Couple / Other"]
+    CG4["Group icon picker (5 icons)"]
+    CG5["Members checklist (You preselected)"]
+    CG6["Add Person button"]
+    CG7["Create Group button (needs name + 1 member)"]
+  end
+  CG6 --> APD
+  CG7 -->|replace| GD0
+
+  subgraph GROUPDETAIL["GROUP DETAIL  /group/:id"]
+    GD0["SCREEN: Group detail"]
+    GD1["Back"]
+    GD2["Header: icon, name, N people"]
+    GD3["Share invite icon"]
+    GD4["Balance card: owed / owe overall"]
+    GD5["Settle Up button"]
+    GD6["Simplify group debts switch"]
+    GD7["Balances list: who owes whom"]
+    GD8["Members avatar row"]
+    GD9["Guests section: balance + Add to group button"]
+    GD10["History: expense rows"]
+    GD11["History: settlement rows (not tappable)"]
+    GD12["FAB: Add expense"]
+  end
+  GD3 --> SHR["Native share sheet (invite code)"]
+  GD5 -->|group settle, first debt with you| SU0
+  GD10 -->|tap| ED0
+  GD12 -->|group preselected| AE0
+
+  subgraph FRIENDDETAIL["FRIEND DETAIL  /friend/:id"]
+    FD0["SCREEN: Friend detail"]
+    FD1["Back"]
+    FD2["More menu: Rename"]
+    FD3["Avatar, name, phone, balance sentence"]
+    FD4["Settle Up button"]
+    FD5["Add Money button"]
+    FD6["Group breakdown list per group + Non-group"]
+    FD7["FAB: Add expense"]
+  end
+  FD2 --> RND["Rename dialog: Cancel / Save"]
+  FD4 -->|friend-level, split across groups| SU0
+  FD5 --> AM0
+  FD7 -->|friend preselected, no group| AE0
+
+  subgraph NONGROUP["NON-GROUP EXPENSES  /non-group"]
+    NG0["SCREEN: Non-group expenses"]
+    NG1["Back"]
+    NG2["Summary card: You are owed / You owe"]
+    NG3["Person rows: owes you / you owe / settled up"]
+    NG4["Empty state: No one-off expenses yet"]
+    NG5["FAB: Add expense"]
+  end
+  NG3 -->|tap person| FD0
+  NG5 -->|no preselect| AE0
+
+  subgraph ADDEXPENSE["ADD / EDIT EXPENSE  /add-expense , /expense/:id/edit"]
+    AE0["SCREEN: Add expense / Edit expense"]
+    AE1["Back"]
+    AE2["Check icon = Save (disabled while saving)"]
+    AE3["With you and: group chip + person chips + guest label"]
+    AE4["Name search input"]
+    AE5["Category icon button"]
+    AE6["Description field"]
+    AE7["Amount field (Rs, 2 decimals)"]
+    AE8["Paid by [you] button"]
+    AE9["split [equally] button"]
+    AE10["Bottom bar: group selector"]
+    AE11["Bottom bar: date button (Today)"]
+    AE12["Bottom bar: note icon"]
+  end
+  AE4 -->|focus| SUG
+  AE10 -->|groups only| SUG
+  subgraph SUGGEST["Suggestions panel (replaces form while typing)"]
+    SUG["Groups / Friends / Contacts / Add text as new person"]
+  end
+  SUG -->|pick contact| CND
+  AE5 --> CAT["Category sheet: Food, Travel, Stay, Groceries, Entertainment, General"]
+  AE11 --> DTP["Date picker (no future dates)"]
+  AE12 --> NOTE["Note sheet: Save note"]
+  AE8 --> PB0
+  AE9 --> AS0
+  AE2 -->|validate then saveExpense, pop| BACKPREV(["Back to previous page, balances recalc"])
+
+  subgraph PAIDBY["CHOOSE PAYER (sub-page, fullscreen dialog)"]
+    PB0["SCREEN: Choose payer"]
+    PB1["Avatar strip: one tap pick"]
+    PB2["Person list: tap to pick single payer"]
+    PB3["Multiple people row"]
+  end
+  PB3 --> EP0
+  subgraph PAIDAMTS["ENTER PAID AMOUNTS (sub-page)"]
+    EP0["SCREEN: Enter paid amounts"]
+    EP1["Rs field per person"]
+    EP2["Footer: X of TOTAL / Y left"]
+    EP3["Check: only when paid total = amount"]
+  end
+  PB2 -->|result| AE0
+  EP3 -->|result| AE0
+
+  subgraph ADJUST["ADJUST SPLIT (sub-page, fullscreen dialog)"]
+    AS0["SCREEN: Adjust split + check"]
+    AS1["Tab: Equally (checkbox per person, All)"]
+    AS2["Tab: Unequally (Rs per person)"]
+    AS3["Tab: By percentages"]
+    AS4["Tab: By shares"]
+    AS5["Tab: By adjustment (+/- Rs)"]
+    AS6["Footer per tab: totals / left"]
+  end
+  AS0 -->|check = result| AE0
+
+  subgraph EXPENSEDETAIL["EXPENSE DETAIL  /expense/:id"]
+    ED0["SCREEN: Expense Details"]
+    ED1["Back"]
+    ED2["Edit icon"]
+    ED3["Delete icon"]
+    ED4["Header: category, description, amount, paid by + date, group"]
+    ED5["Note card (if any)"]
+    ED6["Split breakdown rows: person, share, percent"]
+  end
+  ED2 --> AE0
+  ED3 --> DEL["Delete dialog: Cancel / Delete"]
+  DEL -->|delete, pop| BACKPREV
+
+  subgraph SETTLE["SETTLE UP  /settle-up/:friendId"]
+    SU0["SCREEN: Settle up"]
+    SU1["Back"]
+    SU2["Payer avatar -> receiver avatar"]
+    SU3["Headline: You paid X / X paid you"]
+    SU4["Amount field (default = balance)"]
+    SU5["Remaining text / fully settled"]
+    SU6["Payment method and note toggle"]
+    SU7["UPI / Cash / Other chips + note field"]
+    SU8["Record payment button"]
+  end
+  SU6 -.-> SU7
+  SU8 -->|record settlements, pop| BACKPREV
+
+  subgraph ADDMONEY["ADD MONEY  /add-money/:friendId"]
+    AM0["SCREEN: Add Money"]
+    AM1["Back"]
+    AM2["Avatar + name + Record payment received"]
+    AM3["Amount field"]
+    AM4["Optional note field"]
+    AM5["Record X Received button"]
+  end
+  AM5 -->|friend paid you, non-group, pop| BACKPREV
+
+  classDef screen fill:#1CC09C,stroke:#0d6e59,color:#111,font-weight:bold
+  classDef overlay fill:#F89064,stroke:#b35a33,color:#111
+  classDef terminal fill:#ACE4D4,stroke:#4a8f7c,color:#111
+  class G0,F0,AC0,AT0,CG0,GD0,FD0,NG0,AE0,PB0,EP0,AS0,ED0,SU0,AM0 screen
+  class FS,APD,APC,CPS,CND,RSD,FAQ,PRV,SHR,RND,SUG,CAT,DTP,NOTE,DEL overlay
+  class START,BACKPREV terminal
