@@ -582,4 +582,14 @@ void main() {
       expect(out[1].amount, equals(1));
     });
   });
+
+  group('BalanceEngine.summarizeNetBalances', () {
+    test('positive balances are owed to the user, negative ones the user owes', () {
+      final summary = BalanceEngine.summarizeNetBalances([10000, -2500, 0, 3000, -1]);
+
+      expect(summary.owedToUser, 13000);
+      expect(summary.userOwes, 2501);
+      expect(summary.netBalance, 10499);
+    });
+  });
 }

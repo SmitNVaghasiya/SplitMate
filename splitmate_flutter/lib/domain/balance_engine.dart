@@ -424,6 +424,24 @@ abstract final class BalanceEngine {
     return simplified;
   }
 
+  /// Totals the user's net balances (+ owed to user, - user owes) each way.
+  static OverallBalanceSummary summarizeNetBalances(Iterable<int> netBalances) {
+    var owedToUser = 0;
+    var userOwes = 0;
+    for (final net in netBalances) {
+      if (net > 0) {
+        owedToUser += net;
+      } else {
+        userOwes -= net;
+      }
+    }
+    return OverallBalanceSummary(
+      owedToUser: owedToUser,
+      userOwes: userOwes,
+      netBalance: owedToUser - userOwes,
+    );
+  }
+
   /// Computes the overall balance summary for the current user.
   static OverallBalanceSummary computeOverallSummary(
     List<PairwiseDebt> allDebts,

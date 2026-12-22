@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../domain/balance_engine.dart';
 import '../../domain/clock.dart';
 import '../../domain/models.dart';
 import '../../providers/providers.dart';
@@ -132,6 +133,12 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
               settledRecent.isEmpty &&
               settledHidden.isEmpty;
 
+          // Totals ignore search and filter.
+          final totals = BalanceEngine.summarizeNetBalances([
+            for (final g in allGroups) g.userNetBalance,
+            nonGroupSummary.userNetBalance,
+          ]);
+
           return Column(
             children: [
               if (_searchActive)
@@ -157,40 +164,8 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
                     ),
                     children: [
                       CompactGroupsSummaryRow(
-                        owedToUser:
-                            active.fold<int>(
-                              0,
-                              (sum, g) =>
-                                  sum +
-                                  (g.userNetBalance > 0 ? g.userNetBalance : 0),
-                            ) +
-                            settledRecent.fold<int>(
-                              0,
-                              (sum, g) =>
-                                  sum +
-                                  (g.userNetBalance > 0 ? g.userNetBalance : 0),
-                            ) +
-                            settledHidden.fold<int>(
-                              0,
-                              (sum, g) =>
-                                  sum +
-                                  (g.userNetBalance > 0 ? g.userNetBalance : 0),
-                            ) +
-                            (nonGroupSummary.userNetBalance > 0
-                                ? nonGroupSummary.userNetBalance
-                                : 0),
-                        userOwes:
-                            allGroups.fold<int>(
-                              0,
-                              (sum, g) =>
-                                  sum +
-                                  (g.userNetBalance < 0
-                                      ? -g.userNetBalance
-                                      : 0),
-                            ) +
-                            (nonGroupSummary.userNetBalance < 0
-                                ? -nonGroupSummary.userNetBalance
-                                : 0),
+                        owedToUser: totals.owedToUser,
+                        userOwes: totals.userOwes,
                         filterActive: _filter != GroupFilter.all,
                         onFilterTap: _openFilterSheet,
                       ),

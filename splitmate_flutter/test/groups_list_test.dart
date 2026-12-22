@@ -3,11 +3,28 @@
 
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:splitmate_flutter/data/database/app_database.dart';
 import 'package:splitmate_flutter/data/repository/splitmate_repository.dart';
-import 'package:splitmate_flutter/ui/theme/tokens.dart';
+import 'package:splitmate_flutter/providers/providers.dart';
+import 'package:splitmate_flutter/ui/screens/groups_screen.dart';
+import 'package:splitmate_flutter/ui/theme/theme.dart';
 import 'package:splitmate_flutter/ui/widgets/group_widgets.dart';
+
+Group _group(String name, int balance) => Group(
+      id: name,
+      name: name,
+      type: 'Trip',
+      iconName: 'beach',
+      inviteCode: '',
+      simplifyDebts: false,
+      members: const [],
+      memberCount: 1,
+      userNetBalance: balance,
+      createdAt: 0,
+    );
 
 AppDatabase _makeInMemoryDb() => AppDatabase(NativeDatabase.memory());
 
@@ -131,6 +148,33 @@ void main() {
       final groupsAfter = await repo.groupsWithBalancesStream.first;
       expect(groupsAfter.firstWhere((g) => g.id == groupId).lastActivityMillis, expenseTime);
     });
+  });
+
+  testWidgets('summary totals do not change when searching', (tester) async {
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        groupsProvider.overrideWith(
+            (ref) => Stream.value([_group('Goa', 10000), _group('Office', 2500), _group('Flat', -4000)])),
+        nonGroupSummaryProvider.overrideWith(
+            (ref) => Stream.value(const NonGroupSummary(userNetBalance: -1000, userDebts: []))),
+      ],
+      child: MaterialApp(theme: lightTheme, home: const GroupsScreen()),
+    ));
+    await tester.pumpAndSettle();
+
+    final owed = find.textContaining('You are owed ₹125', findRichText: true);
+    final owes = find.textContaining('You owe ₹50', findRichText: true);
+    expect(owed, findsOneWidget);
+    expect(owes, findsOneWidget);
+
+    await tester.tap(find.byTooltip('Search groups'));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), 'goa');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Office'), findsNothing);
+    expect(owed, findsOneWidget);
+    expect(owes, findsOneWidget);
   });
 
   group('GroupThumbnail.paletteIndexFor', () {

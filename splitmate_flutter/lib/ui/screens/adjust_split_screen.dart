@@ -109,6 +109,7 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
   Map<String, double> get _percentages => {for (final p in widget.people) p.id: double.tryParse(_percent(p.id).text) ?? 0.0};
   Map<String, double> get _shareUnits => {for (final p in widget.people) p.id: double.tryParse(_shares(p.id).text) ?? 0.0};
   Map<String, int> get _adjustments => {for (final p in widget.people) p.id: parsePaise(_adjust(p.id).text) ?? 0};
+  double get _totalShareUnits => _shareUnits.values.fold(0.0, (a, b) => a + b);
 
   List<String> get _equalIds => widget.people.where((p) => _equalChecked[p.id] == true).map((p) => p.id).toList();
 
@@ -121,7 +122,7 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
       case 'PERCENTAGE':
         return _percentages.values.every((v) => v >= 0) && BalanceEngine.validatePercentageSplit(_percentages) == 0;
       case 'SHARES':
-        return _shareUnits.values.every((v) => v >= 0) && _shareUnits.values.fold(0.0, (a, b) => a + b) > 0;
+        return _shareUnits.values.every((v) => v >= 0) && _totalShareUnits > 0;
       case 'ADJUSTMENT':
         return _adjustments.values.every((v) => v >= 0) &&
             BalanceEngine.validateExactSplit(widget.totalAmount, _adjustments) >= 0;
@@ -337,7 +338,6 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
   }
 
   Widget _sharesTab(TextTheme textTheme) {
-    final totalShares = _shareUnits.values.fold(0.0, (a, b) => a + b);
     final computed = BalanceEngine.computeShares(
       splitType: 'SHARES',
       totalAmount: widget.totalAmount,
@@ -353,7 +353,7 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
           _personRow(person, _moneyField(_shares(person.id), decimal: false, key: Key('sharesField_${person.id}')), 96,
               subtitle: money(computed[person.id] ?? 0)),
       ],
-      footer: Text('${_pctFmt(totalShares)} total shares',
+      footer: Text('${_pctFmt(_totalShareUnits)} total shares',
           style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, fontFeatures: const [FontFeature.tabularFigures()])),
     );
   }

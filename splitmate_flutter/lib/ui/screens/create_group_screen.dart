@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../data/database/app_database.dart';
+import '../../domain/models.dart';
 import '../../providers/providers.dart';
 import '../theme/tokens.dart';
 import '../widgets/shared_widgets.dart';
@@ -40,7 +40,7 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
     super.dispose();
   }
 
-  void _initMembers(List<PeopleRow> allPeople) {
+  void _initMembers(List<Person> allPeople) {
     if (_initializedMembers) return;
     _initializedMembers = true;
     for (final person in allPeople) {
@@ -117,7 +117,11 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
                 error: (_, _) => Center(
                   child: Text("Couldn't load people. Please try again.", style: TextStyle(color: tokens.text2)),
                 ),
-                data: (allPeople) {
+                data: (rows) {
+                  final allPeople = [
+                    for (final p in rows)
+                      Person(id: p.id, displayName: p.displayName, isCurrentUser: p.isCurrentUser),
+                  ];
                   _initMembers(allPeople);
                   return _CreateGroupForm(
                     allPeople: allPeople,
@@ -162,7 +166,7 @@ class _CreateGroupForm extends StatefulWidget {
     required this.onCreateGroup,
   });
 
-  final List<PeopleRow> allPeople;
+  final List<Person> allPeople;
   final TextEditingController nameController;
   final String selectedType;
   final String selectedIcon;
