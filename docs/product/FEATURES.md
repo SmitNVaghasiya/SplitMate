@@ -183,7 +183,7 @@ This is the single source of truth for what SplitMate has, which version it belo
 | Area | Feature | Notes | Status |
 |---|---|---|---|
 | Account | Email login (6-digit code) | Identity = Supabase account; phone numbers are never trusted for linking. Account screen: sign in / sign out / sync status | done (pending 2-account test) |
-| Account | Cloud sync with offline cache (SW) | Supabase; push/pull, last-write-wins per row, tombstones, retry, debounced after writes, on start/resume, pull-to-refresh, "Sync now"/"Full resync". Local DB stays the UI source | done (pending 2-account test) |
+| Account | Cloud sync with offline cache (SW) | Supabase; push/pull, last-write-wins per row (whole expense incl. split rows, A27), tombstones, retry, debounced after writes, on start/resume, pull-to-refresh, "Sync now"/"Full resync". Local DB stays the UI source | done (pending 2-account test) |
 | Friends | Invite friend via WhatsApp / SMS (SW) | Native share with app link | todo |
 | Groups | Shared groups across phones (SW) | Signed-in QR/link carries the server invite code; joiner picks "which one are you?" (claims an unclaimed contact) or joins as new. Offline keeps the local-copy QR | done (pending 2-account test) |
 | Groups | Group invite link (SW) | Share link in the QR screen works; WhatsApp / SMS invite not built | partial |

@@ -357,6 +357,20 @@ class SyncService {
             myPersonId = r['id'] as String;
           }
         }
+        // Two phones edited one expense offline: both saves inserted their own split
+        // rows. Last edit wins for the whole expense, so only the newest save stays
+        // (all rows of one save share created_at). Every phone picks the same winner.
+        // ponytail: two saves in the same millisecond both survive; add a save id if it ever happens.
+        if (spec.name == 'expense_participants') {
+          final now = _now();
+          changed += await _db.customUpdate(
+            'UPDATE expense_participants SET deleted_at = ?, updated_at = MAX(?, updated_at + 1) '
+            'WHERE deleted_at IS NULL AND created_at < (SELECT MAX(n.created_at) FROM expense_participants n '
+            'WHERE n.expense_id = expense_participants.expense_id AND n.deleted_at IS NULL)',
+            variables: [Variable.withInt(now), Variable.withInt(now)],
+            updateKind: UpdateKind.update,
+          );
+        }
         // isCurrentUser is per device: the row linked to my uid is "me".
         if (myPersonId != null) {
           changed += await _db.customUpdate(

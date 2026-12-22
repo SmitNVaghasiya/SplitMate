@@ -287,6 +287,43 @@ void main() {
     }
   });
 
+  test('two phones edit one expense offline: only the newest split survives everywhere', () async {
+    final a = device('ua', email: 'alice@example.com');
+    final l = await seedLedger(a.db);
+    await a.service.syncNow();
+    final b = device('ub', email: 'bob@example.com');
+    await b.service.syncNow();
+
+    Future<void> edit(Device d, int amount, int at) => d.db.saveExpenseWithParticipants(
+          ExpensesCompanion.insert(
+              id: l.expense, groupId: Value(l.group), payerPersonId: l.me, description: 'Dinner',
+              amount: amount, dateMillis: _t0, createdAt: at, updatedAt: at),
+          [
+            for (final p in [l.me, l.bob])
+              ExpenseParticipantsCompanion.insert(
+                  id: _uuidGen.v4(), expenseId: l.expense, personId: p, shareAmount: amount ~/ 2,
+                  createdAt: at, updatedAt: at),
+          ],
+          at,
+        );
+    await edit(a, 12000, _t0 + 1000);
+    await edit(b, 20000, _t0 + 2000); // newest edit wins
+
+    for (final d in [a, b, a, b]) {
+      await d.service.syncNow();
+      expect(d.service.status.phase, SyncPhase.idle);
+    }
+
+    for (final d in [a, b]) {
+      expect((await d.db.getLiveExpense(l.expense))!.amount, 20000);
+      final parts = await d.db.getLiveParticipants(l.expense);
+      expect(parts.map((p) => p.shareAmount), [10000, 10000]);
+    }
+    // The losing rows are tombstoned on the server too.
+    final live = server.table('expense_participants').values.where((r) => r['deleted_at'] == null);
+    expect(live.map((r) => r['share_amount']), [10000, 10000]);
+  });
+
   group('push / pull round trip', () {
     test('device A pushes its ledger, empty device B pulls it', () async {
       final a = device('ua', email: 'alice@example.com');
