@@ -13,7 +13,7 @@ This is the single source of truth for what SplitMate has, which version it belo
 | Version | Theme |
 |---|---|
 | V1 | Offline app on one phone. Android + iOS. Data stored on the device (drift/SQLite). |
-| V2 | Online: phone-number login, Supabase cloud sync (decided 2026-10-24), shared groups, invites, notifications. Needs schema v3 first (paise + createdAt/updatedAt/deletedAt). |
+| V2 | Online: email-code login (A24), Supabase cloud sync (decided 2026-10-24), shared groups, invites, notifications. Needs schema v3 first (paise + createdAt/updatedAt/deletedAt). |
 | V3 | Power features: multi-currency, recurring, receipt photo, advanced search, export. |
 | V4 | Splitwise backlog. Not planned; promote into V1–V3 only if a real need appears. |
 
@@ -53,7 +53,7 @@ This is the single source of truth for what SplitMate has, which version it belo
 | Download-app QR | V2 | QR on Account page that opens Play Store / App Store / website | todo |
 | Comments (on expense) | V2 | Comment thread under Expense Detail, plus edit history (schema v4) | done (pending device test) |
 | Notification settings | V2 | Toggle push notification types | todo |
-| Group settings | V2 | Rename, change icon/type, leave/delete group | todo |
+| Group settings | V2 | Rename, change icon/type, members, delete group (built). Leave group not built | partial |
 | Recurring expenses | V3 | View/edit/stop recurring series | todo |
 | Export | V3 | Export group or all data (CSV, PDF) | done (pending device test) |
 | Advanced search | V3 | Filter by date, amount, category, person | todo |
@@ -107,7 +107,7 @@ This is the single source of truth for what SplitMate has, which version it belo
 | Date picker (optional, defaults to today) | `showDatePicker`, can't pick a future date; label shows "Today"/"Yesterday"/"d MMM". Editing now keeps the expense's original date (Kotlin bug fixed) | Add Expense | done |
 | Split equally (SW) | | Add Expense | done |
 | Split by exact amounts (SW) | Validated to sum to total | Add Expense | done |
-| Split by percentage (SW) | Last participant absorbs rounding cent | Add Expense | done |
+| Split by percentage (SW) | Must total exactly 100% (A13); leftover paise go to the largest remainders (A8) | Add Expense | done |
 | Edit expense (SW) | Title reads "Edit expense" in edit mode (fixed; was "Add Expense") | Add / Edit Expense | done |
 | Delete expense (SW) | Confirm dialog, balances recalc | Expense Detail | done |
 | Expense detail (SW) | Split breakdown, note | Expense Detail | done |
@@ -187,7 +187,7 @@ This is the single source of truth for what SplitMate has, which version it belo
 | Friends | Invite friend via WhatsApp / SMS (SW) | Native share with app link | todo |
 | Groups | Shared groups across phones (SW) | Signed-in QR/link carries the server invite code; joiner picks "which one are you?" (claims an unclaimed contact) or joins as new. Offline keeps the local-copy QR | done (pending 2-account test) |
 | Groups | Group invite link (SW) | Share link in the QR screen works; WhatsApp / SMS invite not built | partial |
-| Groups | Group settings: leave / delete (SW) | | todo |
+| Groups | Group settings: leave / delete (SW) | Delete built (only when settled, A17). Leave group not built | partial |
 | Account | Download-app QR code | Opens Play Store / App Store / website | todo |
 | Expenses | Comments on expenses (SW) | Thread under Expense Detail, plus edit history | done (pending device test) |
 | Notifications | Push notifications (SW) | New expense, settlement, comment | todo |

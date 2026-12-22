@@ -1,5 +1,24 @@
 # SplitMate Sessions
 
+## Session 4: 2026-12-22 (Claude Code, coordinator + parallel agents)
+
+### What was done
+
+- **Committed the earlier work:** paise money, new screens, login and sync, export, comments, golden tests (`1e9adb2`), plus docs (`7fa9b70`).
+- **Sync fix (A27):** two phones editing one expense offline now keep only the newest split (`6341c0f`).
+- **Screenshot tests:** date frozen so goldens stop failing daily (`1079240`).
+- **Reset to sample data:** debug builds only (`675d586`).
+- **Save checks:** zero amounts, wrong share totals and blank names are rejected (`e7cbcb4`).
+- **Android release setup:** app name "SplitMate", signing from `android/key.properties` ([ANDROID_RELEASE.md](ANDROID_RELEASE.md)). No keystore created yet. Gradle 9.3.1, Android Gradle Plugin 9.1.1 and Kotlin 2.4.10, the minimums for Flutter 3.50.4.
+- **Docs:** FEATURES, DECISIONS (A28-A30), TASKS and README brought in line with the code.
+
+### Status at end of session
+
+- Project paused. Remaining work is in Milo, project SplitMate. Nothing device-tested.
+- **Next steps:** Samsung test, replace the pasted keys, create the release keystore, two-account sync test.
+
+---
+
 ## Session 3: 2026-10-25 (Claude Code, coordinator + parallel agents)
 
 ### What was done this session

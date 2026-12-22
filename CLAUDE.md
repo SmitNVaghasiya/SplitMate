@@ -6,7 +6,6 @@ Splitwise-style expense splitter for the user's own friend group (not for Play S
 
 ## Layout
 - `splitmate_flutter/` — the app (the only one we work on).
-- `splitmate_flutter_ShadCn/` — old restyle copy, read-only, to be removed after user OK.
 - `docs/` — all docs. Start at `docs/README.md`.
   - Colors: `docs/design/COLOR_THEME.md` (Emerald, source of truth).
   - Decisions: `docs/engineering/DECISIONS.md`. Current plan: `docs/engineering/plans/2026-10-24-mobile-fix-plan.md`.
@@ -14,7 +13,7 @@ Splitwise-style expense splitter for the user's own friend group (not for Play S
   - Features + status: `docs/product/FEATURES.md`. Architecture: `docs/engineering/ARCHITECTURE.md`.
 
 ## Commands (run inside splitmate_flutter/)
-- Flutter: `/f/programs/flutter/bin/flutter` (3.47.7) in Git Bash; `flutter` in PowerShell.
+- Flutter: `/f/programs/flutter/bin/flutter` (3.50.4) in Git Bash; `flutter` in PowerShell.
 - `flutter analyze` — must be 0 issues.
 - `flutter test path/to/file_test.dart` — during work run only the affected test files. Full `flutter test` once at the end.
 - `flutter test test/screenshots_test.dart` — overflow check + golden visual check (`test/goldens/`). Accept intended UI changes: add `--update-goldens`.

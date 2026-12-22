@@ -18,6 +18,7 @@ Start with [product/MASTER_PLAN.md](product/MASTER_PLAN.md) for what the app is,
   - [2026-10-24-mobile-fix-plan.md](engineering/plans/2026-10-24-mobile-fix-plan.md) — current plan: docs, Emerald theme, mobile polish
   - [2026-10-25-phase6-screens.md](engineering/plans/2026-10-25-phase6-screens.md) — Phase 6 screen specs (built)
   - [2026-10-25-gap-audit.md](engineering/plans/2026-10-25-gap-audit.md) — gaps + improvements list
+- [ANDROID_RELEASE.md](engineering/ANDROID_RELEASE.md) — signing key and release build for Android
 - [IOS_RELEASE.md](engineering/IOS_RELEASE.md) — how to get the app on iPhones (Codemagic + TestFlight)
 
 ## design/
@@ -32,6 +33,3 @@ Start with [product/MASTER_PLAN.md](product/MASTER_PLAN.md) for what the app is,
 
 ## reference/
 Splitwise screenshots used as visual reference (not in git).
-
-## Elsewhere
-- `splitmate_flutter_ShadCn/BRAND_AND_UI_DIRECTION.md` — older brand doc (forui, Warm Minimal). Superseded by [COLOR_THEME.md](design/COLOR_THEME.md) and [DECISIONS.md](engineering/DECISIONS.md) A1-A2. The ShadCn folder is to be removed after the user OKs it.
