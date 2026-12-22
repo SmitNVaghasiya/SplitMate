@@ -5,6 +5,7 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../domain/clock.dart';
 import 'app_database.dart';
 
 const _uuid = Uuid();
@@ -12,7 +13,7 @@ const _uuid = Uuid();
 Future<void> populateInitialData(AppDatabase db, {bool forceClear = false}) async {
   if (forceClear) await db.clearDatabase();
 
-  final now = DateTime.now().millisecondsSinceEpoch;
+  final now = appNow().millisecondsSinceEpoch;
   final day = 86400000; // 1 day in ms
 
   // People

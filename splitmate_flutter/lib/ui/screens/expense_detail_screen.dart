@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../domain/clock.dart';
 import '../../domain/comment_models.dart';
 import '../../domain/models.dart';
 import '../../providers/comments_providers.dart';
@@ -320,7 +321,7 @@ class _ExpenseDetailScreenState extends ConsumerState<ExpenseDetailScreen> {
 
 // "just now", "5m ago", "3h ago", "2d ago", then the date.
 String _relativeTime(int millis) {
-  final diff = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(millis));
+  final diff = appNow().difference(DateTime.fromMillisecondsSinceEpoch(millis));
   if (diff.inMinutes < 1) return 'just now';
   if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
   if (diff.inHours < 24) return '${diff.inHours}h ago';

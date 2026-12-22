@@ -5,6 +5,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/balance_engine.dart';
+import '../domain/clock.dart';
 import '../domain/models.dart';
 import '../ui/format.dart';
 import 'providers.dart';
@@ -184,7 +185,7 @@ class AddExpenseController extends Notifier<AddExpenseState> {
     final groups = ref.read(groupsProvider).value ?? const <Group>[];
     Group? findGroup(String? id) => id == null ? null : groups.where((g) => g.id == id).firstOrNull;
 
-    var s = AddExpenseState(currentUser: currentUser, date: DateTime.now(), singlePayerId: currentUser.id);
+    var s = AddExpenseState(currentUser: currentUser, date: appNow(), singlePayerId: currentUser.id);
 
     Expense? existing;
     if (args.editExpenseId != null) {

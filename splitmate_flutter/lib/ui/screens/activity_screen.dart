@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../domain/clock.dart';
 import '../../domain/models.dart';
 import '../../providers/providers.dart';
 import '../router.dart';
@@ -50,7 +51,7 @@ class ActivityScreen extends ConsumerWidget {
             );
           }
 
-          final rows = _withDateHeaders(activities, DateTime.now());
+          final rows = _withDateHeaders(activities, appNow());
           return SyncRefresh(
             child: ListView.builder(
               physics: const AlwaysScrollableScrollPhysics(),

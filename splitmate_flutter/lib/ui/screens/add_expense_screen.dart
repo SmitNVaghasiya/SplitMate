@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../domain/clock.dart';
 import '../../providers/add_expense_controller.dart';
 import '../../providers/providers.dart';
 import '../theme/tokens.dart';
@@ -279,7 +280,7 @@ class _AddExpenseFormState extends ConsumerState<_AddExpenseForm> {
   }
 
   String _dateLabel(DateTime date) {
-    final now = DateTime.now();
+    final now = appNow();
     if (date.year == now.year && date.month == now.month && date.day == now.day) return 'Today';
     const months = [
       'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
@@ -373,7 +374,7 @@ class _AddExpenseFormState extends ConsumerState<_AddExpenseForm> {
       context: context,
       initialDate: current,
       firstDate: DateTime(2000),
-      lastDate: DateTime.now(),
+      lastDate: appNow(),
     );
     if (picked != null) _ctrl.setDate(picked);
   }

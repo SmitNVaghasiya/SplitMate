@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../domain/clock.dart';
 import '../../domain/models.dart';
 import '../../providers/providers.dart';
 import '../router.dart';
@@ -98,7 +99,7 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
           final active = <Group>[];
           final settledRecent = <Group>[];
           final settledHidden = <Group>[];
-          final now = DateTime.now().millisecondsSinceEpoch;
+          final now = appNow().millisecondsSinceEpoch;
 
           for (final g in visibleGroups) {
             final settled = g.userNetBalance.abs() == 0;

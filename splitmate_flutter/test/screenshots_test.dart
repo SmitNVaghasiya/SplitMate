@@ -26,6 +26,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:splitmate_flutter/data/database/app_database.dart';
+import 'package:splitmate_flutter/domain/clock.dart';
 import 'package:splitmate_flutter/domain/group_invite.dart';
 import 'package:splitmate_flutter/main.dart';
 import 'package:splitmate_flutter/providers/auth_providers.dart';
@@ -111,6 +112,10 @@ late String _settlementId;
 String _num(double v) => v == v.truncateToDouble() ? v.toInt().toString() : v.toString();
 
 void main() {
+  // The goldens were made on this day; a fixed date keeps them stable.
+  setUp(() => appNow = () => DateTime(2026, 10, 25, 12));
+  tearDown(() => appNow = DateTime.now);
+
   for (final entry in _screens.entries) {
     for (final size in _sizes) {
       for (final scale in _scales) {
