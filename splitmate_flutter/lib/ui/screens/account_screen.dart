@@ -1,6 +1,7 @@
 // Port of ui/screens/AccountScreen.kt. Grouped settings cards: a bordered card
 // per section with plain Material ListTiles separated by dividers.
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -170,7 +171,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
           ),
           const SizedBox(height: 28),
           _SettingsGroup(
-            label: 'Data & testing',
+            label: kDebugMode ? 'Data & testing' : 'Data',
             children: [
               _SettingTile(
                 icon: Icons.ios_share,
@@ -178,7 +179,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                 subtitle: 'Share expenses as CSV or PDF',
                 onTap: () => context.push(Routes.export()),
               ),
-              _SettingTile(
+              if (kDebugMode) _SettingTile( // wipes all data: never in release
                 icon: Icons.restart_alt,
                 title: 'Reset to sample data',
                 subtitle: 'Reloads realistic groups, friends, and expenses',

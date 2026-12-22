@@ -160,7 +160,7 @@ This is the single source of truth for what SplitMate has, which version it belo
 | Theme (dark / light / system) | Picker: light / dark / system, default follow system (A3). Saved on device (A12) | Account | done (pending device test) |
 | Help & FAQ | Dialog | Account | done |
 | Privacy & offline info | Kotlin leftover text ("Room SQLite") removed | Account | done (pending device test) |
-| Reset to sample data | Dev/testing aid; hide or remove before release | Account | done |
+| Reset to sample data | Debug builds only (it wipes all data) | Account | done |
 | Sample data seeded on first launch | | app start | done |
 
 ### App-wide
