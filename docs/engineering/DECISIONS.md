@@ -91,3 +91,4 @@ Superseded so far: Lato font and Splitwise dark palette (G21, L3, S2, S3 by A1/A
 | A28 | Simplify debts applies to group screens only; friend pages keep the raw debts. | 2026-12-01 | [handoff](HANDOFF-2026-12-01.md) Gate 1 |
 | A29 | INR only. The currency choice changes the symbol, nothing else (A11 stands). | 2026-12-01 | [handoff](HANDOFF-2026-12-01.md) Gate 1 |
 | A30 | "Reset to sample data" shows in debug builds only, because it wipes all data. Implemented 2026-12-22. | 2026-12-01 | [handoff](HANDOFF-2026-12-01.md) Gate 1; account_screen |
+| A31 | Release builds start empty (only the "You" person); sample data is added in debug builds only. | 2026-12-22 | `seedIfEmpty(sample: kDebugMode)` in main.dart |

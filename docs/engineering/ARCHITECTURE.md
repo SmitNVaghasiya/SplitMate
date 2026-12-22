@@ -68,17 +68,21 @@ splitmate_flutter/lib/
 │   ├── database/
 │   │   ├── app_database.dart     AppDatabase, watch/query helpers, schemaVersion
 │   │   ├── app_database.g.dart   GENERATED, never edit (dart run build_runner build)
-│   │   └── seed_data.dart        sample data for a fresh install
+│   │   └── seed_data.dart        sample data for a fresh debug install (A31)
 │   └── repository/
 │       └── splitmate_repository.dart   streams + write actions, row → model mapping
 ├── domain/
 │   ├── models.dart               Person, Group, Expense, Settlement, FriendBalance, ...
 │   ├── engine_rows.dart          flat input rows the engine consumes
-│   └── balance_engine.dart       splits, pairwise debts, simplify debts, summaries
+│   ├── balance_engine.dart       splits, pairwise debts, simplify debts, summaries
+│   ├── clock.dart                appNow(): current time, frozen in the screenshot test
+│   ├── comment_models.dart, expense_diff.dart   comments and edit-history text
+│   └── export_builder.dart, group_invite.dart   CSV/PDF export data, QR/link invite payload
 ├── providers/
 │   ├── providers.dart            database → repository → stream providers
 │   ├── add_expense_controller.dart, settle_up_controller.dart   form state + validation (Notifier)
-│   ├── group_settings_providers.dart, search_providers.dart
+│   ├── group_settings_providers.dart, search_providers.dart, comments_providers.dart, export_providers.dart
+│   ├── auth_providers.dart       Supabase login state + sync service
 │   └── settings_providers.dart   theme mode + currency symbol (shared_preferences)
 └── ui/
     ├── router.dart               routes + Routes.* path helpers
@@ -90,12 +94,12 @@ splitmate_flutter/lib/
     │   └── state_views.dart          ErrorView, EmptyView, LoadingView
     ├── widgets/group_widgets.dart    Groups-tab row + `GroupThumbnail` (generated, seeded by group id)
     ├── widgets/with_you_and_picker.dart  "With you and:" chips/picker (groups, friends, contacts, guests)
-    └── screens/                  one file per screen (22 today), incl. `non_group_screen.dart`, `balances_screen.dart`, `settlement_history_screen.dart`, `search_screen.dart`, `group_settings_screen.dart`, `account_theme_screen.dart`,
+    └── screens/                  one file per screen (26 files), incl. `non_group_screen.dart`, `balances_screen.dart`, `settlement_history_screen.dart`, `search_screen.dart`, `group_settings_screen.dart`, `account_theme_screen.dart`,
                                    `adjust_split_screen.dart`, `paid_by_screen.dart`
 data/contacts_service.dart        DeviceContact, loadDeviceContacts() (flutter_contacts, session-cached)
 ```
 
-Tests are in `splitmate_flutter/test/`: `balance_engine_test.dart`, `repository_stream_test.dart`, `widget_test.dart`, `groups_list_test.dart`, `non_group_test.dart`, `add_expense_test.dart`, `people_phone_test.dart`, `schema_v2_test.dart`, `schema_v3_test.dart`, `money_format_test.dart`, `format_test.dart`, `settle_allocation_test.dart`, `phase6_repository_test.dart`, `add_expense_controller_test.dart`, `settle_up_controller_test.dart`, `group_settings_test.dart`, `balances_test.dart`, `settlement_history_test.dart`, `search_test.dart`, `friend_detail_test.dart`, `settings_test.dart`, `screenshots_test.dart`.
+Tests are in `splitmate_flutter/test/`, one file per area. Start with `balance_engine_test.dart` (money), `sync_service_test.dart` (sync, against a fake server), `schema_v*_test.dart` (migrations) and `screenshots_test.dart` (overflow + goldens).
 
 ## 5. Data model (drift, schemaVersion 5)
 

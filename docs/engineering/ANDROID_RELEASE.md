@@ -37,3 +37,14 @@ To check which key is used, run `./gradlew signingReport` in `android/`: the `re
 ## Phones that already have a debug-signed build
 
 Android will not install the release-signed build over it. On that phone: sign in and sync (or export), uninstall once, then install the new build. Uninstalling deletes the data on the phone. Only sync brings it back; a CSV/PDF export cannot be imported.
+
+## Test on your own phone
+
+Connect the Samsung by USB, then in `splitmate_flutter/`:
+
+```powershell
+flutter pub get
+flutter run --release --dart-define-from-file=supabase.env.json
+```
+
+This builds, installs and opens the app. It works without your own signing key. An older SplitMate on the phone keeps its data, so old sample groups stay; the empty start shows only on a fresh install. `supabase.env.json` is not in git: keep a private copy.

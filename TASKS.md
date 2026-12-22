@@ -3,11 +3,11 @@
 Tick `[x]` as you go. Full plan: `docs/engineering/plans/2026-10-24-mobile-fix-plan.md`.
 New session? Tell Claude: "read TASKS.md and continue from the first unchecked item".
 
-Status 2026-12-22: project paused. Code committed; the sync double-split bug is fixed (DECISIONS A27). Remaining work is tracked in Milo, project **SplitMate**. Next steps:
-1. Test on the Samsung.
-2. Replace the pasted keys.
-3. Create the release keystore (`docs/engineering/ANDROID_RELEASE.md`).
-4. Two-account sync test.
+Status 2026-12-22: project paused. Code is on GitHub (`SmitNVaghasiya/SplitMate`, private). `flutter analyze` 0 issues, tests pass, the release APK builds. Nothing is device-tested. Remaining work is tracked in Milo, project **SplitMate**. When you restart:
+1. Create the release signing key (SP-882, `docs/engineering/ANDROID_RELEASE.md`).
+2. Test on the Samsung (SP-42, commands in `docs/engineering/ANDROID_RELEASE.md`).
+3. Two-account sync test (SP-44).
+4. Check Flutter and package versions before upgrading anything (SP-883).
 
 Priority (your call): **features first, visual touch-ups later.** Android + iOS (friends use iPhones).
 
@@ -25,10 +25,10 @@ Priority (your call): **features first, visual touch-ups later.** Android + iOS 
 - [x] Some files were staged with `git add` by an agent — review with `git status` before committing
 - [ ] `docs/engineering/zz_capture_harness.dart.txt` is unused once `screenshots_test.dart` is final — keep or delete?
 - [ ] Test the overnight build on the Samsung (Phases 2–6, nothing device-tested yet)
-- [ ] Review the overnight decisions in `docs/engineering/DECISIONS.md` (A11–A16, marked "user to review")
+- [ ] Review the overnight decisions in `docs/engineering/DECISIONS.md` (A11–A26, marked "user to review")
 - [ ] iOS: Apple Developer account ($99/yr, needed for TestFlight via Codemagic). See `docs/engineering/IOS_RELEASE.md`
 - [x] Commit Phases 2–6 (committed before the device test)
-- [ ] Roll the Supabase secret key and the other pasted test keys (AWS first)
+- [x] Roll the Supabase secret key and the other pasted test keys (marked done by the owner on 2026-12-22; the app uses neither)
 - [ ] `splitmate_flutter/test/screenshots_out/` is removable (delete after your OK)
 - [ ] Two-account sync test on real Supabase (sign in on two phones, check sync both ways)
 

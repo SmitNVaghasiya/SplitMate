@@ -10,12 +10,17 @@
 - **Reset to sample data:** debug builds only (`675d586`).
 - **Save checks:** zero amounts, wrong share totals and blank names are rejected (`e7cbcb4`).
 - **Android release setup:** app name "SplitMate", signing from `android/key.properties` ([ANDROID_RELEASE.md](ANDROID_RELEASE.md)). No keystore created yet. Gradle 9.3.1, Android Gradle Plugin 9.1.1 and Kotlin 2.4.10, the minimums for Flutter 3.50.4.
-- **Docs:** FEATURES, DECISIONS (A28-A30), TASKS and README brought in line with the code.
+- **Docs:** FEATURES, DECISIONS (A28-A31), TASKS and README brought in line with the code.
+- **Group totals:** moved to the balance engine; they no longer change when searching or filtering (`65a187b`).
+- **First launch:** release builds start empty, debug builds keep the sample data, A31 (`9af40ec`).
+- **Material package:** imports moved to `material_ui`; `flutter analyze` back to 0 issues on Flutter 3.50.4 (`1be1cd1`).
+- **Pushed to GitHub** (private repo `SmitNVaghasiya/SplitMate`).
+- **Checks on the final code:** all non-screenshot tests and all 56 golden comparisons pass. The release APK builds (84.2 MB, debug-signed). The overflow checks at the other sizes and text scale 1.3 were not rerun after the `material_ui` change.
 
 ### Status at end of session
 
 - Project paused. Remaining work is in Milo, project SplitMate. Nothing device-tested.
-- **Next steps:** Samsung test, replace the pasted keys, create the release keystore, two-account sync test.
+- **Next steps:** create the release signing key (SP-882), Samsung test (SP-42), two-account sync test (SP-44).
 
 ---
 

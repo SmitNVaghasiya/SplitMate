@@ -27,6 +27,7 @@ Splitwise-style expense splitter for the user's own friend group (not for Play S
 - All money math lives in `lib/domain/balance_engine.dart`; every change there needs a test.
 - Colors only from `context.tokens` (`lib/ui/theme/tokens.dart`). No hex, no `Colors.white` in screens. Text on brand fills uses `onBrand` (dark green in dark mode). `brandBright` is fill only, never text.
 - `pos`/`neg` only for money direction, always with words ("you owe", "owes you"). Validation uses `danger`.
+- Import `package:material_ui/material_ui.dart`, never `package:flutter/material.dart` (deprecated). On-screen dates use `appNow()` (`lib/domain/clock.dart`) so goldens stay stable.
 - Font Inter, tabular figures for amounts. No forui, no new UI kit.
 - Every `AsyncValue` uses `.when(...)`, never shows raw `$error` to the user.
 - Mobile: tap targets ≥48dp, names in Rows get `Expanded` + ellipsis, forms handle the keyboard, must not overflow at 360 wide or text scale 1.3.
