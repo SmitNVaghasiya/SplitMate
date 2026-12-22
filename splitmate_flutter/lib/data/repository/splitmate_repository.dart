@@ -920,11 +920,23 @@ class SplitmateRepository {
   // Kept out of drift's onCreate so tests can start from an empty in-memory database.
   // Returns the newest updatedAt after seeding (the "untouched sample" marker the
   // first sign-in compares against), or null when nothing was seeded.
-  Future<int?> seedIfEmpty() async {
+  // [sample] false (release builds): only the "You" person the app needs, no sample data.
+  Future<int?> seedIfEmpty({bool sample = true}) async {
     // Deliberately counts soft-deleted rows too: a wiped-by-user DB must not re-seed.
     final anyPerson = await (_db.select(_db.people)..limit(1)).get();
     if (anyPerson.isNotEmpty) return null;
-    await seed.populateInitialData(_db);
+    if (sample) {
+      await seed.populateInitialData(_db);
+    } else {
+      await _db.insertPerson(PeopleCompanion.insert(
+        id: _uuid.v4(),
+        displayName: 'You',
+        isCurrentUser: const Value(true),
+        avatarColorHex: const Value('#10B981'),
+        createdAt: _now(),
+        updatedAt: _now(),
+      ));
+    }
     return _db.newestUpdate();
   }
 

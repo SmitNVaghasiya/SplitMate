@@ -462,6 +462,24 @@ void main() {
   });
 
   group('first sign-in', () {
+    test('a release install starts with only "You", and uploads just that person', () async {
+      final a = device('ua');
+      final repo = SplitmateRepository(a.db);
+      final marker = await repo.seedIfEmpty(sample: false);
+      expect(marker, isNotNull);
+      expect((await a.db.select(a.db.people).get()).single.isCurrentUser, isTrue);
+      expect(await a.db.select(a.db.groups).get(), isEmpty);
+      expect(await a.db.select(a.db.expenses).get(), isEmpty);
+      expect(await a.db.select(a.db.settlements).get(), isEmpty);
+      expect(await repo.seedIfEmpty(sample: false), isNull);
+
+      await a.prefs.setInt(sampleMarkerKey, marker!);
+      await a.service.syncNow();
+      expect(a.service.status.phase, SyncPhase.idle);
+      expect(server.table('people'), hasLength(1));
+      expect(server.table('groups'), isEmpty);
+    });
+
     test('untouched sample data is wiped, not uploaded', () async {
       final a = device('ua');
       final repo = SplitmateRepository(a.db);

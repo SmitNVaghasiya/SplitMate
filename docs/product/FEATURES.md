@@ -161,7 +161,7 @@ This is the single source of truth for what SplitMate has, which version it belo
 | Help & FAQ | Dialog | Account | done |
 | Privacy & offline info | Kotlin leftover text ("Room SQLite") removed | Account | done (pending device test) |
 | Reset to sample data | Debug builds only (it wipes all data) | Account | done |
-| Sample data seeded on first launch | | app start | done |
+| Sample data seeded on first launch | Debug builds only; release builds start empty | app start | done |
 
 ### App-wide
 
