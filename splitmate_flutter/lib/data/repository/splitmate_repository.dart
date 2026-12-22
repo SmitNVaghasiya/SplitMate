@@ -462,6 +462,10 @@ class SplitmateRepository {
     // stored for edit mode.
     Map<String, double> splitInputs = const {},
   }) async {
+    if (amount <= 0) throw ArgumentError('Amount must be above 0');
+    if (shares.values.any((v) => v < 0) || shares.values.fold(0, (a, b) => a + b) != amount) {
+      throw ArgumentError('shares must add up to the expense amount');
+    }
     if (paidAmounts.isNotEmpty && paidAmounts.values.fold(0, (a, b) => a + b) != amount) {
       throw ArgumentError('paidAmounts must add up to the expense amount');
     }
@@ -819,10 +823,11 @@ class SplitmateRepository {
     required int amount, // paise
     String paymentMethod = 'Cash',
     String? note,
-  }) {
+  }) async {
+    if (amount <= 0) throw ArgumentError('Amount must be above 0');
     final trimmedNote = note?.trim();
     final now = _now();
-    return _db.insertSettlement(SettlementsCompanion.insert(
+    await _db.insertSettlement(SettlementsCompanion.insert(
       id: _uuid.v4(),
       groupId: Value(groupId),
       fromPersonId: fromPersonId,
@@ -895,6 +900,7 @@ class SplitmateRepository {
       _db.updateSimplifyDebts(groupId, simplify, _now());
 
   Future<String> addPerson(String name) async {
+    if (name.trim().isEmpty) throw ArgumentError('Name cannot be empty');
     final id = _uuid.v4();
     final colors = ['#10B981', '#38BDF8', '#A855F7', '#FBBF24', '#F43F5E', '#EC4899', '#6366F1'];
     colors.shuffle();

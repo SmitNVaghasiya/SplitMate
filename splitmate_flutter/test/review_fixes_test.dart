@@ -69,6 +69,21 @@ void main() {
   const bob = Person(id: 'bob', displayName: 'Bob');
   const cat = Person(id: 'cat', displayName: 'Cat');
 
+
+  group('repository rejects bad input', () {
+    Future<void> save(int amount, Map<String, int> shares) => repo.saveExpense(
+          groupId: null, payerPersonId: 'me', description: 'X', amount: amount, splitType: 'EXACT',
+          category: 'Food', dateMillis: 5, shares: shares);
+
+    test('expense amount must be above 0', () => expectLater(save(0, {'me': 0}), throwsArgumentError));
+    test('shares must add up to the amount',
+        () => expectLater(save(1000, {'me': 400, 'bob': 500}), throwsArgumentError));
+    test('shares cannot be negative',
+        () => expectLater(save(1000, {'me': 1500, 'bob': -500}), throwsArgumentError));
+    test('payment amount must be above 0', () => expectLater(
+        repo.recordSettlement(fromPersonId: 'bob', toPersonId: 'me', amount: 0), throwsArgumentError));
+    test('person name cannot be blank', () => expectLater(repo.addPerson('  '), throwsArgumentError));
+  });
   group('1. editing an expense the current user is not part of', () {
     test('ADJUSTMENT keeps only the people in the expense', () async {
       // cat paid 100, split bob / cat; "me" is not involved.
