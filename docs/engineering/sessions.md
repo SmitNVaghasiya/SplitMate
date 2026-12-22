@@ -1,5 +1,38 @@
 # SplitMate Sessions
 
+## Session 3: 2026-10-25 (Claude Code, coordinator + parallel agents)
+
+### What was done this session
+
+- **Phase 4 data layer (mobile-fix plan):** schema v3. Money columns are integer paise (`IntColumn`). `createdAt`/`updatedAt`/`deletedAt` on all 6 tables via a `SyncColumns` mixin. Soft delete everywhere; reads filter `deletedAt IS NULL`. New repo methods: `deleteGroup` (cascades soft delete), `deleteSettlement`, `removeMemberFromGroup`, `deletePerson`. `clearDatabase` stays hard.
+- **Migration v2→v3:** lossless, drift `alterTable` in one transaction, paise = `CAST(ROUND(x * 100) AS INTEGER)`. Snapshots in `splitmate_flutter/drift_schemas/`.
+- **Rounding rule:** floor each share, leftover paise one each to the largest fractional remainders (ties to the earlier participant). Epsilons removed, percentages in basis points. Multi-payer: creditor total may differ by 1 paisa in odd cases (documented).
+- **Tests:** `schema_v3_test` (12), `money_format_test`, `balance_engine_test` now in paise.
+- **Screenshot test:** `test/screenshots_test.dart` (3 sizes, text 1.0/1.3, light/dark, fails on overflow). Final run still pending.
+- **Phase 2 (shared helpers):** Indian number format (₹1,23,456.50); `runAction` shows no raw errors; shared `ErrorView` / `EmptyView` / `LoadingView` (`state_views.dart`); `shared_widgets.dart` split into `user_avatar`, `list_rows`, `app_chrome`, `dialogs`, `amount_field` (barrel re-export); `AddExpenseFab` + `fabClearance`; `showSplitSheet` with handle and ✕; currency change rebuilds the app. Not done: styled switches/radios.
+- **Phase 3 (screen fixes):** all screens: no raw errors, ₹ replaced by `money()`, `Expanded` + ellipsis, tap targets ≥48dp, tooltips, keyboard-safe forms, adjust-split rows full width, Add Expense uses `SplitMateTopBar`, deleted group pops with a SnackBar, group Share button removed (A15), `add_money` no longer imports drift, Account dead buttons removed. Not verified: 1.3× text at 360 wide (screenshot run pending).
+- **Phase 4 (paise):** all screens and widgets on integer paise (A8). Epsilons removed.
+- **Phase 5 (controllers):** `AddExpenseController` and `SettleUpController` in `lib/providers/`. `add_expense_screen.dart` 643 → 469 lines, UI only. 13 controller tests.
+- **Phase 6 (missing screens), all 8:** group settings (edit, add member, balance-gated delete and remove member); Balances page (pairwise debts, "You get back / You owe in total" row); settlement history with edit and delete payment; delete friend (blocked while balance not zero); theme picker (light / dark / system) and currency picker (symbol only); shared_preferences for both; activity date headers, tap a payment to edit; friend per-group breakdown; global search (icon on Activity). Entry links wired from group detail.
+- **iOS:** `Info.plist` display name SplitMate; `codemagic.yaml`; `docs/engineering/IOS_RELEASE.md` (Codemagic + TestFlight, Apple Developer $99/yr).
+- **Audit:** `docs/engineering/plans/2026-10-25-gap-audit.md`.
+- **Overnight decisions (decided by coordinator, user to review):** A11 currency symbol only, A12 shared_preferences, A13 percentages total exactly 100, A14 adjustment input in rupees, A15 Share button removed, A16 settle rounding = A8. See [DECISIONS.md](DECISIONS.md).
+
+### Test counts
+
+- Final run (2026-10-25): `flutter analyze` 0 issues, `flutter test` 565/565 green. Screenshot test: 28 screens × 3 sizes × text 1.0/1.3 × light/dark, no overflows.
+- Test files: 22 in `splitmate_flutter/test/` (plus 3 generated schema snapshots) (incl. `schema_v2_test`, `schema_v3_test`, `phase6_repository_test`, the controller and Phase 6 screen tests). Earlier grep (97 declarations) predates the Phase 5-6 tests.
+
+### Status at end of session
+
+- Nothing committed. An agent staged some files with `git add`; review with `git status` before committing.
+- **Next steps:**
+  1. Final `flutter analyze` (0 issues) and `flutter test` (green). Record the counts here.
+  2. `flutter-verifier` screenshots, light + dark, text 1.0 and 1.3 at 360 wide. Tick the 1.3× item in Phase 3.
+  3. Review fixes from `docs/engineering/plans/2026-10-25-gap-audit.md`.
+  4. Phase 7 polish, and styled switches/radios (Phase 2).
+  5. User: test on the Samsung, review overnight decisions, decide the Apple Developer account, the palette images and `zz_capture_harness.dart.txt`, then commit.
+
 ## Session 2: 2026-09-26 (Claude Code, coordinator + parallel Sonnet agents)
 
 ### Context for the next chat
@@ -121,3 +154,34 @@
 ---
 
 > Note (2026-10-24): this file is history. Paths and palette above are from the time of writing. Since then docs moved under `docs/` (product, engineering, design, reference), the look changed to Emerald + Inter with light/dark/system themes (see [DECISIONS.md](DECISIONS.md) A1-A7), and `SplitMate_Master_Project_Plan.md` is now [../product/MASTER_PLAN.md](../product/MASTER_PLAN.md).
+
+---
+
+## Session 3, final pass: 2026-10-25 (same day, after the overnight run)
+
+### What was done
+
+- **Login + sync (V2):** Supabase email-OTP login (A24), offline-first sync (A25). Schema v5: `people.userId`, new 16-char invite codes. `sync_service` with per-row LWW, tombstones, retry, pull-to-refresh, Account "Sync" section, sign-out pushes pending first with a warning (A23). `supabase/schema.sql` already applied by the user; SMTP configured.
+- **Comments + edit history:** schema v4 (`ExpenseComments`, `ExpenseHistory`), A26.
+- **QR / link join:** offline local copy, plus server invite when signed in.
+- **Export CSV / PDF.**
+- **Review fixes:** negative amounts rejected; percentage edit round-trip; friend delete blocked by any open debt; `createGroup` in a transaction; `saveExpense` sum check; `parsePaise` limits; pre-migration `.bak` backups for v3, v4, v5.
+- **Phase 7 item 1:** amount focus on detail screens. Styled switches and radios.
+- **Visual review:** top-bar title clipping at 1.3 fixed; create-group chips use `Wrap`.
+
+### Test counts
+
+- `flutter analyze`: 0 issues. `flutter test`: 565/565 green.
+- Screenshot test: 28 screens × 3 sizes × text 1.0/1.3 × light/dark, no overflows. Being switched to golden tests.
+
+### Status at end of session
+
+- Nothing committed. Waiting on the user: Samsung test, commit approval, roll the pasted Supabase and AWS keys, two-account sync test, Apple Developer account, palette images and `zz_capture_harness.dart.txt` keep/delete, `test/screenshots_out/` removable.
+- **Next steps:**
+  1. User device test on the Samsung, then commit.
+  2. Two-account sync test on real Supabase.
+  3. Later items: recurring, multi-currency, push reminders, receipt scan.
+  4. Gap-audit leftovers: `create_group` drift import, `groups_screen` sums, `adjust_split` shares total helper, history summary stores ₹.
+  5. Mockup diffs: decimals display, group detail "Who owes you / Simplified" layout.
+
+---

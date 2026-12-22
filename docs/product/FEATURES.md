@@ -29,33 +29,33 @@ This is the single source of truth for what SplitMate has, which version it belo
 | Friends (tab) | `/friends` | All people with net balance, add person | done |
 | Non-group expenses | `/non-group` | People you have one-off (no group) balances with; tap opens Friend detail | done |
 | Activity (tab) | `/activity` | Feed of expenses and settlements, newest first | done |
-| Account (tab) | `/account` | Profile, preferences, help, about | partial |
+| Account (tab) | `/account` | Profile, preferences, help, about | done (pending device test) |
 | Create Group | `/create-group` | Name, type, icon, members | done |
-| Group Detail | `/group/:groupId` | Group balance, simplify toggle, pairwise balances, members, history | partial |
+| Group Detail | `/group/:groupId` | Group balance, simplify toggle, pairwise balances, members, history; settings icon, "See all" to Balances and History | done (pending device test) |
 | Friend Detail | `/friend/:friendId` | Balance with one person, shared expenses, Settle Up / Add Money | done |
 | Add / Edit Expense | `/add-expense`, `/expense/:id/edit` | Splitwise-style layout: "With you and:" picker, category, amount, paid-by/split sentence, date, note; 5 split types, multiple payers, guests | done |
 | Expense Detail | `/expense/:expenseId` | Full expense, split breakdown, note, edit, delete | done |
 | Settle Up | `/settle-up/:friendId` | Record a payment you made, full or partial, method, note | done |
 | Add Money | `/add-money/:friendId` | Record money you received | done |
-| Search | todo | Lightweight search over people, groups, expenses by name | todo |
-| Balances | todo | Splitwise-style per-person balance list for a group (who owes whom, "in total") | todo |
-| Settlement History | todo | List of past settlements per friend/group | todo |
+| Search | `/search` | Lightweight search over people, groups, expenses by name | done (pending device test) |
+| Balances | `/group/:groupId/balances` | Splitwise-style per-person balance list for a group (who owes whom, "in total") | done (pending device test) |
+| Settlement History | `/settlements` | List of past settlements per friend/group | done (pending device test) |
 | Contacts picker | `/friends` (sheet), Add Expense picker | Find friends by phone number from phone contacts (`flutter_contacts`), with a "Pick from contacts" sheet with search. Moved to V1 on 2026-09-26 | done |
-| Empty / loading / error / success states | all pages | Consistent states on every page (master plan 29–32) | partial |
+| Empty / loading / error / success states | all pages | Shared `ErrorView` / `EmptyView` / `LoadingView` (master plan 29–32) | done (pending device test) |
 
 ### V2 / V3 pages
 
 | Page | Version | Purpose | Status |
 |---|---|---|---|
-| Login / phone OTP | V2 | Sign in with phone number | todo |
+| Login / email OTP | V2 | Sign in with email + 6-digit code (Supabase). Optional; offline mode when no keys | done (pending 2-account test) |
 | Profile setup | V2 | Name and avatar after first login | todo |
 | Invite (friend / group) | V2 | Invite via WhatsApp / SMS / share link | todo |
 | Download-app QR | V2 | QR on Account page that opens Play Store / App Store / website | todo |
-| Comments (on expense) | V2 | Comment thread under Expense Detail | todo |
+| Comments (on expense) | V2 | Comment thread under Expense Detail, plus edit history (schema v4) | done (pending device test) |
 | Notification settings | V2 | Toggle push notification types | todo |
 | Group settings | V2 | Rename, change icon/type, leave/delete group | todo |
 | Recurring expenses | V3 | View/edit/stop recurring series | todo |
-| Export | V3 | Export group or all data (CSV) | todo |
+| Export | V3 | Export group or all data (CSV, PDF) | done (pending device test) |
 | Advanced search | V3 | Filter by date, amount, category, person | todo |
 
 ---
@@ -76,12 +76,13 @@ This is the single source of truth for what SplitMate has, which version it belo
 | Non-group expenses row + page | Pseudo-group row always last in the list; opens a dedicated Non-group page listing people with non-group balances (not in Splitwise) | Groups, Non-group | done |
 | Group balance and expense history (SW) | History list, tap to open expense | Group Detail | done |
 | Group members view | Horizontal avatar row | Group Detail | done |
-| Add member to existing group | Only possible at creation today | Group Detail | todo |
-| Remove member | Block removal while member has a non-zero balance | Group Detail | todo |
-| Edit group (name, type, icon) | Not built | Group Detail | todo |
-| Delete group | DB method exists, no UI | Group Detail | todo |
+| Add member to existing group | Group settings page | Group Settings | done (pending device test) |
+| Remove member | Blocked while member has a non-zero balance (A17) | Group Settings | done (pending device test) |
+| Edit group (name, type, icon) | Group settings page | Group Settings | done (pending device test) |
+| Delete group | Only when settled; soft delete (A17) | Group Settings | done (pending device test) |
 | Simplify debts toggle (SW) | Per-group switch, recalculates balances | Group Detail | done |
-| Group invite share | Moved to V2. Current share button in Group Detail must be removed from V1 | Group Detail | todo (remove) |
+| Group invite share | Removed from V1 (A15). Invite comes in V2 | Group Detail | done (pending device test) |
+| Join group by QR (local copy) | Group settings "Invite via QR / link" shows a QR + share link (`splitmate://join?d=...`); Groups app bar "Join a group" scans or pastes, previews, creates a copy with the same members (matched by phone, then name). Offline: no expenses copied. Signed in: the QR carries the server invite (see V2 Groups) | Group Settings, Groups | done (pending device test) |
 
 ### People / Friends
 
@@ -90,8 +91,8 @@ This is the single source of truth for what SplitMate has, which version it belo
 | Add person by name | No account or contact permission needed | Friends, Create Group | done |
 | Friends list with net balance (SW) | "owes you / you owe / settled up" | Friends | done |
 | Friend detail with combined balance (SW) | Across groups and non-group | Friend Detail | done |
-| Per-group breakdown under a friend (SW) | "You owe X ₹98 for Core Group" lines | Friends / Friend Detail | todo |
-| Rename / delete person | Rename done (app bar menu on Friend Detail, shows phone under name if set). Delete: DB method exists, no UI | Friend Detail | partial |
+| Per-group breakdown under a friend (SW) | "You owe X ₹98 for Core Group" lines | Friends / Friend Detail | done (pending device test) |
+| Rename / delete person | Rename (app bar menu, shows phone under name if set). Delete blocked while balance is not zero (A17) | Friend Detail | done (pending device test) |
 | Duplicate-name guard | Master plan phase 5 | Friends | todo |
 | Find friends by phone number from contacts (SW) | `flutter_contacts`; Android `READ_CONTACTS` / iOS `NSContactsUsageDescription`; denial hides suggestions, typing a name still works; permission result cached for the app session. Moved to V1 on 2026-09-26 | Friends, Add Expense | done |
 
@@ -123,7 +124,7 @@ This is the single source of truth for what SplitMate has, which version it belo
 | Balance engine (equal / exact / %) | Pure Dart, unit tested | domain | done |
 | Per-friend and per-group balances (SW) | | Friends, Groups, Group Detail | done |
 | Pairwise "who owes whom" in group (SW) | | Group Detail | done |
-| Balances page (SW) | Per-person totals with expand to detail, Settle up per row | Balances | todo |
+| Balances page (SW) | Per-person totals with expand to detail, Settle up per row, "You get back / You owe in total" row | Balances | done (pending device test) |
 
 ### Settle up
 
@@ -133,15 +134,15 @@ This is the single source of truth for what SplitMate has, which version it belo
 | Payment method (UPI / cash / other) | "More options" shows without animation | Settle Up | done |
 | Optional note | | Settle Up, Add Money | done |
 | Record money received | | Add Money | done |
-| Settlement history | Settlements appear in Activity only | Settlement History | todo |
-| Delete / edit a settlement | No repository method | Settlement History | todo |
+| Settlement history | Per friend and per group ("See all" links) | Settlement History | done (pending device test) |
+| Delete / edit a settlement | Edit page; delete is a soft delete | Settlement History | done (pending device test) |
 
 ### Activity
 
 | Feature | Notes | Page | Status |
 |---|---|---|---|
 | Activity feed (SW) | Expenses and settlements merged by date | Activity | done |
-| Tap settlement in feed | Only expenses open a detail page | Activity | partial |
+| Tap settlement in feed | Opens the payment edit page; date headers in the feed | Activity | done (pending device test) |
 
 ### Search
 
@@ -149,16 +150,16 @@ This is the single source of truth for what SplitMate has, which version it belo
 |---|---|---|---|
 | Filter groups by name | Inline search toggle | Groups | done |
 | Filter friends by name | Inline search toggle | Friends | done |
-| Global lightweight search | People, groups, expenses by name in one place | Search | todo |
+| Global lightweight search | People, groups, expenses by name in one place | Search | done (pending device test) |
 
 ### Account / settings
 
 | Feature | Notes | Page | Status |
 |---|---|---|---|
-| Currency preference (INR default) | Row shown, tap does nothing | Account | partial |
-| Theme (dark / light / system) | Row shown, tap does nothing, dark only. Decided 2026-10-24: all three, default follow system | Account | partial |
+| Currency preference (INR default) | Picker, symbol only, no conversion (A11). Saved on device (A12) | Account | done (pending device test) |
+| Theme (dark / light / system) | Picker: light / dark / system, default follow system (A3). Saved on device (A12) | Account | done (pending device test) |
 | Help & FAQ | Dialog | Account | done |
-| Privacy & offline info | Text still says "Room SQLite" (Kotlin leftover) | Account | partial |
+| Privacy & offline info | Kotlin leftover text ("Room SQLite") removed | Account | done (pending device test) |
 | Reset to sample data | Dev/testing aid; hide or remove before release | Account | done |
 | Sample data seeded on first launch | | app start | done |
 
@@ -168,12 +169,12 @@ This is the single source of truth for what SplitMate has, which version it belo
 |---|---|---|---|
 | Bottom nav: Groups, Friends, Activity, Account (SW) | Hidden on detail pages | all | done |
 | Add expense FAB on Groups, Friends, Activity, Non-group, Group detail, Friend detail (not Account) | Detail pages preselect group/friend | all | done |
-| Splitwise dark palette, Lato, Splitwise sizes | **Superseded 2026-10-24:** Emerald palette ([COLOR_THEME.md](../design/COLOR_THEME.md)), Inter, light + dark + system. Port into `splitmate_flutter` in progress | theme | partial |
-| Empty states | Some pages have them (Groups, Friends, Activity, group history) | all | partial |
-| Loading states | Default spinner only | all | partial |
-| Error states | Raw error text shown | all | partial |
+| Splitwise dark palette, Lato, Splitwise sizes | **Superseded 2026-10-24:** Emerald palette ([COLOR_THEME.md](../design/COLOR_THEME.md)), Inter, light + dark + system. Ported into `splitmate_flutter` | theme | done (pending device test) |
+| Empty states | Shared `EmptyView` on all lists | all | done (pending device test) |
+| Loading states | Shared `LoadingView` (spinner; skeleton not built) | all | done (pending device test) |
+| Error states | Shared `ErrorView`; no raw error text (`runAction()`) | all | done (pending device test) |
 | Success feedback | Snackbar + pop via `runAction()` | forms | done |
-| iOS build | Not tested yet | app | todo |
+| iOS build | Codemagic config and `IOS_RELEASE.md` written; no build run yet (needs Apple Developer account, A18) | app | partial |
 
 ---
 
@@ -181,14 +182,14 @@ This is the single source of truth for what SplitMate has, which version it belo
 
 | Area | Feature | Notes | Status |
 |---|---|---|---|
-| Account | Phone-number login (OTP) | Identity = phone number | todo |
-| Account | Cloud sync with offline cache (SW) | Backend chosen at V2 start | todo |
+| Account | Email login (6-digit code) | Identity = Supabase account; phone numbers are never trusted for linking. Account screen: sign in / sign out / sync status | done (pending 2-account test) |
+| Account | Cloud sync with offline cache (SW) | Supabase; push/pull, last-write-wins per row, tombstones, retry, debounced after writes, on start/resume, pull-to-refresh, "Sync now"/"Full resync". Local DB stays the UI source | done (pending 2-account test) |
 | Friends | Invite friend via WhatsApp / SMS (SW) | Native share with app link | todo |
-| Groups | Shared groups across phones (SW) | Same group visible to all members | todo |
-| Groups | Group invite link (SW) | Moved from V1 | todo |
+| Groups | Shared groups across phones (SW) | Signed-in QR/link carries the server invite code; joiner picks "which one are you?" (claims an unclaimed contact) or joins as new. Offline keeps the local-copy QR | done (pending 2-account test) |
+| Groups | Group invite link (SW) | Share link in the QR screen works; WhatsApp / SMS invite not built | partial |
 | Groups | Group settings: leave / delete (SW) | | todo |
 | Account | Download-app QR code | Opens Play Store / App Store / website | todo |
-| Expenses | Comments on expenses (SW) | Thread under Expense Detail | todo |
+| Expenses | Comments on expenses (SW) | Thread under Expense Detail, plus edit history | done (pending device test) |
 | Notifications | Push notifications (SW) | New expense, settlement, comment | todo |
 | Reminders | Manual "remind" to a friend (SW) | Via push or WhatsApp / SMS text | todo |
 
@@ -200,7 +201,7 @@ This is the single source of truth for what SplitMate has, which version it belo
 | Expenses | Recurring expenses (SW) | Weekly / monthly / yearly | todo |
 | Expenses | Receipt photo attach (SW) | Photo only, no OCR | todo |
 | Search | Advanced search and filters (SW) | Date, amount, category, person | todo |
-| Data | Export to CSV (SW) | Per group or all data | todo |
+| Data | Export to CSV / PDF | Per group or all groups; share sheet; Export screen | done (pending device test) |
 
 ---
 
@@ -214,7 +215,7 @@ This is the single source of truth for what SplitMate has, which version it belo
 | Bank / card transaction import | Import purchases from a linked card | Out of scope (master plan 54) |
 | Venmo / PayPal / Paytm / Pay by bank | Pay inside the app | No payment integration (master plan 54) |
 | Default split settings | Auto-apply a saved split method | Nice-to-have |
-| Expense edit history | Change log per expense | Needs audit data; low value offline |
+| Expense edit history | Change log per expense | Needs audit data; low value offline. **Built 2026-10-25 with comments (A26)** |
 | Restore deleted group / expense | Undo deletes | Delete confirm is enough for now |
 | Threshold auto-reminders | Auto-nudge when debt crosses an amount | Needs notifications system |
 | Monthly summary email | Email recap of balances | No email system |

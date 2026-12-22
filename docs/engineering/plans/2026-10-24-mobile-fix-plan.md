@@ -55,12 +55,18 @@ docs/
 - Every `AppColors.*` → token; delete `colors.dart`. Fix hardcoded `Colors.white/black54` (`group_widgets.dart:219`, `shared_widgets.dart:48`, `expense_detail_screen.dart:224`).
 
 ## Phase 2 — Shared helpers (finish refactoring.md Phase 1) (Sonnet medium)
+
+**Status 2026-10-25 (final):** done in code, pending device test. Styled switches/radios done.
+
 - `en_IN` grouping in `lib/ui/format.dart` (₹1,23,456.50).
 - Migrate leftover `formatCurrency`/`BoxDecoration`/`styleFrom` dupes (group_detail, expense_detail, group_widgets, paid_by, non_group, create_group).
 - Split `shared_widgets.dart` (582 lines) by widget.
 - SHARED_RULES widgets: one extended "Add expense" FAB pill (56px), lists bottom padding 160, sheets with handle + ✕, switches/radios styled, `ErrorView`/`EmptyView`/skeleton loader.
 
 ## Phase 3 — Mobile correctness, screen by screen vs v2 mockup (Sonnet medium, parallel per screen group)
+
+**Status 2026-10-25:** done in code, pending device test. 1.3 text scale at 360 wide checked by the screenshot test (no overflows); top-bar title and create-group chips fixed.
+
 - Overflow: Expanded/ellipsis on names in Rows (`create_group_screen.dart:305`, `group_detail_screen.dart:165`); icon row → Wrap (`:241`).
 - Keyboard: viewInsets on forms; adjust-split fields full-width rows (`adjust_split_screen.dart:282+`).
 - No raw `$error` (9 places); deleted group → pop + message (`group_detail_screen.dart:33`).
@@ -70,18 +76,33 @@ docs/
 - textScale 1.3 no overflow.
 
 ## Phase 4 — Paise + sync-ready schema (Sonnet high, I review)
+
+**Status 2026-10-25:** done in code (schema v3, paise, soft delete, migration test). Final test run: 565/565 green.
+
 - Schema v3: amounts `IntColumn` paise; migration ×100 round; replace 23 tolerance constants with exact int compare.
 - `createdAt`/`updatedAt`/`deletedAt` all tables, set by repository; delete = soft delete; queries filter `deletedAt IS NULL`.
 - Migration test v2→v3 with seed data; engine tests int math.
 
 ## Phase 5 — Logic out of widgets (Sonnet high)
+
+**Status 2026-10-25:** done in code. `AddExpenseController` and `SettleUpController` in `lib/providers/`; `add_expense_screen.dart` 643 → 469 lines; 13 controller tests.
+
 - `AddExpenseController`, `SettleUpController` (Riverpod Notifier). `add_expense_screen.dart` 643 → UI only.
 
 ## Phase 6 — V1 gaps (Sonnet medium, one screen per agent, mockup as spec)
+
+**Status 2026-10-25:** all 8 items done in code, pending device test. Overnight choices (currency symbol only, shared_preferences) are A11 and A12 in DECISIONS.md.
+
 Group settings (edit/delete/add/remove member, balance-gated), Balances, Settlement history + edit/delete, friend delete, Theme + Currency pickers, Activity date headers + settlement tap, friend per-group breakdown, global search.
 
+**Step 0 Done (2026-10-25)** (plans/2026-10-25-phase6-screens.md did not exist, so Step 0 was taken from this list). Routes in `lib/ui/router.dart`: `Routes.groupSettings/groupAddMember/groupBalances(groupId)`, `settlementHistory({groupId, friendId})`, `editSettlement(id)`, `search`, `accountTheme`, `accountCurrency`. "Coming soon" stubs: `group_settings_screen`, `group_add_member_screen`, `balances_screen`, `settlement_history_screen`, `edit_settlement_screen`, `account_theme_screen`, `account_currency_screen`, `search_screen`. Repository: `updateGroup`, `updateSettlement`, `settlementHistoryStream({groupId, friendId})`, `settlementStream(id)`, `isGroupSettled`, `deleteGroupIfSettled`, `removeMemberIfSettled`, `isFriendSettled`, `deleteFriendIfSettled`; providers `settlementHistoryProvider`, `settlementProvider`. Tests: `test/phase6_repository_test.dart`. No schema change. Skipped: theme/currency persistence (storage choice pending). Friend delete is a dialog (no route); search and the friend per-group breakdown (`FriendBalance.groupBreakdowns`) need no new repository code.
+
+## Phase 7 — Polish
+
+**Status 2026-10-25:** both items done in code. Amount as the main focus on detail screens; final mockup comparison and screenshots. Left: decimals display, group detail "Who owes you / Simplified" layout. Next: golden tests instead of the screenshot check.
+
 ## Later (own plans)
-Supabase auth (phone OTP) + sync → QR/deep-link invite → comments + edit history → recurring → multi-currency → CSV/PDF export → push reminders. Receipt scan = future. `material_ui` migration when Material deprecation lands.
+Built 2026-10-25: Supabase email-OTP login + sync (`2026-10-25-supabase-sync.md`), QR/deep-link invite, comments + edit history (schema v4), CSV/PDF export. Left: recurring → multi-currency → push reminders. Receipt scan = future. `material_ui` migration when Material deprecation lands.
 
 ## Verification (every phase)
 1. `flutter analyze` 0 issues, `flutter test` green.

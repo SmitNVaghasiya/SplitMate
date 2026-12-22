@@ -16,6 +16,9 @@ Start with [product/MASTER_PLAN.md](product/MASTER_PLAN.md) for what the app is,
   - [2026-09-26-groups-redesign-and-add-expense.md](engineering/plans/2026-09-26-groups-redesign-and-add-expense.md)
   - [2026-09-26-refactoring.md](engineering/plans/2026-09-26-refactoring.md) — Phase 1 half done
   - [2026-10-24-mobile-fix-plan.md](engineering/plans/2026-10-24-mobile-fix-plan.md) — current plan: docs, Emerald theme, mobile polish
+  - [2026-10-25-phase6-screens.md](engineering/plans/2026-10-25-phase6-screens.md) — Phase 6 screen specs (built)
+  - [2026-10-25-gap-audit.md](engineering/plans/2026-10-25-gap-audit.md) — gaps + improvements list
+- [IOS_RELEASE.md](engineering/IOS_RELEASE.md) — how to get the app on iPhones (Codemagic + TestFlight)
 
 ## design/
 - [COLOR_THEME.md](design/COLOR_THEME.md) — final Emerald palette, light and dark (source of truth)

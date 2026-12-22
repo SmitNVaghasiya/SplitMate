@@ -16,7 +16,8 @@ Splitwise-style expense splitter for the user's own friend group (not for Play S
 ## Commands (run inside splitmate_flutter/)
 - Flutter: `/f/programs/flutter/bin/flutter` (3.47.7) in Git Bash; `flutter` in PowerShell.
 - `flutter analyze` — must be 0 issues.
-- `flutter test` — all must pass.
+- `flutter test path/to/file_test.dart` — during work run only the affected test files. Full `flutter test` once at the end.
+- `flutter test test/screenshots_test.dart` — overflow check + golden visual check (`test/goldens/`). Accept intended UI changes: add `--update-goldens`.
 - Codegen after table changes: `dart run build_runner build --delete-conflicting-outputs`.
 - Python: `uv run python`, never bare `python`.
 - Gradle stuck: `cd android; ./gradlew --stop; flutter clean`.
@@ -36,7 +37,16 @@ Splitwise-style expense splitter for the user's own friend group (not for Play S
 - Ask the user before any commit, push, or delete (files, folders, branches). Status/diff/log are fine.
 - Unused files: list them for the user, don't delete.
 
+## Milo tasks (the owner's task tracker)
+Project **"SplitMate"** in Milo (workspace Side Projects). A SessionStart hook (`.claude/settings.local.json`) prints the open tasks at the start of every session: work top to bottom, LATE first. All commands run from `C:/Users/smitv/OneDrive/Desktop/Projects/Project_Manager/Backend`.
+- **Read one task** (steps + checks): `node C:/Users/smitv/Downloads/milo-import/_milo-tasks.mjs "SplitMate" <number>`
+- **Write:** put a small JSON in the scratchpad, run `node C:/Users/smitv/Downloads/milo-import/_project-sync.mjs <file>` (dry run), then the same with `--go`. Title match is exact (case-insensitive); only the fields you give change.
+  - **Fix or progress on an existing task → a note on that task**, never a new task: `{"project":"SplitMate","tasks":[{"title":"<exact title>","note":"Fixed X in commit abc1234","status":"testing"}]}`. Use `testing` until the owner confirms, `done` after.
+  - **New bug or new work → a new task:** `{"title":"Fix: …","status":"todo","priority":"high","due_date":"YYYY-MM-DD","label":"Bug","description":"<p>steps, check</p>"}`. Labels in use: Launch, Bug, Later, Ideas, Not doing.
+  - Never delete; tasks that no longer apply get `canceled`. Don't edit `_project-sync.mjs` (the Milo session owns it).
+- Milo replaces nothing in the repo: the repo's own TODO/STATUS files stay the detailed source; Milo is the ordered list with dates.
+
 ## Done means
-1. `flutter analyze` 0 issues, `flutter test` green.
-2. Screens changed → screenshots light + dark checked (see `.claude/agents/flutter-verifier.md`).
+1. `flutter analyze` 0 issues, full `flutter test` green (once, at the end).
+2. Screens changed → golden test passes. On failure open only the diff images in `test/failures/` for the failed screens (never review all PNGs); if the change is intended, view the diff then run `--update-goldens`.
 3. Docs touched by the change updated (FEATURES status, DECISIONS if a decision changed).
