@@ -1,7 +1,7 @@
 // Group settings: rename, type, icon, simplify debts, members, delete.
 // Mockup: docs/design/screens/GroupSettings.html (layout only, Emerald colors).
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 

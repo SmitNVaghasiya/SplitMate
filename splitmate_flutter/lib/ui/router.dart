@@ -2,7 +2,7 @@
 // Tabs live in a StatefulShellRoute (bottom nav visible); every other screen is a
 // top-level route so the bottom nav is hidden on focused workflows.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
 import '../domain/group_invite.dart' show inviteHost, inviteScheme;

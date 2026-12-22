@@ -2,7 +2,7 @@
 // Splitwise-style layout (Remarks 26/09/2026): payer → receiver avatars,
 // "You paid X" / "X paid you", big amount field, no card container.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 

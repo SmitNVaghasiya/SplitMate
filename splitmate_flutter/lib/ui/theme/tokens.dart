@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 // Emerald color tokens. Source of truth: Docs/design/COLOR_THEME.md; change a
 // color there first, then here.

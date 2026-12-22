@@ -1,7 +1,7 @@
 // Group balances page: who owes whom in one group, with a Settle up action
 // on every debt that involves the current user.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 

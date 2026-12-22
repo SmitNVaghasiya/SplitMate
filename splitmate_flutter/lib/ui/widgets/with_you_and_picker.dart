@@ -8,7 +8,7 @@
 // Guests (old-plan D12): a person added while a group is selected who isn't
 // a member of that group is a guest — shown with a small "guest" label.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/contacts_service.dart';

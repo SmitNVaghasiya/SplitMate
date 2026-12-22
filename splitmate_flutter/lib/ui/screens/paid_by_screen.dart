@@ -1,7 +1,7 @@
 // "Choose payer" / "Enter paid amounts" sub-steps of Add Expense (D24).
 // Pushed with a fullscreen MaterialPageRoute, not a go_router path (D30).
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../domain/balance_engine.dart';
 import '../../domain/models.dart';

@@ -1,7 +1,7 @@
 // Add a member to a group: pick an existing person or create a new one.
 // Mockup: docs/design/screens/GroupAddMember.html (layout only, Emerald colors).
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 

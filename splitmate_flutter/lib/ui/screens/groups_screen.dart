@@ -3,7 +3,7 @@
 // compact summary row + filter (D2, D16), thumbnail rows (D3-D5), Non-group
 // row (D6/D7), Start-a-new-group button (D8), Add-expense FAB (D9/A6).
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
