@@ -1,0 +1,719 @@
+// SyncService against an in-memory FakeRemoteApi that emulates the server's
+// last-write-wins trigger (schema.sql: sync_touch). Each "device" has its own
+// in-memory drift DB and prefs; both talk to one FakeServer.
+
+import 'package:drift/drift.dart' show Value;
+import 'package:drift/native.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:splitmate_flutter/data/database/app_database.dart';
+import 'package:splitmate_flutter/data/repository/splitmate_repository.dart';
+import 'package:splitmate_flutter/data/sync/remote_api.dart';
+import 'package:splitmate_flutter/data/sync/sync_mappers.dart';
+import 'package:splitmate_flutter/data/sync/sync_service.dart';
+import 'package:splitmate_flutter/domain/group_invite.dart';
+import 'package:splitmate_flutter/providers/auth_providers.dart';
+import 'package:uuid/uuid.dart';
+
+const _t0 = 1700000000000;
+const _code = 'ABCD2345ABCD2345';
+const _uuidGen = Uuid();
+
+// ---------------------------------------------------------------- fakes
+
+class MemPrefs implements SyncPrefs {
+  final Map<String, Object> values = {};
+
+  @override
+  int? getInt(String key) => values[key] as int?;
+  @override
+  String? getString(String key) => values[key] as String?;
+  @override
+  Future<void> setInt(String key, int value) async => values[key] = value;
+  @override
+  Future<void> setString(String key, String value) async => values[key] = value;
+  @override
+  Future<void> remove(String key) async => values.remove(key);
+}
+
+class FakeServer {
+  final tables = <String, Map<String, Map<String, dynamic>>>{};
+  final profiles = <String, RemoteProfile>{};
+  int _tick = 0;
+
+  /// Strictly increasing server clock, 10 ms apart.
+  String stamp() =>
+      DateTime.utc(2026, 10, 25, 10).add(Duration(milliseconds: ++_tick * 10)).toIso8601String();
+
+  Map<String, Map<String, dynamic>> table(String name) => tables.putIfAbsent(name, () => {});
+
+  /// Row as stored on the server (null when absent).
+  Map<String, dynamic>? row(String table, String key) => this.table(table)[key];
+}
+
+class FakeRemoteApi implements RemoteApi {
+  FakeRemoteApi(this.server, this.userId);
+
+  final FakeServer server;
+  @override
+  String? userId;
+
+  /// Thrown (in order) by the next remote calls.
+  final failures = <RemoteException>[];
+  final pullCursors = <String, List<PullCursor?>>{};
+  int upsertCalls = 0;
+
+  void _maybeFail() {
+    if (failures.isNotEmpty) throw failures.removeAt(0);
+  }
+
+  static String _key(String table, Map<String, dynamic> r) =>
+      syncTables.firstWhere((s) => s.name == table).keyColumns.map((k) => r[k]).join('|');
+
+  @override
+  Future<void> upsert(String table, List<Map<String, dynamic>> rows) async {
+    _maybeFail();
+    upsertCalls++;
+    final t = server.table(table);
+    for (final r in rows) {
+      final k = _key(table, r);
+      final old = t[k];
+      if (old == null) {
+        if (table == 'people' && r['user_id'] != null && r['user_id'] != userId) {
+          throw const RemoteException(RemoteFailure.other, 'cannot link another user');
+        }
+        t[k] = {...r, 'owner_id': userId, 'updated_at': server.stamp()};
+      } else {
+        // sync_touch: a stale or identical write is skipped.
+        if ((r['client_updated_at'] as int) <= (old['client_updated_at'] as int)) continue;
+        t[k] = {
+          ...r,
+          'owner_id': old['owner_id'],
+          'created_at': old['created_at'],
+          if (table == 'people') 'user_id': old['user_id'], // people_guard
+          'updated_at': server.stamp(),
+        };
+      }
+    }
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> pull(
+    String table, {
+    required List<String> keyColumns,
+    PullCursor? cursor,
+    required int limit,
+  }) async {
+    _maybeFail();
+    pullCursors.putIfAbsent(table, () => []).add(cursor);
+    int cmpKey(Map<String, dynamic> r, List<String> key) {
+      for (var i = 0; i < key.length; i++) {
+        final c = '${r[keyColumns[i]]}'.compareTo(key[i]);
+        if (c != 0) return c;
+      }
+      return 0;
+    }
+
+    final rows = server.table(table).values.where((r) {
+      if (cursor == null) return true;
+      final rt = DateTime.parse(r['updated_at'] as String);
+      final ct = DateTime.parse(cursor.updatedAt);
+      if (cursor.afterKey.isEmpty) return !rt.isBefore(ct);
+      return rt.isAfter(ct) || (rt.isAtSameMomentAs(ct) && cmpKey(r, cursor.afterKey) > 0);
+    }).toList()
+      ..sort((a, b) {
+        final c = DateTime.parse(a['updated_at'] as String).compareTo(DateTime.parse(b['updated_at'] as String));
+        return c != 0 ? c : cmpKey(a, [for (final k in keyColumns) '${b[k]}']);
+      });
+    return [for (final r in rows.take(limit)) Map<String, dynamic>.from(r)];
+  }
+
+  @override
+  Future<RemoteProfile?> myProfile() async {
+    _maybeFail();
+    return server.profiles[userId];
+  }
+
+  @override
+  Future<void> setProfilePerson(String personId) async {
+    _maybeFail();
+    final old = server.profiles[userId];
+    server.profiles[userId!] = RemoteProfile(email: old?.email, personId: personId);
+  }
+
+  Map<String, dynamic>? _groupByCode(String code) => server
+      .table('groups')
+      .values
+      .where((g) => g['invite_code'] == code.trim().toUpperCase() && g['deleted_at'] == null)
+      .firstOrNull;
+
+  @override
+  Future<InvitePreview> previewGroup(String code) async {
+    _maybeFail();
+    final g = _groupByCode(code);
+    if (g == null) throw const RemoteException(RemoteFailure.other, 'invalid invite code');
+    final people = server.table('people');
+    final unclaimed = [
+      for (final m in server.table('group_members').values)
+        if (m['group_id'] == g['id'] &&
+            m['deleted_at'] == null &&
+            people[m['person_id']] != null &&
+            people[m['person_id']]!['user_id'] == null)
+          (id: m['person_id'] as String, name: people[m['person_id']]!['display_name'] as String),
+    ];
+    return InvitePreview(groupId: g['id'] as String, name: g['name'] as String, unclaimed: unclaimed);
+  }
+
+  @override
+  Future<String> joinGroup(String code, String personId, String? displayName) async {
+    _maybeFail();
+    final g = _groupByCode(code);
+    if (g == null) throw const RemoteException(RemoteFailure.other, 'invalid invite code');
+    final people = server.table('people');
+    final p = people[personId];
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (p != null) {
+      if (p['user_id'] != null && p['user_id'] != userId) {
+        throw const RemoteException(RemoteFailure.other, 'person already claimed');
+      }
+      p['user_id'] = userId;
+      p['client_updated_at'] = (p['client_updated_at'] as int) + 1;
+      p['updated_at'] = server.stamp();
+    } else {
+      people[personId] = {
+        'id': personId, 'owner_id': userId, 'user_id': userId, 'display_name': displayName ?? 'Member',
+        'avatar_color_hex': '#10B981', 'phone': null, 'created_at': now, 'client_updated_at': now,
+        'deleted_at': null, 'updated_at': server.stamp(),
+      };
+    }
+    server.table('group_members')['${g['id']}|$personId'] = {
+      'group_id': g['id'], 'person_id': personId, 'owner_id': userId, 'created_at': now,
+      'client_updated_at': now, 'deleted_at': null, 'updated_at': server.stamp(),
+    };
+    return g['id'] as String;
+  }
+}
+
+class Device {
+  Device(this.server, this.uid, {String? email})
+      : db = AppDatabase(NativeDatabase.memory()),
+        prefs = MemPrefs() {
+    server.profiles.putIfAbsent(uid, () => RemoteProfile(email: email ?? '$uid@example.com'));
+    api = FakeRemoteApi(server, uid);
+    service = SyncService(
+      db: db,
+      api: api,
+      prefs: prefs,
+      debounce: const Duration(milliseconds: 20),
+      wait: (d) async => delays.add(d),
+    );
+  }
+
+  final FakeServer server;
+  final String uid;
+  final AppDatabase db;
+  final MemPrefs prefs;
+  late final FakeRemoteApi api;
+  late final SyncService service;
+  final delays = <Duration>[];
+
+  Future<void> dispose() async {
+    service.dispose();
+    await db.close();
+  }
+
+  Future<String> expenseDescription(String id) async =>
+      (await (db.select(db.expenses)..where((t) => t.id.equals(id))).getSingle()).description;
+
+  Future<void> setExpense(String id, String description, int updatedAt) => db.customStatement(
+      'UPDATE expenses SET description = ?, updated_at = ? WHERE id = ?', [description, updatedAt, id]);
+}
+
+class Ledger {
+  Ledger(this.me, this.bob, this.group, this.expense);
+
+  final String me, bob, group, expense;
+}
+
+/// You + Bob, a group with both, one 100.00 expense paid by You, split equally.
+Future<Ledger> seedLedger(AppDatabase db) async {
+  final me = _uuidGen.v4(), bob = _uuidGen.v4(), g = _uuidGen.v4(), e = _uuidGen.v4();
+  await db.insertPeople([
+    PeopleCompanion.insert(
+        id: me, displayName: 'You', isCurrentUser: const Value(true), createdAt: _t0, updatedAt: _t0),
+    PeopleCompanion.insert(id: bob, displayName: 'Bob', createdAt: _t0, updatedAt: _t0),
+  ]);
+  await db.insertGroup(
+      GroupsCompanion.insert(id: g, name: 'Trip', inviteCode: _code, createdAt: _t0, updatedAt: _t0));
+  await db.insertGroupMembers([
+    GroupMembersCompanion.insert(groupId: g, personId: me, createdAt: _t0, updatedAt: _t0),
+    GroupMembersCompanion.insert(groupId: g, personId: bob, createdAt: _t0, updatedAt: _t0),
+  ]);
+  await db.saveExpenseWithParticipants(
+    ExpensesCompanion.insert(
+        id: e, groupId: Value(g), payerPersonId: me, description: 'Dinner', amount: 10000,
+        dateMillis: _t0, createdAt: _t0, updatedAt: _t0),
+    [
+      ExpenseParticipantsCompanion.insert(
+          id: _uuidGen.v4(), expenseId: e, personId: me, shareAmount: 5000, paidAmount: const Value(10000),
+          createdAt: _t0, updatedAt: _t0),
+      ExpenseParticipantsCompanion.insert(
+          id: _uuidGen.v4(), expenseId: e, personId: bob, shareAmount: 5000, createdAt: _t0, updatedAt: _t0),
+    ],
+    _t0,
+  );
+  return Ledger(me, bob, g, e);
+}
+
+// ---------------------------------------------------------------- tests
+
+void main() {
+  late FakeServer server;
+  late List<Device> devices;
+
+  Device device(String uid, {String? email}) {
+    final d = Device(server, uid, email: email);
+    devices.add(d);
+    return d;
+  }
+
+  setUp(() {
+    server = FakeServer();
+    devices = [];
+  });
+  tearDown(() async {
+    for (final d in devices) {
+      await d.dispose();
+    }
+  });
+
+  group('push / pull round trip', () {
+    test('device A pushes its ledger, empty device B pulls it', () async {
+      final a = device('ua', email: 'alice@example.com');
+      final l = await seedLedger(a.db);
+
+      await a.service.syncNow();
+      expect(a.service.status.phase, SyncPhase.idle);
+      expect(a.service.status.lastSyncedAt, isNotNull);
+      expect(server.table('people'), hasLength(2));
+      expect(server.table('groups'), hasLength(1));
+      expect(server.table('group_members'), hasLength(2));
+      expect(server.table('expenses'), hasLength(1));
+      expect(server.table('expense_participants'), hasLength(2));
+      // Remote shape: client_updated_at, boolean, no local-only column.
+      final remoteGroup = server.table('groups').values.single;
+      expect(remoteGroup['client_updated_at'], _t0);
+      expect(remoteGroup['simplify_debts'], isFalse);
+      expect(server.table('people').values.every((p) => !p.containsKey('is_current_user')), isTrue);
+      // First sign-in: "You" is linked to the account and named after the email.
+      final me = await a.db.getCurrentUserOnce();
+      expect(me!.id, l.me);
+      expect(me.userId, 'ua');
+      expect(me.displayName, 'Alice');
+      expect(server.profiles['ua']!.personId, l.me);
+
+      final b = device('ub', email: 'bob@example.com');
+      await b.service.syncNow();
+      expect(b.service.status.phase, SyncPhase.idle);
+      expect(await b.db.select(b.db.groups).get(), hasLength(1));
+      expect(await b.db.select(b.db.expenses).get(), hasLength(1));
+      expect(await b.db.select(b.db.expenseParticipants).get(), hasLength(2));
+      expect(await b.db.select(b.db.groupMembers).get(), hasLength(2));
+      final pulled = await (b.db.select(b.db.expenses)..where((t) => t.id.equals(l.expense))).getSingle();
+      expect(pulled.amount, 10000);
+      expect(pulled.description, 'Dinner');
+      // isCurrentUser is per device: B's own person, not A's.
+      final bMe = await b.db.getCurrentUserOnce();
+      expect(bMe!.userId, 'ub');
+      expect(bMe.id, isNot(l.me));
+      final aOnB = await (b.db.select(b.db.people)..where((t) => t.id.equals(l.me))).getSingle();
+      expect(aOnB.isCurrentUser, isFalse);
+      expect(aOnB.userId, 'ua');
+    });
+
+    test('a second run with no changes pushes nothing new (echo is a no-op)', () async {
+      final a = device('ua');
+      final l = await seedLedger(a.db);
+      await a.service.syncNow();
+      final before = Map<String, dynamic>.from(server.row('expenses', l.expense)!);
+      await a.service.syncNow();
+      expect(server.row('expenses', l.expense)!['updated_at'], before['updated_at']);
+      expect(a.service.status.phase, SyncPhase.idle);
+    });
+
+    test('pulls in pages of 500 until empty', () async {
+      for (var i = 0; i < 1100; i++) {
+        final id = 'c${i.toString().padLeft(5, '0')}';
+        server.table('expense_comments')[id] = {
+          'id': id, 'owner_id': 'ux', 'expense_id': 'e', 'person_id': 'p', 'body': 'hi $i',
+          'created_at': _t0, 'client_updated_at': _t0, 'deleted_at': null, 'updated_at': server.stamp(),
+        };
+      }
+      final b = device('ub');
+      await b.service.syncNow();
+      expect(await b.db.select(b.db.expenseComments).get(), hasLength(1100));
+      expect(b.api.pullCursors['expense_comments'], hasLength(3));
+    });
+
+    test('the second pull starts 5 s before the saved cursor', () async {
+      final a = device('ua');
+      await seedLedger(a.db);
+      await a.service.syncNow();
+      final saved = DateTime.parse(a.prefs.getString('sync_pull_expenses')!);
+      await a.service.syncNow();
+      final cursor = a.api.pullCursors['expenses']!.last!;
+      expect(cursor.afterKey, isEmpty);
+      expect(DateTime.parse(cursor.updatedAt), saved.subtract(const Duration(seconds: 5)));
+    });
+  });
+
+  group('conflicts and tombstones', () {
+    Future<(Device, Device, Ledger)> twoSynced() async {
+      final a = device('ua');
+      final l = await seedLedger(a.db);
+      await a.service.syncNow();
+      final b = device('ub');
+      await b.service.syncNow();
+      return (a, b, l);
+    }
+
+    test('last write wins: the newer edit survives on both devices', () async {
+      final (a, b, l) = await twoSynced();
+      await a.setExpense(l.expense, 'A edit', _t0 + 2000);
+      await b.setExpense(l.expense, 'B edit', _t0 + 3000);
+
+      await b.service.syncNow(); // B reaches the server first
+      await a.service.syncNow(); // A's older edit is skipped by the server, B's is pulled
+
+      expect(server.row('expenses', l.expense)!['description'], 'B edit');
+      expect(await a.expenseDescription(l.expense), 'B edit');
+      expect(await b.expenseDescription(l.expense), 'B edit');
+    });
+
+    test('a stale edit that arrives later cannot overwrite a newer one', () async {
+      final (a, b, l) = await twoSynced();
+      await a.setExpense(l.expense, 'A newer', _t0 + 9000);
+      await b.setExpense(l.expense, 'B older', _t0 + 5000);
+
+      await a.service.syncNow();
+      await b.service.syncNow(); // pushes a stale row, pulls A's
+
+      expect(server.row('expenses', l.expense)!['description'], 'A newer');
+      expect(await b.expenseDescription(l.expense), 'A newer');
+      // And a pulled row never replaces a newer local one.
+      await b.setExpense(l.expense, 'B local newest', _t0 + 20000);
+      await a.setExpense(l.expense, 'A again', _t0 + 15000);
+      await a.service.syncNow();
+      await b.service.syncNow();
+      expect(await b.expenseDescription(l.expense), 'B local newest');
+      expect(server.row('expenses', l.expense)!['description'], 'B local newest');
+    });
+
+    test('a deleted expense is a tombstone that reaches the other device', () async {
+      final (a, b, l) = await twoSynced();
+      await a.db.softDeleteExpense(l.expense, _t0 + 4000);
+
+      await a.service.syncNow();
+      expect(server.row('expenses', l.expense)!['deleted_at'], _t0 + 4000);
+      await b.service.syncNow();
+
+      final onB = await (b.db.select(b.db.expenses)..where((t) => t.id.equals(l.expense))).getSingle();
+      expect(onB.deletedAt, _t0 + 4000);
+      expect(await b.db.watchAllExpenses().first, isEmpty);
+      expect(await b.db.watchAllExpenseParticipants().first, isEmpty);
+    });
+  });
+
+  group('first sign-in', () {
+    test('untouched sample data is wiped, not uploaded', () async {
+      final a = device('ua');
+      final repo = SplitmateRepository(a.db);
+      final marker = await repo.seedIfEmpty();
+      expect(marker, isNotNull);
+      await a.prefs.setInt(sampleMarkerKey, marker!);
+
+      await a.service.syncNow();
+
+      expect(a.service.status.phase, SyncPhase.idle);
+      expect(server.table('groups'), isEmpty);
+      expect(server.table('expenses'), isEmpty);
+      expect(server.table('people'), hasLength(1));
+      final people = await a.db.select(a.db.people).get();
+      expect(people, hasLength(1));
+      expect(people.single.isCurrentUser, isTrue);
+      expect(people.single.userId, 'ua');
+    });
+
+    test('edited sample data is kept, and its legacy ids are replaced before upload', () async {
+      final a = device('ua');
+      final repo = SplitmateRepository(a.db);
+      final marker = await repo.seedIfEmpty();
+      await a.prefs.setInt(sampleMarkerKey, marker!);
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      await repo.addPerson('Zed'); // a user edit after seeding
+
+      await a.service.syncNow();
+
+      expect(a.service.status.phase, SyncPhase.idle);
+      expect(server.table('groups'), hasLength(2));
+      final uuid = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
+      for (final t in ['people', 'groups', 'expenses']) {
+        expect(server.table(t).values.every((r) => uuid.hasMatch(r['id'] as String)), isTrue, reason: t);
+      }
+      expect(server.table('people').keys.any((k) => k.startsWith('person_')), isFalse);
+    });
+
+    test('an account that already has data refuses to merge with different local data', () async {
+      final a = device('ua');
+      await seedLedger(a.db);
+      await a.service.syncNow();
+
+      // Same account on a second phone that already has its own data.
+      final c = Device(server, 'ua');
+      devices.add(c);
+      await seedLedger(c.db);
+      await c.service.syncNow();
+
+      expect(c.service.status.phase, SyncPhase.error);
+      expect(c.service.status.needsErase, isTrue);
+      expect(c.service.status.message, isNotEmpty);
+      expect(await c.db.select(c.db.groups).get(), hasLength(1)); // nothing was touched
+    });
+
+    test('an account that already has data downloads it onto an empty second phone', () async {
+      final a = device('ua');
+      final l = await seedLedger(a.db);
+      await a.service.syncNow();
+
+      final c = Device(server, 'ua');
+      devices.add(c);
+      await c.service.syncNow();
+
+      expect(c.service.status.phase, SyncPhase.idle);
+      final me = await c.db.getCurrentUserOnce();
+      expect(me!.id, l.me); // the profile's own person, not a new one
+      expect(await c.db.select(c.db.expenses).get(), hasLength(1));
+    });
+
+    test('a different account on the same phone needs an erase first', () async {
+      final a = device('ua');
+      await seedLedger(a.db);
+      await a.service.syncNow();
+
+      a.api.userId = 'uz';
+      server.profiles['uz'] = const RemoteProfile(email: 'zed@example.com');
+      await a.service.syncNow();
+      expect(a.service.status.phase, SyncPhase.error);
+      expect(a.service.status.needsErase, isTrue);
+
+      await a.service.eraseLocalAndSync();
+      expect(a.service.status.phase, SyncPhase.idle);
+      expect(a.service.status.needsErase, isFalse);
+      expect(a.prefs.getString('sync_uid'), 'uz');
+    });
+  });
+
+  group('retry and status', () {
+    test('network failures are retried after 2, 4 and 8 s', () async {
+      final a = device('ua');
+      await seedLedger(a.db);
+      a.api.failures.addAll(List.filled(2, const RemoteException(RemoteFailure.network)));
+
+      await a.service.syncNow();
+      expect(a.delays, [const Duration(seconds: 2), const Duration(seconds: 4)]);
+      expect(a.service.status.phase, SyncPhase.idle);
+
+      final b = device('ub');
+      await seedLedger(b.db);
+      b.api.failures.addAll(List.filled(4, const RemoteException(RemoteFailure.network)));
+      await b.service.syncNow();
+      expect(b.delays, [const Duration(seconds: 2), const Duration(seconds: 4), const Duration(seconds: 8)]);
+      expect(b.service.status.phase, SyncPhase.offline);
+      expect(b.service.status.message, isNotEmpty);
+      expect(b.service.status.message, isNot(contains('RemoteException')));
+
+      await b.service.syncNow(); // next trigger recovers
+      expect(b.service.status.phase, SyncPhase.idle);
+    });
+
+    test('a non-retryable error shows a friendly message at once', () async {
+      final a = device('ua');
+      await seedLedger(a.db);
+      a.api.failures.add(const RemoteException(RemoteFailure.other, 'boom: secret detail'));
+      await a.service.syncNow();
+      expect(a.delays, isEmpty);
+      expect(a.service.status.phase, SyncPhase.error);
+      expect(a.service.status.message, isNot(contains('boom')));
+    });
+
+    test('full resync pushes everything again and stays consistent', () async {
+      final a = device('ua');
+      final l = await seedLedger(a.db);
+      await a.service.syncNow();
+      final calls = a.api.upsertCalls;
+      await a.service.fullResync();
+      expect(a.api.upsertCalls, greaterThan(calls));
+      expect(server.table('expenses'), hasLength(1));
+      expect(await a.expenseDescription(l.expense), 'Dinner');
+    });
+
+    test('a local write triggers a debounced sync', () async {
+      final a = device('ua');
+      await seedLedger(a.db);
+      await a.service.syncNow();
+      a.service.start();
+
+      final id = _uuidGen.v4();
+      final now = DateTime.now().millisecondsSinceEpoch; // real writes are stamped "now", after the sync watermark
+      await a.db.insertPerson(
+          PeopleCompanion.insert(id: id, displayName: 'Carol', createdAt: now, updatedAt: now));
+
+      for (var i = 0; i < 60 && server.row('people', id) == null; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      expect(server.row('people', id), isNotNull);
+    });
+  });
+
+  group('joining a group', () {
+    test('a new member claims the unclaimed contact "Bob" and gets the group', () async {
+      final a = device('ua');
+      final l = await seedLedger(a.db);
+      await a.service.syncNow();
+
+      final b = device('ub', email: 'bobby@example.com');
+      expect(await b.service.canClaimContact(), isTrue);
+      final preview = await b.service.previewInvite(_code);
+      expect(preview.name, 'Trip');
+      expect(preview.unclaimed.map((u) => u.id), [l.bob]);
+
+      final groupId = await b.service.joinGroup(_code, claimPersonId: l.bob);
+
+      expect(groupId, l.group);
+      final me = await b.db.getCurrentUserOnce();
+      expect(me!.id, l.bob);
+      expect(me.userId, 'ub');
+      expect(server.profiles['ub']!.personId, l.bob);
+      expect(await b.db.select(b.db.groups).get(), hasLength(1));
+      expect(await b.db.select(b.db.expenses).get(), hasLength(1));
+      // The empty "You" created at sign-in is gone (tombstone), not a second identity.
+      final live = await b.db.watchAllPeople().first;
+      expect(live.where((p) => p.userId == 'ub'), hasLength(1));
+    });
+
+    test('joining as a new person adds the caller to the group', () async {
+      final a = device('ua');
+      final l = await seedLedger(a.db);
+      await a.service.syncNow();
+
+      final b = device('ub');
+      final groupId = await b.service.joinGroup(_code);
+      expect(groupId, l.group);
+      final me = await b.db.getCurrentUserOnce();
+      final members = server.table('group_members').values.where((m) => m['group_id'] == l.group);
+      expect(members.map((m) => m['person_id']), contains(me!.id));
+    });
+
+    test('a bad code is reported, not thrown away silently', () async {
+      final b = device('ub');
+      await expectLater(b.service.previewInvite('NOPE'), throwsA(isA<RemoteException>()));
+    });
+  });
+
+  group('offline mode', () {
+    test('without Supabase there is no session and no sync service', () async {
+      final c = ProviderContainer();
+      addTearDown(c.dispose);
+      expect(c.read(supabaseReadyProvider), isFalse);
+      expect(c.read(supabaseClientProvider), isNull);
+      expect(c.read(remoteApiProvider), isNull);
+      expect(c.read(syncServiceProvider), isNull);
+      expect(c.read(signedInUidProvider), isNull);
+      c.listen(syncStatusProvider, (_, _) {}); // Riverpod 3 pauses unlistened stream providers
+      expect(await c.read(syncStatusProvider.future), isNull);
+    });
+  });
+
+  group('sign-out safety (pushPending)', () {
+    AuthActions actionsFor(SyncService? service) {
+      final c = ProviderContainer(overrides: [syncServiceProvider.overrideWithValue(service)]);
+      addTearDown(c.dispose);
+      return c.read(authActionsProvider);
+    }
+
+    test('offline mode has nothing to push', () async {
+      expect(await actionsFor(null).pushPending(), isTrue);
+    });
+
+    test('pending edits reach the server before sign-out', () async {
+      final a = device('ua');
+      final l = await seedLedger(a.db);
+      expect(await actionsFor(a.service).pushPending(), isTrue);
+      expect(server.row('expenses', l.expense), isNotNull);
+    });
+
+    test('a failed push is reported so the UI can warn', () async {
+      final a = device('ua');
+      await seedLedger(a.db);
+      a.api.failures.addAll(List.filled(20, const RemoteException(RemoteFailure.network)));
+      expect(await actionsFor(a.service).pushPending(), isFalse);
+      expect(server.table('expenses'), isEmpty);
+    });
+  });
+
+  group('mappers', () {
+    final people = syncTables.firstWhere((s) => s.name == 'people');
+    final groups = syncTables.firstWhere((s) => s.name == 'groups');
+
+    test('toRemote renames updated_at, drops other users\' user_id and converts booleans', () {
+      final row = {
+        'id': 'p', 'display_name': 'X', 'is_current_user': 1, 'avatar_color_hex': '#fff', 'phone': null,
+        'user_id': 'other', 'created_at': 1, 'updated_at': 2, 'deleted_at': null,
+      };
+      final mine = toRemote(people, row, myUid: 'me');
+      expect(mine.containsKey('user_id'), isFalse);
+      expect(mine['client_updated_at'], 2);
+      expect(mine.containsKey('updated_at'), isFalse);
+      expect(mine.containsKey('is_current_user'), isFalse);
+      expect(toRemote(people, {...row, 'user_id': 'me'}, myUid: 'me')['user_id'], 'me');
+
+      final g = toRemote(groups, {
+        'id': 'g', 'name': 'n', 'type': 'Trip', 'icon_name': 'beach', 'invite_code': 'C',
+        'simplify_debts': 1, 'created_at': 1, 'updated_at': 2, 'deleted_at': null,
+      });
+      expect(g['simplify_debts'], isTrue);
+    });
+
+    test('fromRemote maps back in column order and ignores server-only columns', () {
+      final values = fromRemote(groups, {
+        'id': 'g', 'name': 'n', 'type': 'Trip', 'icon_name': 'beach', 'invite_code': 'C',
+        'simplify_debts': true, 'created_at': 1, 'client_updated_at': 2, 'deleted_at': null,
+        'owner_id': 'u', 'updated_at': '2026-01-01T00:00:00Z',
+      });
+      expect(values, ['g', 'n', 'Trip', 'beach', 'C', 1, 1, 2, null]);
+    });
+  });
+
+  group('server invite payload (v2)', () {
+    test('round trip, bare code, and v1 payloads stay separate', () {
+      final payload = encodeServerInvite(_code);
+      expect(decodeServerInvite(payload), _code);
+      expect(decodeServerInvite(inviteLink(payload).split('d=').last), _code);
+      expect(decodeServerInvite(_code), _code);
+      expect(decodeServerInvite(_code.toLowerCase()), _code);
+      expect(decodeGroupInvite(payload), isNull); // v2 is not a v1 snapshot
+
+      final v1 = encodeGroupInvite(const GroupInvite(name: 'Trip', type: 'Trip', icon: 'beach', members: []))!;
+      expect(decodeServerInvite(v1), isNull);
+      expect(decodeGroupInvite(v1), isNotNull);
+    });
+
+    test('garbage is rejected', () {
+      expect(decodeServerInvite(null), isNull);
+      expect(decodeServerInvite(''), isNull);
+      expect(decodeServerInvite('abc'), isNull);
+      expect(decodeServerInvite('not a code!'), isNull);
+      expect(decodeServerInvite(encodeServerInvite('x y')), isNull);
+    });
+  });
+}

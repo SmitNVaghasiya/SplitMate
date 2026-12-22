@@ -8,8 +8,21 @@
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>NSContactsUsageDescription</key>
 	<string>SplitMate uses your contacts so you can quickly add friends to expenses. Contacts stay on your phone.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Scan a SplitMate group QR code</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>splitmate.join</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>splitmate</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleDisplayName</key>
-	<string>Splitmate Flutter</string>
+	<string>SplitMate</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -17,7 +30,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>splitmate_flutter</string>
+	<string>SplitMate</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

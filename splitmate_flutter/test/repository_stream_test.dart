@@ -15,6 +15,7 @@ PeopleCompanion _person(String id, String name, {bool isCurrent = false}) =>
       displayName: name,
       isCurrentUser: Value(isCurrent),
       createdAt: DateTime.now().millisecondsSinceEpoch,
+      updatedAt: DateTime.now().millisecondsSinceEpoch,
     );
 
 void main() {
@@ -33,7 +34,7 @@ void main() {
       // Seed current user + friend
       await db.insertPeople([_person('me', 'You', isCurrent: true), _person('alice', 'Alice')]);
 
-      final emissions = <double>[];
+      final emissions = <int>[];
       final sub = repo.overallSummaryStream.listen((s) => emissions.add(s.owedToUser));
 
       // Let first emission settle
@@ -44,11 +45,11 @@ void main() {
         groupId: null,
         payerPersonId: 'me',
         description: 'Test',
-        amount: 100.0,
+        amount: 10000,
         splitType: 'EQUAL',
         category: 'Food',
         dateMillis: DateTime.now().millisecondsSinceEpoch,
-        shares: {'me': 0.0, 'alice': 100.0},
+        shares: {'me': 0, 'alice': 10000},
       );
 
       await Future.delayed(const Duration(milliseconds: 100));
@@ -56,7 +57,7 @@ void main() {
 
       expect(emissions.length, greaterThanOrEqualTo(2),
           reason: 'Stream must emit at least twice (initial + after expense)');
-      expect(emissions.last, equals(100.0),
+      expect(emissions.last, equals(10000),
           reason: 'owedToUser must equal 100 after alice owes me 100');
     });
 
@@ -91,7 +92,7 @@ void main() {
       await repo.recordSettlement(
         fromPersonId: 'carol',
         toPersonId: 'me',
-        amount: 50.0,
+        amount: 5000,
         paymentMethod: 'UPI',
       );
 
@@ -111,25 +112,25 @@ void main() {
         groupId: null,
         payerPersonId: 'me',
         description: 'Lunch',
-        amount: 60.0,
+        amount: 6000,
         splitType: 'EQUAL',
         category: 'Food',
         dateMillis: DateTime.now().millisecondsSinceEpoch,
-        shares: {'me': 0.0, 'dave': 60.0},
+        shares: {'me': 0, 'dave': 6000},
       );
 
       await Future.delayed(const Duration(milliseconds: 50));
 
-      final netBalances = <double>[];
+      final netBalances = <int>[];
       // Get expense id to delete
       final allExpenses = await db.watchAllExpenses().first;
       expect(allExpenses.length, equals(1));
 
       final sub = repo.friendsWithBalancesStream
-          .listen((friends) => netBalances.add(friends.isNotEmpty ? friends.first.netBalance : 0.0));
+          .listen((friends) => netBalances.add(friends.isNotEmpty ? friends.first.netBalance : 0));
 
       await Future.delayed(const Duration(milliseconds: 50));
-      expect(netBalances.first, equals(60.0), reason: 'Dave owes me 60 before delete');
+      expect(netBalances.first, equals(6000), reason: 'Dave owes me 60 before delete');
 
       await repo.deleteExpense(allExpenses.first.id);
 
@@ -138,7 +139,7 @@ void main() {
 
       expect(netBalances.length, greaterThanOrEqualTo(2),
           reason: 'Stream must re-emit after expense deleted');
-      expect(netBalances.last, equals(0.0), reason: 'Balance clears to 0 after delete');
+      expect(netBalances.last, equals(0), reason: 'Balance clears to 0 after delete');
     });
   });
 }

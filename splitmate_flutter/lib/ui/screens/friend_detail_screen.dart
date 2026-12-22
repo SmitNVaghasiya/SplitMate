@@ -23,9 +23,10 @@ class FriendDetailScreen extends ConsumerWidget {
       floatingActionButton: AddExpenseFab(friendId: friendId),
       body: SafeArea(
         child: friendsAsync.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, stackTrace) => Center(
-            child: Text('Failed to load friend', style: Theme.of(context).textTheme.bodyMedium),
+          loading: () => const LoadingView(),
+          error: (_, _) => ErrorView(
+            message: "Couldn't load this friend.",
+            onRetry: () => ref.invalidate(friendsProvider),
           ),
           data: (friends) {
             FriendBalance? friendBalance;
@@ -53,7 +54,12 @@ class _FriendDetailBody extends StatelessWidget {
     final friendBalance = this.friendBalance;
     final tokens = context.tokens;
     if (friendBalance == null) {
-      return Center(child: Text('Friend not found', style: TextStyle(color: tokens.text2)));
+      return Column(
+        children: [
+          SplitMateTopBar(title: 'Friend', onBack: () => context.pop()),
+          const Expanded(child: EmptyView(icon: Icons.person_off_outlined, title: 'Friend not found')),
+        ],
+      );
     }
 
     final person = friendBalance.person;
@@ -62,18 +68,18 @@ class _FriendDetailBody extends StatelessWidget {
     final text = Theme.of(context).textTheme;
 
     final balanceText = balanceSentence(net, person.displayName);
-    final balanceTextColor = net.abs() <= 0.01 ? tokens.text : balanceColor(context, net);
+    final balanceTextColor = net.abs() == 0 ? tokens.text : balanceColor(context, net);
 
     return Column(
       children: [
         SplitMateTopBar(
           title: person.displayName,
           onBack: () => context.pop(),
-          actions: [_RenameMenu(person: person)],
+          actions: [_RenameMenu(person: person, hasOpenBalance: friendBalance.groupBreakdowns.isNotEmpty || net != 0)],
         ),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, fabClearance),
             children: [
               Column(
                 children: [
@@ -81,22 +87,43 @@ class _FriendDetailBody extends StatelessWidget {
                   const SizedBox(height: 10),
                   Text(
                     person.displayName,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
                     style: text.headlineMedium!.copyWith(fontWeight: FontWeight.w700),
                   ),
                   if (person.phone != null) ...[
                     const SizedBox(height: 2),
                     Text(person.phone!, style: text.bodySmall!.copyWith(color: tokens.text3)),
                   ],
-                  const SizedBox(height: 4),
-                  Text(
-                    balanceText,
-                    style: text.titleMedium!.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: balanceTextColor,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                  const SizedBox(height: 12),
+                  if (net == 0)
+                    Text(
+                      balanceText,
+                      style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700, color: balanceTextColor),
+                      textAlign: TextAlign.center,
+                    )
+                  else ...[
+                    Text(
+                      isFriendOwes ? '${person.displayName} owes you' : 'You owe ${person.displayName}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.bodyMedium!.copyWith(fontWeight: FontWeight.w600, color: balanceTextColor),
                     ),
-                    textAlign: TextAlign.center,
-                  ),
+                    const SizedBox(height: 2),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        money(net),
+                        style: text.headlineLarge!.copyWith(
+                          fontSize: 34,
+                          fontWeight: FontWeight.w900,
+                          color: balanceTextColor,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 18),
                   Row(
                     children: [
@@ -137,36 +164,62 @@ class _FriendDetailBody extends StatelessWidget {
                 ),
                 for (final breakdown in friendBalance.groupBreakdowns) ...[
                   Divider(height: 1, color: tokens.border),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(breakdown.groupName, style: text.titleSmall),
-                              Text(
-                                breakdown.isOwedToUser ? '${person.displayName} owes you' : 'You owe',
-                                style: text.bodySmall!.copyWith(color: tokens.text3),
+                  InkWell(
+                    onTap: () => context.push(Routes.groupDetail(breakdown.groupId)),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 56),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    breakdown.groupName,
+                                    style: text.titleSmall,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  Text(
+                                    breakdown.isOwedToUser
+                                        ? '${person.displayName} owes you'
+                                        : 'You owe ${person.displayName}',
+                                    style: text.bodySmall!.copyWith(color: tokens.text3),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
                               ),
-                            ],
+                            ),
                           ),
-                        ),
-                        Text(
-                          money(breakdown.amount),
-                          style: text.titleMedium!.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: breakdown.isOwedToUser ? tokens.pos : tokens.neg,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                          const SizedBox(width: 12),
+                          Text(
+                            money(breakdown.amount),
+                            style: text.titleMedium!.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: breakdown.isOwedToUser ? tokens.pos : tokens.neg,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
                           ),
-                        ),
-                      ],
+                          Icon(Icons.chevron_right, color: tokens.text3),
+                        ],
+                      ),
                     ),
                   ),
                 ],
               ],
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => context.push(Routes.settlementHistory(friendId: person.id)),
+                  icon: const Icon(Icons.receipt_long_outlined),
+                  label: const Text('Payments'),
+                ),
+              ),
               // "Add Expense with <name>" is now the AddExpenseFab on this
               // screen's Scaffold (Phase C), preselected with this friend.
             ],
@@ -180,15 +233,21 @@ class _FriendDetailBody extends StatelessWidget {
 // App bar "Rename" menu (D13: contact display names are editable, e.g.
 // "Rajkumar" saved as "Raj"). Also usable to fix a typo on a manually typed name.
 class _RenameMenu extends ConsumerWidget {
-  const _RenameMenu({required this.person});
+  const _RenameMenu({required this.person, required this.hasOpenBalance});
 
   final Person person;
+  final bool hasOpenBalance;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return PopupMenuButton<String>(
+      tooltip: 'More options',
       icon: Icon(Icons.more_vert, color: context.tokens.text),
       onSelected: (value) async {
+        if (value == 'delete') {
+          await _deleteFriend(context, ref);
+          return;
+        }
         if (value != 'rename') return;
         final name = await _showRenameDialog(context, person.displayName);
         if (name == null || !context.mounted) return;
@@ -202,9 +261,73 @@ class _RenameMenu extends ConsumerWidget {
       },
       itemBuilder: (_) => const [
         PopupMenuItem(value: 'rename', child: Text('Rename')),
+        PopupMenuItem(value: 'delete', child: Text('Delete friend')),
       ],
     );
   }
+
+  Future<void> _deleteFriend(BuildContext context, WidgetRef ref) async {
+    if (hasOpenBalance) {
+      await _showBlockedDialog(context, person.displayName);
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete friend?'),
+        content: Text('Remove ${person.displayName} from your friends?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: dialogContext.tokens.dangerSolid,
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    final repo = ref.read(repositoryProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    final router = GoRouter.of(context);
+    bool deleted;
+    try {
+      deleted = await repo.deleteFriendIfSettled(person.id);
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('Could not delete friend')));
+      return;
+    }
+    if (!deleted) {
+      if (context.mounted) await _showBlockedDialog(context, person.displayName);
+      return;
+    }
+    messenger.showSnackBar(SnackBar(content: Text('${person.displayName} deleted')));
+    if (router.canPop()) router.pop();
+  }
+}
+
+Future<void> _showBlockedDialog(BuildContext context, String name) {
+  return showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Cannot delete yet'),
+      content: Text(
+        'You and $name still have an unsettled balance. Settle up first, then delete.',
+        style: TextStyle(color: dialogContext.tokens.danger),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text('OK'),
+        ),
+      ],
+    ),
+  );
 }
 
 Future<String?> _showRenameDialog(BuildContext context, String currentName) {

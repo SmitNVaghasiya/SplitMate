@@ -300,25 +300,39 @@ ThemeData _buildMaterialTheme(SplitTokens t, Brightness brightness) {
       ),
     ),
     switchTheme: SwitchThemeData(
-      thumbColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected) ? t.onBrand : t.text3,
+      thumbColor: WidgetStateProperty.resolveWith((s) {
+        if (s.contains(WidgetState.disabled)) return t.disabled;
+        return s.contains(WidgetState.selected) ? t.onBrand : t.text3;
+      }),
+      trackColor: WidgetStateProperty.resolveWith((s) {
+        if (s.contains(WidgetState.disabled)) return t.surface2;
+        return s.contains(WidgetState.selected) ? t.brand : t.surface2;
+      }),
+      trackOutlineColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? Colors.transparent : t.border,
       ),
-      trackColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected) ? t.brand : t.surface2,
-      ),
-      trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
     ),
     checkboxTheme: CheckboxThemeData(
-      fillColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected) ? t.brand : Colors.transparent,
-      ),
+      fillColor: WidgetStateProperty.resolveWith((s) {
+        if (s.contains(WidgetState.disabled)) {
+          return s.contains(WidgetState.selected) ? t.disabled : Colors.transparent;
+        }
+        return s.contains(WidgetState.selected) ? t.brand : Colors.transparent;
+      }),
       checkColor: WidgetStateProperty.all(t.onBrand),
-      side: BorderSide(color: t.text3, width: 1.5),
+      side: WidgetStateBorderSide.resolveWith((s) {
+        if (s.contains(WidgetState.disabled)) return BorderSide(color: t.disabled, width: 1.5);
+        return BorderSide(
+          color: s.contains(WidgetState.selected) ? t.brand : t.text3,
+          width: 1.5,
+        );
+      }),
     ),
     radioTheme: RadioThemeData(
-      fillColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected) ? t.brand : t.text3,
-      ),
+      fillColor: WidgetStateProperty.resolveWith((s) {
+        if (s.contains(WidgetState.disabled)) return t.disabled;
+        return s.contains(WidgetState.selected) ? t.brand : t.text3;
+      }),
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(
       color: t.brand,

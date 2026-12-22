@@ -57,7 +57,7 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
       setState(() => _selectedMemberIds[newId] = true);
       messenger.showSnackBar(SnackBar(content: Text('Added $name')));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Failed to add person: $e')));
+      messenger.showSnackBar(const SnackBar(content: Text("Couldn't add that person")));
     }
   }
 
@@ -75,7 +75,7 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
       messenger.showSnackBar(SnackBar(content: Text('Group "$name" created')));
       if (mounted) context.pushReplacement(Routes.groupDetail(newGroupId));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Failed to create group: $e')));
+      messenger.showSnackBar(const SnackBar(content: Text("Couldn't create the group")));
     }
   }
 
@@ -101,7 +101,12 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
                       tooltip: 'Back',
                       onPressed: () => context.pop(),
                     ),
-                    Text('Create a Group', style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
+                    Expanded(
+                      child: Text('Create a Group',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
+                    ),
                   ],
                 ),
               ),
@@ -109,8 +114,8 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
             Expanded(
               child: allPeopleAsync.when(
                 loading: () => Center(child: CircularProgressIndicator(color: tokens.brand)),
-                error: (error, _) => Center(
-                  child: Text('Failed to load people: $error', style: TextStyle(color: tokens.text3)),
+                error: (_, _) => Center(
+                  child: Text("Couldn't load people. Please try again.", style: TextStyle(color: tokens.text2)),
                 ),
                 data: (allPeople) {
                   _initMembers(allPeople);
@@ -195,6 +200,7 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
     final isFormValid = widget.nameController.text.trim().isNotEmpty && memberCount > 0;
 
     return ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.all(16),
       children: [
         Container(
@@ -220,40 +226,35 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
         const SizedBox(height: 16),
         Text('Type', style: text.titleSmall!.copyWith(fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
-        SizedBox(
-          height: 40,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: _groupTypes.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
-            itemBuilder: (context, index) {
-              final type = _groupTypes[index];
-              final selected = widget.selectedType == type;
-              return ChoiceChip(
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final type in _groupTypes)
+              ChoiceChip(
                 label: Text(type),
-                selected: selected,
+                selected: widget.selectedType == type,
                 onSelected: (_) => widget.onTypeSelected(type),
+                materialTapTargetSize: MaterialTapTargetSize.padded,
                 selectedColor: tokens.brandSoft,
                 backgroundColor: tokens.surface,
-                labelStyle: TextStyle(color: selected ? tokens.brand : tokens.text2),
+                labelStyle: TextStyle(color: widget.selectedType == type ? tokens.brand : tokens.text2),
                 side: BorderSide.none,
-              );
-            },
-          ),
+              ),
+          ],
         ),
         const SizedBox(height: 16),
         Text('Group Icon', style: text.titleSmall!.copyWith(fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
-        Row(
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
           children: [
-            for (final (name, iconData) in _groupIcons) ...[
+            for (final (name, iconData) in _groupIcons)
               _IconOption(
                 icon: iconData,
                 isSelected: widget.selectedIcon == name,
                 onTap: () => widget.onIconSelected(name),
               ),
-              const SizedBox(width: 10),
-            ],
           ],
         ),
         const SizedBox(height: 16),
@@ -270,10 +271,17 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Group Members', style: text.titleSmall!.copyWith(fontWeight: FontWeight.w700)),
+                  Expanded(
+                    child: Text(
+                      'Group Members',
+                      style: text.titleSmall!.copyWith(fontWeight: FontWeight.w700),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
                   FilledButton(
                     onPressed: widget.onAddPerson,
                     style: FilledButton.styleFrom(
+                      minimumSize: const Size(48, 48),
                       backgroundColor: tokens.surface2,
                       foregroundColor: tokens.brand,
                       textStyle: text.labelMedium,
@@ -306,9 +314,13 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
                       const SizedBox(width: 6),
                       UserAvatar(name: person.displayName, size: 32),
                       const SizedBox(width: 10),
-                      Text(
-                        person.isCurrentUser ? 'You (Admin)' : person.displayName,
-                        style: text.bodyMedium!.copyWith(color: tokens.text),
+                      Expanded(
+                        child: Text(
+                          person.isCurrentUser ? 'You (Admin)' : person.displayName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.bodyMedium!.copyWith(color: tokens.text),
+                        ),
                       ),
                     ],
                   ),
@@ -351,8 +363,8 @@ class _IconOption extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(
-        width: 46,
-        height: 46,
+        width: 48,
+        height: 48,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: isSelected ? tokens.brand : tokens.surface,

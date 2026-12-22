@@ -27,11 +27,20 @@ dependencies:
   # Stream combination utilities (Rx.combineLatest for Kotlin's combine() flows)
   rxdart: ^0.28.0
 
+  # DB file location (pre-migration backup)
+  path: ^1.9.0
+  path_provider: ^2.1.5
+
   cupertino_icons: ^2.0.0
   share_plus: ^13.3.0
 
   # Device contacts for the "With you and:" picker and add-person dialog
   flutter_contacts: ^2.5.0
+  shared_preferences: ^2.5.6
+  pdf: ^3.13.1
+  qr_flutter: ^4.1.0
+  mobile_scanner: ^7.4.2
+  supabase_flutter: ^2.18.3
 
 dev_dependencies:
   flutter_test:

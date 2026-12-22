@@ -1,5 +1,16 @@
 // Port of domain/BalanceEngine.kt.
 // All logic is static methods on an abstract final class (Dart equivalent of Kotlin object).
+//
+// ALL MONEY HERE IS INTEGER PAISE (1 rupee = 100 paise). There is no float
+// math and no tolerance: every comparison is exact.
+//
+// ROUNDING RULE (one rule for every split type, see [_apportion]):
+//   Each person first gets the floor of their exact proportional share. The
+//   leftover paise (always fewer than the number of people) are then handed out
+//   one each, in order of largest fractional remainder first; ties go to the
+//   person listed earlier in the participant list. So shares always sum to the
+//   total exactly, and the same input always gives the same split.
+//   Example: 100 paise among 3 equal people -> 34, 33, 33.
 
 import 'dart:math' as math;
 
@@ -9,65 +20,105 @@ import 'models.dart';
 export 'engine_rows.dart';
 
 abstract final class BalanceEngine {
-  static const double _epsilon = 0.01;
+  static int _floorDiv(int a, int b) => (a - (a % b)) ~/ b; // b > 0
 
-  static double roundToTwoDecimals(double value) {
-    return (value * 100.0).roundToDouble() / 100.0;
-  }
-
-  /// Splits totalAmount equally among participantIds.
-  /// The last participant absorbs any sub-cent remainder to ensure exact sum.
-  static Map<String, double> calculateEqualSplit(
-    double totalAmount,
-    List<String> participantIds,
+  /// Splits [total] paise over [ids] in proportion to the integer [weights]
+  /// (exact share = total * weight / denominator), using the rounding rule in
+  /// the file header. Remainder paise are only handed out when the weights add
+  /// up to [denominator]; otherwise (e.g. percentages that don't sum to 100)
+  /// each share is just rounded half up, so the caller's validation can flag it.
+  static Map<String, int> _apportion(
+    int total,
+    List<String> ids,
+    Map<String, int> weights,
+    int denominator,
   ) {
-    if (participantIds.isEmpty || totalAmount <= 0) return {};
+    final floors = <int>[];
+    final remainders = <int>[];
+    var weightSum = 0;
+    for (final id in ids) {
+      final w = weights[id] ?? 0;
+      weightSum += w;
+      final exact = total * w;
+      final floor = _floorDiv(exact, denominator);
+      floors.add(floor);
+      remainders.add(exact - floor * denominator);
+    }
 
-    final count = participantIds.length;
-    final baseShare = roundToTwoDecimals(totalAmount / count);
-    final shares = <String, double>{};
-    var assigned = 0.0;
+    if (weightSum != denominator) {
+      return {
+        for (var i = 0; i < ids.length; i++)
+          ids[i]: floors[i] + (remainders[i] * 2 >= denominator ? 1 : 0),
+      };
+    }
 
-    for (var i = 0; i < participantIds.length; i++) {
-      final id = participantIds[i];
-      if (i == participantIds.length - 1) {
-        shares[id] = roundToTwoDecimals(totalAmount - assigned);
-      } else {
-        shares[id] = baseShare;
-        assigned += baseShare;
-      }
+    var leftover = total - floors.fold<int>(0, (a, b) => a + b);
+    final order = List<int>.generate(ids.length, (i) => i)
+      ..sort((a, b) {
+        final byRemainder = remainders[b].compareTo(remainders[a]);
+        return byRemainder != 0 ? byRemainder : a.compareTo(b);
+      });
+    final shares = <String, int>{
+      for (var i = 0; i < ids.length; i++) ids[i]: floors[i],
+    };
+    for (final i in order) {
+      if (leftover <= 0) break;
+      shares[ids[i]] = shares[ids[i]]! + 1;
+      leftover--;
     }
     return shares;
   }
 
-  /// Returns the unaccounted remainder after summing exact shares (0.0 if valid).
-  static double validateExactSplit(
-    double totalAmount,
-    Map<String, double> shares,
+  /// Splits [totalPaise] equally among [participantIds]; the first
+  /// (total mod n) participants get one extra paise.
+  static Map<String, int> calculateEqualSplit(
+    int totalPaise,
+    List<String> participantIds,
   ) {
-    final sum = shares.values.fold(0.0, (a, b) => a + b);
-    return roundToTwoDecimals(totalAmount - sum);
+    if (participantIds.isEmpty || totalPaise <= 0) return {};
+    return _apportion(
+      totalPaise,
+      participantIds,
+      {for (final id in participantIds) id: 1},
+      participantIds.length,
+    );
   }
 
-  /// Returns the unaccounted percentage remainder (0.0 if valid, sum should be 100).
+  /// Paise still unaccounted for after summing exact shares (0 if valid;
+  /// negative if the shares exceed the total).
+  static int validateExactSplit(int totalPaise, Map<String, int> shares) {
+    return totalPaise - shares.values.fold<int>(0, (a, b) => a + b);
+  }
+
+  static int _basisPoints(double percent) => (percent * 100).round();
+
+  /// Percentage still unaccounted for (0.0 if valid, i.e. the percentages
+  /// sum to exactly 100.00). Computed in basis points (1/100 of a percent) so
+  /// the "== 0" check is exact.
   static double validatePercentageSplit(Map<String, double> percentages) {
-    final sum = percentages.values.fold(0.0, (a, b) => a + b);
-    return roundToTwoDecimals(100.0 - sum);
+    final sumBp = percentages.values.fold(0, (a, b) => a + _basisPoints(b));
+    return (10000 - sumBp) / 100.0;
   }
 
-  /// Per-person share amounts for an expense form, keyed by participant id.
-  /// splitType is EQUAL, EXACT or PERCENTAGE; missing inputs count as 0.
-  /// Moved out of AddExpenseScreen.kt so the money math is unit-testable.
-  static Map<String, double> computeShares({
+  /// A share as a percentage of the total, to 2 decimals (display only).
+  static double sharePercentage(int sharePaise, int totalPaise) {
+    if (totalPaise <= 0) return 0;
+    return (sharePaise * 10000 / totalPaise).round() / 100.0;
+  }
+
+  /// Per-person share amounts (paise) for an expense form, keyed by participant id.
+  /// splitType is EQUAL, EXACT, PERCENTAGE, SHARES or ADJUSTMENT; missing inputs count as 0.
+  static Map<String, int> computeShares({
     required String splitType,
-    required double totalAmount,
+    required int totalAmount,
     required List<String> participantIds,
-    Map<String, double> exactAmounts = const {},
+    Map<String, int> exactAmounts = const {},
+    // Percent as typed (33.33); converted to basis points internally.
     Map<String, double> percentages = const {},
-    // SHARES: units per person (2 = twice a 1-unit share).
+    // SHARES: units per person (2 = twice a 1-unit share); to 3 decimals.
     Map<String, double> shareUnits = const {},
-    // ADJUSTMENT: +/- ₹ on top of an equal split of (total - sum of adjustments).
-    Map<String, double> adjustments = const {},
+    // ADJUSTMENT: +/- paise on top of an equal split of (total - sum of adjustments).
+    Map<String, int> adjustments = const {},
   }) {
     switch (splitType) {
       case 'SHARES':
@@ -77,80 +128,50 @@ abstract final class BalanceEngine {
       case 'EQUAL':
         return calculateEqualSplit(totalAmount, participantIds);
       case 'EXACT':
-        return {for (final id in participantIds) id: exactAmounts[id] ?? 0.0};
+        return {for (final id in participantIds) id: exactAmounts[id] ?? 0};
       case 'PERCENTAGE':
-        final shares = {
-          for (final id in participantIds)
-            id: roundToTwoDecimals(((percentages[id] ?? 0.0) / 100.0) * totalAmount),
-        };
-        // Rounding each share separately can lose a cent (10.00 at 33.33/33.33/33.34%
-        // gives 9.99), so when percentages are valid the last participant absorbs it.
-        final pctOfParticipants = {for (final id in participantIds) id: percentages[id] ?? 0.0};
-        if (participantIds.isNotEmpty && validatePercentageSplit(pctOfParticipants) == 0.0) {
-          final last = participantIds.last;
-          final others = shares.entries
-              .where((e) => e.key != last)
-              .fold(0.0, (sum, e) => sum + e.value);
-          shares[last] = roundToTwoDecimals(totalAmount - others);
-        }
-        return shares;
+        return _apportion(
+          totalAmount,
+          participantIds,
+          {for (final id in participantIds) id: _basisPoints(percentages[id] ?? 0.0)},
+          10000,
+        );
       default:
         return {};
     }
   }
 
-  /// SHARES: total × units_i / sum(units). The last participant absorbs the
-  /// rounding remainder. All-zero (or no) units returns an empty map.
-  static Map<String, double> _computeSharesSplit(
-    double totalAmount,
+  /// SHARES: total * units_i / sum(units). All-zero (or no) units returns an empty map.
+  static Map<String, int> _computeSharesSplit(
+    int totalAmount,
     List<String> participantIds,
     Map<String, double> shareUnits,
   ) {
     if (participantIds.isEmpty) return {};
-    final units = {for (final id in participantIds) id: shareUnits[id] ?? 0.0};
-    final totalUnits = units.values.fold(0.0, (a, b) => a + b);
-    if (totalUnits <= 0) return {};
-
-    final shares = <String, double>{};
-    var assigned = 0.0;
-    for (var i = 0; i < participantIds.length; i++) {
-      final id = participantIds[i];
-      if (i == participantIds.length - 1) {
-        shares[id] = roundToTwoDecimals(totalAmount - assigned);
-      } else {
-        final share = roundToTwoDecimals(totalAmount * (units[id]! / totalUnits));
-        shares[id] = share;
-        assigned += share;
-      }
-    }
-    return shares;
+    final weights = {
+      for (final id in participantIds) id: ((shareUnits[id] ?? 0.0) * 1000).round(),
+    };
+    final totalWeight = weights.values.fold<int>(0, (a, b) => a + b);
+    if (totalWeight <= 0) return {};
+    return _apportion(totalAmount, participantIds, weights, totalWeight);
   }
 
-  /// ADJUSTMENT: (total − Σadjustments) / n + adjustment_i. The last
-  /// participant absorbs the rounding remainder.
-  static Map<String, double> _computeAdjustmentSplit(
-    double totalAmount,
+  /// ADJUSTMENT: (total - sum(adjustments)) split equally, plus adjustment_i.
+  static Map<String, int> _computeAdjustmentSplit(
+    int totalAmount,
     List<String> participantIds,
-    Map<String, double> adjustments,
+    Map<String, int> adjustments,
   ) {
     if (participantIds.isEmpty) return {};
-    final adj = {for (final id in participantIds) id: adjustments[id] ?? 0.0};
-    final sumAdj = adj.values.fold(0.0, (a, b) => a + b);
-    final base = (totalAmount - sumAdj) / participantIds.length;
-
-    final shares = <String, double>{};
-    var assigned = 0.0;
-    for (var i = 0; i < participantIds.length; i++) {
-      final id = participantIds[i];
-      if (i == participantIds.length - 1) {
-        shares[id] = roundToTwoDecimals(totalAmount - assigned);
-      } else {
-        final share = roundToTwoDecimals(base + adj[id]!);
-        shares[id] = share;
-        assigned += share;
-      }
-    }
-    return shares;
+    final adj = {for (final id in participantIds) id: adjustments[id] ?? 0};
+    final base = totalAmount - adj.values.fold<int>(0, (a, b) => a + b);
+    final equal = _apportion(
+      base,
+      participantIds,
+      {for (final id in participantIds) id: 1},
+      participantIds.length,
+    );
+    return {for (final id in participantIds) id: equal[id]! + adj[id]!};
   }
 
   /// Splits a friend-level settle-up across the buckets (groups + non-group)
@@ -162,13 +183,13 @@ abstract final class BalanceEngine {
   /// beyond those lands in non-group. `groupId == 'non_group'` maps to null.
   static List<SettlementAllocation> allocateSettlement({
     required List<GroupDebtBreakdown> breakdowns,
-    required double amount,
+    required int amount,
     required bool friendOwesUser,
   }) {
     String? bucketId(GroupDebtBreakdown b) => b.groupId == 'non_group' ? null : b.groupId;
-    final net = breakdowns.fold(0.0, (sum, b) => sum + b.net);
+    final net = breakdowns.fold<int>(0, (sum, b) => sum + b.net);
 
-    if (breakdowns.isNotEmpty && (amount - net.abs()).abs() < _epsilon) {
+    if (breakdowns.isNotEmpty && amount == net.abs()) {
       return [
         for (final b in breakdowns)
           SettlementAllocation(groupId: bucketId(b), friendPays: b.isOwedToUser, amount: b.amount),
@@ -182,16 +203,16 @@ abstract final class BalanceEngine {
     final result = <SettlementAllocation>[];
     var remaining = amount;
     for (final b in sameDirection) {
-      if (remaining < _epsilon) break;
-      final take = roundToTwoDecimals(math.min(remaining, b.amount));
+      if (remaining <= 0) break;
+      final take = math.min(remaining, b.amount);
       result.add(SettlementAllocation(groupId: bucketId(b), friendPays: friendPays, amount: take));
-      remaining = roundToTwoDecimals(remaining - take);
+      remaining -= take;
     }
-    if (remaining >= _epsilon) {
+    if (remaining > 0) {
       final i = result.indexWhere((a) => a.groupId == null);
       if (i >= 0) {
         final a = result[i];
-        result[i] = SettlementAllocation(groupId: null, friendPays: friendPays, amount: roundToTwoDecimals(a.amount + remaining));
+        result[i] = SettlementAllocation(groupId: null, friendPays: friendPays, amount: a.amount + remaining);
       } else {
         result.add(SettlementAllocation(groupId: null, friendPays: friendPays, amount: remaining));
       }
@@ -212,56 +233,58 @@ abstract final class BalanceEngine {
       participantsByExpense.putIfAbsent(p.expenseId, () => []).add(p);
     }
 
-    // net debt map: (debtorId, creditorId) -> netAmount
-    final netPairwiseMap = <(String, String), double>{};
+    // net debt map: (debtorId, creditorId) -> netAmount (paise)
+    final netPairwiseMap = <(String, String), int>{};
 
-    // Per-expense net settlement: net_i = paid_i − share_i. Debtors (negative
-    // net) owe each creditor (positive net) proportionally to that creditor's
-    // share of the total positive net. With a single payer whose net is the
-    // only positive one, this reduces to the old payer-gets-everything logic.
+    // Per-expense net settlement: net_i = paid_i − share_i. Each debtor
+    // (negative net) owes the creditors (positive net) in proportion to each
+    // creditor's net, split with the standard remainder rule so the debtor's
+    // whole debt is assigned exactly. With a single creditor (the usual case)
+    // this is simply "debtor owes creditor their full deficit".
     for (final expense in expenses) {
       final parts = participantsByExpense[expense.id] ?? [];
 
-      final paidMap = <String, double>{};
-      final shareMap = <String, double>{};
+      final paidMap = <String, int>{};
+      final shareMap = <String, int>{};
       for (final part in parts) {
-        shareMap[part.personId] = (shareMap[part.personId] ?? 0.0) + part.shareAmount;
-        paidMap[part.personId] = (paidMap[part.personId] ?? 0.0) + part.paidAmount;
+        shareMap[part.personId] = (shareMap[part.personId] ?? 0) + part.shareAmount;
+        paidMap[part.personId] = (paidMap[part.personId] ?? 0) + part.paidAmount;
       }
 
       // Legacy rows: no paidAmount recorded anywhere for this expense, so the
       // expense's payerPersonId is treated as having paid the full amount.
-      final anyPaid = paidMap.values.any((v) => v.abs() > 0.001);
+      final anyPaid = paidMap.values.any((v) => v != 0);
       if (!anyPaid) {
         paidMap[expense.payerPersonId] =
-            (paidMap[expense.payerPersonId] ?? 0.0) + expense.amount;
+            (paidMap[expense.payerPersonId] ?? 0) + expense.amount;
       }
 
       final allIds = <String>{...paidMap.keys, ...shareMap.keys};
-      final creditors = <String, double>{};
-      final debtors = <String, double>{};
-      var sumPositive = 0.0;
+      final creditors = <String, int>{};
+      final debtors = <String, int>{};
+      var sumPositive = 0;
       for (final personId in allIds) {
-        final net = (paidMap[personId] ?? 0.0) - (shareMap[personId] ?? 0.0);
-        if (net > 0.001) {
+        final net = (paidMap[personId] ?? 0) - (shareMap[personId] ?? 0);
+        if (net > 0) {
           creditors[personId] = net;
           sumPositive += net;
-        } else if (net < -0.001) {
+        } else if (net < 0) {
           debtors[personId] = -net;
         }
       }
 
       if (sumPositive <= 0) continue;
 
+      final creditorIds = creditors.keys.toList();
       for (final debtorEntry in debtors.entries) {
-        for (final creditorEntry in creditors.entries) {
-          final amount = debtorEntry.value * creditorEntry.value / sumPositive;
-          if (amount > 0.001) {
+        final owed = _apportion(debtorEntry.value, creditorIds, creditors, sumPositive);
+        for (final creditorEntry in owed.entries) {
+          if (creditorEntry.value > 0) {
             _addDebt(
               netPairwiseMap,
               fromId: debtorEntry.key,
               toId: creditorEntry.key,
-              amount: amount,
+              amount: creditorEntry.value,
             );
           }
         }
@@ -269,7 +292,7 @@ abstract final class BalanceEngine {
     }
 
     for (final settlement in settlements) {
-      if (settlement.amount > 0.001) {
+      if (settlement.amount > 0) {
         _reduceDebt(
           netPairwiseMap,
           fromId: settlement.fromPersonId,
@@ -281,7 +304,7 @@ abstract final class BalanceEngine {
 
     final directDebts = <PairwiseDebt>[];
     for (final entry in netPairwiseMap.entries) {
-      if (entry.value > _epsilon) {
+      if (entry.value > 0) {
         final from = peopleMap[entry.key.$1] ??
             Person(id: entry.key.$1, displayName: 'Unknown');
         final to = peopleMap[entry.key.$2] ??
@@ -289,7 +312,7 @@ abstract final class BalanceEngine {
         directDebts.add(PairwiseDebt(
           fromPerson: from,
           toPerson: to,
-          amount: roundToTwoDecimals(entry.value),
+          amount: entry.value,
         ));
       }
     }
@@ -298,42 +321,42 @@ abstract final class BalanceEngine {
   }
 
   static void _addDebt(
-    Map<(String, String), double> map, {
+    Map<(String, String), int> map, {
     required String fromId,
     required String toId,
-    required double amount,
+    required int amount,
   }) {
     final forwardPair = (fromId, toId);
     final reversePair = (toId, fromId);
 
-    final reverseDebt = map[reversePair] ?? 0.0;
+    final reverseDebt = map[reversePair] ?? 0;
     if (reverseDebt > 0) {
       if (amount >= reverseDebt) {
         map.remove(reversePair);
         final remaining = amount - reverseDebt;
-        if (remaining > _epsilon) map[forwardPair] = remaining;
+        if (remaining > 0) map[forwardPair] = remaining;
       } else {
         map[reversePair] = reverseDebt - amount;
       }
     } else {
-      final current = map[forwardPair] ?? 0.0;
+      final current = map[forwardPair] ?? 0;
       map[forwardPair] = current + amount;
     }
   }
 
   static void _reduceDebt(
-    Map<(String, String), double> map, {
+    Map<(String, String), int> map, {
     required String fromId,
     required String toId,
-    required double amount,
+    required int amount,
   }) {
     final forwardPair = (fromId, toId);
     final reversePair = (toId, fromId);
 
-    final forwardDebt = map[forwardPair] ?? 0.0;
+    final forwardDebt = map[forwardPair] ?? 0;
     if (forwardDebt >= amount) {
       final remaining = forwardDebt - amount;
-      if (remaining > _epsilon) {
+      if (remaining > 0) {
         map[forwardPair] = remaining;
       } else {
         map.remove(forwardPair);
@@ -341,8 +364,8 @@ abstract final class BalanceEngine {
     } else {
       map.remove(forwardPair);
       final overpayment = amount - forwardDebt;
-      if (overpayment > _epsilon) {
-        final currentReverse = map[reversePair] ?? 0.0;
+      if (overpayment > 0) {
+        final currentReverse = map[reversePair] ?? 0;
         map[reversePair] = currentReverse + overpayment;
       }
     }
@@ -353,24 +376,23 @@ abstract final class BalanceEngine {
     List<PairwiseDebt> debts,
     Map<String, Person> peopleMap,
   ) {
-    final netBalanceMap = <String, double>{};
+    final netBalanceMap = <String, int>{};
 
     for (final debt in debts) {
       netBalanceMap[debt.fromPerson.id] =
-          (netBalanceMap[debt.fromPerson.id] ?? 0.0) - debt.amount;
+          (netBalanceMap[debt.fromPerson.id] ?? 0) - debt.amount;
       netBalanceMap[debt.toPerson.id] =
-          (netBalanceMap[debt.toPerson.id] ?? 0.0) + debt.amount;
+          (netBalanceMap[debt.toPerson.id] ?? 0) + debt.amount;
     }
 
     final mutableCreditors = <_MutableBalance>[];
     final mutableDebtors = <_MutableBalance>[];
 
     for (final entry in netBalanceMap.entries) {
-      final rounded = roundToTwoDecimals(entry.value);
-      if (rounded > _epsilon) {
-        mutableCreditors.add(_MutableBalance(entry.key, rounded));
-      } else if (rounded < -_epsilon) {
-        mutableDebtors.add(_MutableBalance(entry.key, rounded.abs()));
+      if (entry.value > 0) {
+        mutableCreditors.add(_MutableBalance(entry.key, entry.value));
+      } else if (entry.value < 0) {
+        mutableDebtors.add(_MutableBalance(entry.key, -entry.value));
       }
     }
 
@@ -388,19 +410,15 @@ abstract final class BalanceEngine {
       final to = peopleMap[creditor.id] ??
           Person(id: creditor.id, displayName: 'Unknown');
 
-      if (settled > _epsilon) {
-        simplified.add(PairwiseDebt(
-          fromPerson: from,
-          toPerson: to,
-          amount: roundToTwoDecimals(settled),
-        ));
+      if (settled > 0) {
+        simplified.add(PairwiseDebt(fromPerson: from, toPerson: to, amount: settled));
       }
 
       creditor.amount -= settled;
       debtor.amount -= settled;
 
-      if (creditor.amount <= _epsilon) cIdx++;
-      if (debtor.amount <= _epsilon) dIdx++;
+      if (creditor.amount == 0) cIdx++;
+      if (debtor.amount == 0) dIdx++;
     }
 
     return simplified;
@@ -411,8 +429,8 @@ abstract final class BalanceEngine {
     List<PairwiseDebt> allDebts,
     String currentUserId,
   ) {
-    var owedToUser = 0.0;
-    var userOwes = 0.0;
+    var owedToUser = 0;
+    var userOwes = 0;
 
     for (final debt in allDebts) {
       if (debt.toPerson.id == currentUserId) {
@@ -423,9 +441,9 @@ abstract final class BalanceEngine {
     }
 
     return OverallBalanceSummary(
-      owedToUser: roundToTwoDecimals(owedToUser),
-      userOwes: roundToTwoDecimals(userOwes),
-      netBalance: roundToTwoDecimals(owedToUser - userOwes),
+      owedToUser: owedToUser,
+      userOwes: userOwes,
+      netBalance: owedToUser - userOwes,
     );
   }
 }
@@ -433,5 +451,5 @@ abstract final class BalanceEngine {
 class _MutableBalance {
   _MutableBalance(this.id, this.amount);
   final String id;
-  double amount;
+  int amount;
 }

@@ -6,9 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../data/database/app_database.dart';
-import '../../domain/models.dart';
 import '../../providers/providers.dart';
+import '../../providers/settle_up_controller.dart';
 import '../theme/tokens.dart';
 import '../widgets/shared_widgets.dart';
 
@@ -17,13 +16,13 @@ class SettleUpScreen extends ConsumerStatefulWidget {
     super.key,
     required this.friendId,
     this.groupId,
-    this.defaultAmount = 0,
+    this.defaultAmount = 0, // paise
     this.isFriendOwesUser = false,
   });
 
   final String friendId;
   final String? groupId;
-  final double defaultAmount;
+  final int defaultAmount;
   final bool isFriendOwesUser;
 
   @override
@@ -31,19 +30,21 @@ class SettleUpScreen extends ConsumerStatefulWidget {
 }
 
 class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
+  late final _provider = settleUpControllerProvider((
+    friendId: widget.friendId,
+    groupId: widget.groupId,
+    defaultAmount: widget.defaultAmount,
+    friendOwesUser: widget.isFriendOwesUser,
+  ));
   late final TextEditingController _amountController;
   final _noteController = TextEditingController();
 
   bool _showMoreOptions = false;
-  String _paymentMethod = 'UPI';
 
   @override
   void initState() {
     super.initState();
-    _amountController = TextEditingController(
-      text: widget.defaultAmount > 0 ? widget.defaultAmount.toStringAsFixed(2) : '',
-    );
-    _amountController.addListener(() => setState(() {}));
+    _amountController = TextEditingController(text: ref.read(_provider).amountText);
   }
 
   @override
@@ -53,13 +54,10 @@ class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
     super.dispose();
   }
 
-  double get _currentInputAmount => double.tryParse(_amountController.text) ?? 0.0;
-
   @override
   Widget build(BuildContext context) {
     final peopleAsync = ref.watch(allPeopleProvider);
     final currentUser = ref.watch(currentUserProvider);
-    final text = Theme.of(context).textTheme;
 
     return Scaffold(
       body: SafeArea(
@@ -68,20 +66,16 @@ class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
             SplitMateTopBar(title: 'Settle up', onBack: () => context.pop()),
             Expanded(
               child: peopleAsync.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (error, stackTrace) => Center(
-                  child: Text('Failed to load friend', style: text.bodyMedium),
-                ),
+                loading: () => const LoadingView(),
+                error: (error, stackTrace) => const ErrorView(message: 'Could not load this friend.'),
                 data: (people) {
                   final friend = people.where((p) => p.id == widget.friendId).firstOrNull;
 
                   if (friend == null || currentUser == null) {
-                    return Center(
-                      child: Text('Friend not found', style: TextStyle(color: context.tokens.text2)),
-                    );
+                    return const EmptyView(title: 'Friend not found', icon: Icons.person_off_outlined);
                   }
 
-                  return _buildBody(context, friend, currentUser);
+                  return _buildBody(context, friend.displayName, currentUser.displayName);
                 },
               ),
             ),
@@ -91,59 +85,26 @@ class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
     );
   }
 
-  void _save(PeopleRow friend, PeopleRow currentUser, double amount) {
-    final note = _noteController.text.trim();
-    final repo = ref.read(repositoryProvider);
-
-    // From a group: settle inside that group. From the friend page: spread the
-    // payment over the groups / non-group the balance actually lives in.
-    Future<void> action;
-    if (widget.groupId != null) {
-      final friendPays = widget.isFriendOwesUser;
-      action = repo.recordSettlement(
-        groupId: widget.groupId,
-        fromPersonId: friendPays ? friend.id : currentUser.id,
-        toPersonId: friendPays ? currentUser.id : friend.id,
-        amount: amount,
-        paymentMethod: _paymentMethod,
-        note: note.isEmpty ? null : note,
-      );
-    } else {
-      FriendBalance? balance;
-      for (final f in ref.read(friendsProvider).value ?? const <FriendBalance>[]) {
-        if (f.person.id == friend.id) balance = f;
-      }
-      action = repo.settleUpWithFriend(
-        friendId: friend.id,
-        currentUserId: currentUser.id,
-        breakdowns: balance?.groupBreakdowns ?? const [],
-        amount: amount,
-        friendOwesUser: widget.isFriendOwesUser,
-        paymentMethod: _paymentMethod,
-        note: note.isEmpty ? null : note,
-      );
-    }
-
-    runAction(
-      context,
-      () => action,
-      success: 'Payment recorded',
-      failure: 'Failed to record payment',
-      popOnSuccess: true,
-    );
+  Future<void> _save() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final router = GoRouter.of(context);
+    final ok = await ref.read(_provider.notifier).save();
+    if (!ok) return;
+    messenger.showSnackBar(const SnackBar(content: Text('Payment recorded')));
+    if (router.canPop()) router.pop();
   }
 
-  Widget _buildBody(BuildContext context, PeopleRow friend, PeopleRow currentUser) {
+  Widget _buildBody(BuildContext context, String friendName, String currentUserName) {
     final text = Theme.of(context).textTheme;
     final tokens = context.tokens;
-    final currentInputAmount = _currentInputAmount;
-    final remainingBalance = (widget.defaultAmount - currentInputAmount).abs();
-    final isValid = currentInputAmount > 0.001;
+    final state = ref.watch(_provider);
+    final ctrl = ref.read(_provider.notifier);
+    final remainingBalance = state.remaining;
 
     final friendPays = widget.isFriendOwesUser;
-    final payer = friendPays ? friend : currentUser;
-    final receiver = friendPays ? currentUser : friend;
-    final headline = friendPays ? '${friend.displayName} paid you' : 'You paid ${friend.displayName}';
+    final payerName = friendPays ? friendName : currentUserName;
+    final receiverName = friendPays ? currentUserName : friendName;
+    final headline = friendPays ? '$friendName paid you' : 'You paid $friendName';
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(24, 32, 24, 16),
@@ -151,36 +112,46 @@ class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            UserAvatar(name: payer.displayName, size: 64),
+            UserAvatar(name: payerName, size: 64),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Icon(Icons.arrow_forward, color: tokens.text2, size: 28),
             ),
-            UserAvatar(name: receiver.displayName, size: 64),
+            UserAvatar(name: receiverName, size: 64),
           ],
         ),
         const SizedBox(height: 20),
         Text(
           headline,
           textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
           style: text.titleLarge!.copyWith(fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 24),
         Center(
           child: IntrinsicWidth(
-            child: AmountField(controller: _amountController, center: true),
+            child: AmountField(controller: _amountController, center: true, onChanged: ctrl.setAmountText),
           ),
         ),
         const SizedBox(height: 12),
-        if (widget.defaultAmount > 0.01)
+        if (widget.defaultAmount > 0)
           Text(
-            remainingBalance <= 0.01 ? 'Balance will be fully settled' : '${money(remainingBalance)} will remain',
+            remainingBalance == 0 ? 'Balance will be fully settled' : '${money(remainingBalance)} will remain',
             textAlign: TextAlign.center,
             style: text.bodySmall!.copyWith(
-              color: remainingBalance <= 0.01 ? tokens.brand : tokens.text2,
+              color: remainingBalance == 0 ? tokens.brand : tokens.text2,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
+        if (state.overpayWarning != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            state.overpayWarning!,
+            textAlign: TextAlign.center,
+            style: text.bodySmall!.copyWith(color: tokens.danger),
+          ),
+        ],
         const SizedBox(height: 16),
         Center(
           child: TextButton.icon(
@@ -197,13 +168,13 @@ class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
             children: [
               for (final method in const ['UPI', 'Cash', 'Other'])
                 ChoiceChip(
-                  selected: _paymentMethod == method,
-                  onSelected: (_) => setState(() => _paymentMethod = method),
+                  selected: state.paymentMethod == method,
+                  onSelected: (_) => ctrl.setPaymentMethod(method),
                   label: Text(method),
                   selectedColor: tokens.brand,
                   backgroundColor: tokens.surface,
                   labelStyle: TextStyle(
-                    color: _paymentMethod == method ? tokens.onBrand : tokens.text2,
+                    color: state.paymentMethod == method ? tokens.onBrand : tokens.text2,
                   ),
                 ),
             ],
@@ -211,14 +182,23 @@ class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
           const SizedBox(height: 10),
           TextField(
             controller: _noteController,
+            onChanged: ctrl.setNote,
             decoration: const InputDecoration(hintText: 'Add optional note (e.g. GPay reference)'),
+          ),
+        ],
+        if (state.error != null) ...[
+          const SizedBox(height: 16),
+          Text(
+            state.error!,
+            textAlign: TextAlign.center,
+            style: text.bodyMedium!.copyWith(color: tokens.danger),
           ),
         ],
         const SizedBox(height: 32),
         SizedBox(
           height: 52,
           child: FilledButton(
-            onPressed: isValid ? () => _save(friend, currentUser, currentInputAmount) : null,
+            onPressed: state.canSave && !state.saving ? _save : null,
             style: FilledButton.styleFrom(
               backgroundColor: tokens.brand,
               foregroundColor: tokens.onBrand,

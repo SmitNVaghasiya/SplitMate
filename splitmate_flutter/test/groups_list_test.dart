@@ -16,6 +16,7 @@ PeopleCompanion _person(String id, String name, {bool isCurrent = false}) => Peo
       displayName: name,
       isCurrentUser: Value(isCurrent),
       createdAt: DateTime.now().millisecondsSinceEpoch,
+      updatedAt: DateTime.now().millisecondsSinceEpoch,
     );
 
 void main() {
@@ -44,11 +45,11 @@ void main() {
         groupId: groupId,
         payerPersonId: 'me',
         description: 'Hotel',
-        amount: 100.0,
+        amount: 10000,
         splitType: 'EQUAL',
         category: 'Stay',
         dateMillis: DateTime.now().millisecondsSinceEpoch,
-        shares: {'me': 0.0, 'bob': 100.0},
+        shares: {'me': 0, 'bob': 10000},
       );
 
       // Bob pays me back in full — the group should now be settled, even
@@ -57,14 +58,14 @@ void main() {
         groupId: groupId,
         fromPersonId: 'bob',
         toPersonId: 'me',
-        amount: 100.0,
+        amount: 10000,
       );
 
       final groups = await repo.groupsWithBalancesStream.first;
       final trip = groups.firstWhere((g) => g.id == groupId);
 
-      expect(trip.userNetBalance, closeTo(0.0, 0.001));
-      expect(trip.userNetBalance, closeTo(0, 0.01));
+      expect(trip.userNetBalance, equals(0));
+      expect(trip.userNetBalance, equals(0));
       expect(trip.userDebts, isEmpty);
     });
 
@@ -86,21 +87,21 @@ void main() {
         groupId: groupId,
         payerPersonId: 'carol',
         description: 'Dinner',
-        amount: 100.0,
+        amount: 10000,
         splitType: 'EXACT',
         category: 'Food',
         dateMillis: DateTime.now().millisecondsSinceEpoch,
-        shares: {'me': 30.0, 'bob': 70.0, 'carol': 0.0},
+        shares: {'me': 3000, 'bob': 7000, 'carol': 0},
       );
 
       final groups = await repo.groupsWithBalancesStream.first;
       final trip = groups.firstWhere((g) => g.id == groupId);
 
-      expect(trip.userNetBalance, closeTo(-30.0, 0.001));
+      expect(trip.userNetBalance, equals(-3000));
       expect(trip.userDebts.length, 1);
       expect(trip.userDebts.first.fromPerson.id, 'me');
       expect(trip.userDebts.first.toPerson.id, 'carol');
-      expect(trip.userDebts.first.amount, closeTo(30.0, 0.001));
+      expect(trip.userDebts.first.amount, equals(3000));
     });
 
     test('lastActivityMillis tracks the most recent expense or settlement', () async {
@@ -120,11 +121,11 @@ void main() {
         groupId: groupId,
         payerPersonId: 'me',
         description: 'Snacks',
-        amount: 20.0,
+        amount: 2000,
         splitType: 'EQUAL',
         category: 'Food',
         dateMillis: expenseTime,
-        shares: {'me': 10.0, 'bob': 10.0},
+        shares: {'me': 1000, 'bob': 1000},
       );
 
       final groupsAfter = await repo.groupsWithBalancesStream.first;

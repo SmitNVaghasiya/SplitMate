@@ -1,7 +1,6 @@
 // Port of ui/screens/GroupDetailScreen.kt.
 
 import 'package:flutter/material.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -26,13 +25,14 @@ class GroupDetailScreen extends ConsumerWidget {
       floatingActionButton: AddExpenseFab(groupId: groupId),
       body: SafeArea(
         child: detailAsync.when(
-          loading: () => Center(child: CircularProgressIndicator(color: tokens.brand)),
-          error: (error, _) => Center(
-            child: Text('Failed to load group: $error', style: TextStyle(color: tokens.text3)),
+          loading: () => const LoadingView(),
+          error: (_, _) => ErrorView(
+            message: "Couldn't load this group.",
+            onRetry: () => ref.invalidate(groupDetailProvider(groupId)),
           ),
           data: (groupData) {
             if (groupData == null) {
-              return Center(child: CircularProgressIndicator(color: tokens.brand));
+              return _GroupGone();
             }
             return _GroupDetailBody(groupData: groupData);
           },
@@ -40,6 +40,32 @@ class GroupDetailScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+// Group no longer exists (deleted): leave the screen with a message.
+class _GroupGone extends StatefulWidget {
+  @override
+  State<_GroupGone> createState() => _GroupGoneState();
+}
+
+class _GroupGoneState extends State<_GroupGone> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('This group was deleted')));
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go(Routes.groups);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
 class _GroupDetailBody extends ConsumerWidget {
@@ -59,21 +85,29 @@ class _GroupDetailBody extends ConsumerWidget {
         _TopBar(groupData: groupData),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, fabClearance),
             children: [
               _BalanceCard(groupData: groupData, userNet: userNet),
               const SizedBox(height: 16),
               _SimplifyDebtsCard(groupData: groupData),
               if (groupData.pairwiseDebts.isNotEmpty) ...[
                 const SizedBox(height: 16),
-                Text('Balances', style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text('Balances',
+                          style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
+                    ),
+                    TextButton(
+                      onPressed: () => context.push(Routes.groupBalances(groupData.groupId)),
+                      child: const Text('See all'),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 8),
                 Column(
                   children: [
-                    for (final debt in groupData.pairwiseDebts) ...[
-                      _PairwiseDebtRow(debt: debt),
-                      const SizedBox(height: 8),
-                    ],
+                    for (final debt in groupData.pairwiseDebts) _PairwiseDebtRow(debt: debt),
                   ],
                 ),
               ],
@@ -81,7 +115,7 @@ class _GroupDetailBody extends ConsumerWidget {
               Text('Members', style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
               const SizedBox(height: 10),
               SizedBox(
-                height: 74,
+                height: 90,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: members.length,
@@ -92,8 +126,14 @@ class _GroupDetailBody extends ConsumerWidget {
                       children: [
                         UserAvatar.person(member, size: 44),
                         const SizedBox(height: 4),
-                        Text(member.displayName,
-                            style: text.labelSmall!.copyWith(color: tokens.text2)),
+                        SizedBox(
+                          width: 64,
+                          child: Text(member.displayName,
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: text.labelSmall!.copyWith(color: tokens.text2)),
+                        ),
                       ],
                     );
                   },
@@ -102,7 +142,19 @@ class _GroupDetailBody extends ConsumerWidget {
               if (groupData.guests.isNotEmpty) _GuestsSection(groupData: groupData),
               Padding(
                 padding: const EdgeInsets.only(top: 24, bottom: 0),
-                child: Text('History', style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text('History',
+                          style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
+                    ),
+                    TextButton(
+                      onPressed: () =>
+                          context.push(Routes.settlementHistory(groupId: groupData.groupId)),
+                      child: const Text('See all'),
+                    ),
+                  ],
+                ),
               ),
               if (groupData.expenses.isEmpty && groupData.settlements.isEmpty)
                 Padding(
@@ -120,7 +172,11 @@ class _GroupDetailBody extends ConsumerWidget {
                   const SizedBox(height: 8),
                 ],
                 for (final settlement in groupData.settlements) ...[
-                  SettlementRowItem(settlement: settlement),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => context.push(Routes.editSettlement(settlement.id)),
+                    child: SettlementRowItem(settlement: settlement),
+                  ),
                   const SizedBox(height: 8),
                 ],
               ],
@@ -153,6 +209,7 @@ class _TopBar extends StatelessWidget {
               tooltip: 'Back',
               onPressed: () => context.pop(),
             ),
+            // Decorative icon tile (not tappable), so 36dp is fine.
             Container(
               width: 36,
               height: 36,
@@ -168,16 +225,21 @@ class _TopBar extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(groupData.groupName, style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
+                  Text(groupData.groupName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
                   Text('${groupData.members.length} people',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: text.bodySmall!.copyWith(color: tokens.text3)),
                 ],
               ),
             ),
             IconButton(
-              icon: Icon(Icons.share, color: tokens.brand),
-              tooltip: 'Invite to Group',
-              onPressed: () => _shareGroupInvite(context, groupData.groupName, groupData.groupInviteCode),
+              icon: Icon(Icons.settings_outlined, color: tokens.text),
+              tooltip: 'Group settings',
+              onPressed: () => context.push(Routes.groupSettings(groupData.groupId)),
             ),
           ],
         ),
@@ -186,20 +248,11 @@ class _TopBar extends StatelessWidget {
   }
 }
 
-// Opens the native share sheet, like the Kotlin ACTION_SEND chooser.
-void _shareGroupInvite(BuildContext context, String groupName, String inviteCode) {
-  SharePlus.instance.share(ShareParams(
-    subject: 'Join $groupName on SplitMate',
-    text:
-        'Join my "$groupName" group on SplitMate to track and split expenses easily!\nUse invite code: $inviteCode\nhttps://splitmate.app/join/$inviteCode',
-  ));
-}
-
 class _BalanceCard extends StatelessWidget {
   const _BalanceCard({required this.groupData, required this.userNet});
 
   final GroupDetailData groupData;
-  final double userNet;
+  final int userNet;
 
   @override
   Widget build(BuildContext context) {
@@ -208,12 +261,12 @@ class _BalanceCard extends StatelessWidget {
 
     final Color netColor;
     final String statusText;
-    if (userNet > 0.01) {
+    if (userNet > 0) {
       netColor = tokens.pos;
-      statusText = 'You are owed ₹${formatCurrency(userNet)} overall';
-    } else if (userNet < -0.01) {
+      statusText = 'You are owed';
+    } else if (userNet < 0) {
       netColor = tokens.neg;
-      statusText = 'You owe ₹${formatCurrency(-userNet)} overall';
+      statusText = 'You owe';
     } else {
       netColor = tokens.text;
       statusText = 'You are all settled up in this group';
@@ -226,7 +279,7 @@ class _BalanceCard extends StatelessWidget {
     final targetPerson = debtorOrCreditor == null
         ? null
         : (debtorOrCreditor.fromPerson.isCurrentUser ? debtorOrCreditor.toPerson : debtorOrCreditor.fromPerson);
-    final defaultAmount = debtorOrCreditor?.amount ?? 0.0;
+    final defaultAmount = debtorOrCreditor?.amount ?? 0;
     final isFriendOwes = debtorOrCreditor?.toPerson.isCurrentUser ?? false;
 
     return Container(
@@ -240,17 +293,23 @@ class _BalanceCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Group Balance', style: text.bodyMedium!.copyWith(color: tokens.text2)),
-          const SizedBox(height: 4),
-          Text(
-            statusText,
-            style: text.titleLarge!.copyWith(
-              fontWeight: FontWeight.w700,
-              fontSize: 20,
-              color: netColor,
-              fontFeatures: const [FontFeature.tabularFigures()],
+          Text(statusText, style: text.bodyMedium!.copyWith(fontWeight: FontWeight.w600, color: netColor)),
+          if (userNet != 0) ...[
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                money(userNet),
+                style: text.headlineLarge!.copyWith(
+                  fontWeight: FontWeight.w900,
+                  fontSize: 32,
+                  color: netColor,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
             ),
-          ),
+            Text('overall in this group', style: text.bodySmall!.copyWith(color: tokens.text3)),
+          ],
           const SizedBox(height: 16),
           // The "Add Expense" action lives in the AddExpenseFab on this
           // screen's Scaffold (Phase C); only Settle Up stays here.
@@ -275,7 +334,11 @@ class _BalanceCard extends StatelessWidget {
                 children: [
                   Icon(Icons.payment, size: 18, color: tokens.onBrand),
                   const SizedBox(width: 6),
-                  Text('Settle Up', style: TextStyle(fontWeight: FontWeight.w600, color: tokens.onBrand)),
+                  Flexible(
+                    child: Text('Settle Up',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontWeight: FontWeight.w600, color: tokens.onBrand)),
+                  ),
                 ],
               ),
             ),
@@ -328,7 +391,7 @@ class _SimplifyDebtsCard extends ConsumerWidget {
               try {
                 await ref.read(repositoryProvider).toggleGroupDebtSimplification(groupData.groupId, value);
               } catch (e) {
-                messenger.showSnackBar(SnackBar(content: Text('Failed to update simplified debts: $e')));
+                messenger.showSnackBar(const SnackBar(content: Text("Couldn't update simplified debts")));
               }
             },
           ),
@@ -362,10 +425,8 @@ class _GuestsSection extends StatelessWidget {
             style: text.bodySmall!.copyWith(color: tokens.text3),
           ),
           const SizedBox(height: 10),
-          for (final guest in groupData.guests) ...[
+          for (final guest in groupData.guests)
             _GuestRow(groupId: groupData.groupId, guest: guest, debts: groupData.pairwiseDebts),
-            const SizedBox(height: 8),
-          ],
         ],
       ),
     );
@@ -396,19 +457,16 @@ class _GuestRow extends ConsumerWidget {
     if (debt != null) {
       final guestOwesUser = debt.fromPerson.id == guest.id;
       balanceLabel = guestOwesUser
-          ? 'owes you ₹${formatCurrency(debt.amount)}'
-          : 'you owe ₹${formatCurrency(debt.amount)}';
+          ? 'owes you ${money(debt.amount)}'
+          : 'you owe ${money(debt.amount)}';
       balanceLabelColor = guestOwesUser ? tokens.pos : tokens.neg;
     }
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: tokens.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: tokens.border),
-      ),
+      constraints: const BoxConstraints(minHeight: 56),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: tokens.border))),
       child: Row(
         children: [
           UserAvatar.person(guest, size: 40),
@@ -476,19 +534,19 @@ class _PairwiseDebtRow extends StatelessWidget {
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: tokens.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: tokens.border),
-      ),
+      constraints: const BoxConstraints(minHeight: 48),
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: tokens.border))),
       child: Row(
         children: [
           Expanded(
-            child: Text(label, style: text.bodyMedium!.copyWith(color: tokens.text)),
+            child: Text(label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: text.bodyMedium!.copyWith(color: tokens.text)),
           ),
           Text(
-            '₹${formatCurrency(debt.amount)}',
+            money(debt.amount),
             style: text.titleSmall!.copyWith(
               fontWeight: FontWeight.w700,
               color: badgeColor,

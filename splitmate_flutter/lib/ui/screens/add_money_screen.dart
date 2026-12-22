@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../data/database/app_database.dart';
 import '../../providers/providers.dart';
 import '../theme/tokens.dart';
 import '../widgets/shared_widgets.dart';
@@ -35,13 +34,12 @@ class _AddMoneyScreenState extends ConsumerState<AddMoneyScreen> {
     super.dispose();
   }
 
-  double get _amount => double.tryParse(_amountController.text) ?? 0.0;
+  int get _amount => parsePaise(_amountController.text) ?? 0; // paise
 
   @override
   Widget build(BuildContext context) {
     final peopleAsync = ref.watch(allPeopleProvider);
     final currentUser = ref.watch(currentUserProvider);
-    final text = Theme.of(context).textTheme;
 
     return Scaffold(
       body: SafeArea(
@@ -50,20 +48,16 @@ class _AddMoneyScreenState extends ConsumerState<AddMoneyScreen> {
             SplitMateTopBar(title: 'Add Money', onBack: () => context.pop()),
             Expanded(
               child: peopleAsync.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (error, stackTrace) => Center(
-                  child: Text('Failed to load person', style: text.bodyMedium),
-                ),
+                loading: () => const LoadingView(),
+                error: (error, stackTrace) => const ErrorView(message: 'Could not load this person.'),
                 data: (people) {
                   final friend = people.where((p) => p.id == widget.friendId).firstOrNull;
 
                   if (friend == null || currentUser == null) {
-                    return Center(
-                      child: Text('Person not found', style: TextStyle(color: context.tokens.text2)),
-                    );
+                    return const EmptyView(title: 'Person not found', icon: Icons.person_off_outlined);
                   }
 
-                  return _buildBody(context, friend, currentUser);
+                  return _buildBody(context, friend.id, friend.displayName, currentUser.id);
                 },
               ),
             ),
@@ -73,7 +67,7 @@ class _AddMoneyScreenState extends ConsumerState<AddMoneyScreen> {
     );
   }
 
-  Widget _buildBody(BuildContext context, PeopleRow friend, PeopleRow currentUser) {
+  Widget _buildBody(BuildContext context, String friendId, String friendName, String currentUserId) {
     final text = Theme.of(context).textTheme;
     final tokens = context.tokens;
     final amount = _amount;
@@ -83,10 +77,13 @@ class _AddMoneyScreenState extends ConsumerState<AddMoneyScreen> {
       child: Column(
         children: [
           const SizedBox(height: 24),
-          UserAvatar(name: friend.displayName, size: 72),
+          UserAvatar(name: friendName, size: 72),
           const SizedBox(height: 14),
           Text(
-            friend.displayName,
+            friendName,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: text.headlineMedium!.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 6),
@@ -110,8 +107,8 @@ class _AddMoneyScreenState extends ConsumerState<AddMoneyScreen> {
                         context,
                         () => ref.read(repositoryProvider).recordSettlement(
                               groupId: null,
-                              fromPersonId: friend.id,
-                              toPersonId: currentUser.id,
+                              fromPersonId: friendId,
+                              toPersonId: currentUserId,
                               amount: amount,
                               paymentMethod: 'Cash',
                               note: note.isEmpty ? null : note,

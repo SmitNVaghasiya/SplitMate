@@ -75,10 +75,23 @@ final currentUserProvider = Provider<PeopleRow?>((ref) {
       (p) => p.isCurrentUser,
       orElse: () => people.isNotEmpty ? people.first : PeopleRow(
         id: 'person_you', displayName: 'You',
-        isCurrentUser: true, avatarColorHex: '#10B981', createdAt: 0,
+        isCurrentUser: true, avatarColorHex: '#10B981', createdAt: 0, updatedAt: 0,
       ),
     ),
     loading: () => null,
     error: (error, stackTrace) => null,
   );
+});
+
+// Payment history, newest first. groupId and/or friendId narrow the list.
+final settlementHistoryProvider =
+    StreamProvider.family<List<Settlement>, ({String? groupId, String? friendId})>((ref, filter) {
+  return ref
+      .watch(repositoryProvider)
+      .settlementHistoryStream(groupId: filter.groupId, friendId: filter.friendId);
+});
+
+// One payment by id (null when missing or deleted) — for the edit-payment screen.
+final settlementProvider = StreamProvider.family<Settlement?, String>((ref, id) {
+  return ref.watch(repositoryProvider).settlementStream(id);
 });

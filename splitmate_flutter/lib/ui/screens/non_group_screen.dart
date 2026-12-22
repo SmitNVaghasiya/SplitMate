@@ -32,8 +32,8 @@ class NonGroupScreen extends ConsumerWidget {
       ),
       floatingActionButton: const AddExpenseFab(),
       body: balancesAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(child: Text('Failed to load: $error')),
+        loading: () => const LoadingView(),
+        error: (error, _) => const ErrorView(message: 'Could not load these expenses.'),
         data: (balances) {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
@@ -95,9 +95,9 @@ class _NonGroupSummaryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final tokens = context.tokens;
-    final owedToUser = summary.userNetBalance > 0.01 ? summary.userNetBalance : 0.0;
-    final userOwes = summary.userNetBalance < -0.01 ? -summary.userNetBalance : 0.0;
-    final settled = owedToUser == 0.0 && userOwes == 0.0;
+    final owedToUser = summary.userNetBalance > 0 ? summary.userNetBalance : 0;
+    final userOwes = summary.userNetBalance < 0 ? -summary.userNetBalance : 0;
+    final settled = owedToUser == 0 && userOwes == 0;
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -143,7 +143,7 @@ class _AmountColumn extends StatelessWidget {
   const _AmountColumn({required this.label, required this.amount, required this.color});
 
   final String label;
-  final double amount;
+  final int amount;
   final Color color;
 
   @override
@@ -155,7 +155,7 @@ class _AmountColumn extends StatelessWidget {
         Text(label, style: text.bodySmall!.copyWith(color: context.tokens.text2)),
         const SizedBox(height: 2),
         Text(
-          '₹${formatCurrency(amount)}',
+          money(amount),
           style: text.titleMedium!.copyWith(
             fontWeight: FontWeight.w700,
             color: color,

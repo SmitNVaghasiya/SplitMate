@@ -11,21 +11,21 @@ import 'package:flutter/material.dart';
 
 import '../../domain/models.dart';
 import '../theme/tokens.dart';
-import 'shared_widgets.dart' show formatCurrency;
+import '../format.dart' show money;
 
 // D16: the four Groups-tab filter options.
 enum GroupFilter { all, outstanding, youOwe, owedToYou }
 
-bool groupFilterMatches(GroupFilter filter, double userNetBalance) {
+bool groupFilterMatches(GroupFilter filter, int userNetBalance) {
   switch (filter) {
     case GroupFilter.all:
       return true;
     case GroupFilter.outstanding:
-      return userNetBalance.abs() > 0.01;
+      return userNetBalance.abs() != 0;
     case GroupFilter.youOwe:
-      return userNetBalance < -0.01;
+      return userNetBalance < 0;
     case GroupFilter.owedToYou:
-      return userNetBalance > 0.01;
+      return userNetBalance > 0;
   }
 }
 
@@ -41,8 +41,8 @@ class CompactGroupsSummaryRow extends StatelessWidget {
     required this.onFilterTap,
   });
 
-  final double owedToUser;
-  final double userOwes;
+  final int owedToUser;
+  final int userOwes;
   final bool filterActive;
   final VoidCallback onFilterTap;
 
@@ -50,7 +50,7 @@ class CompactGroupsSummaryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final tokens = context.tokens;
-    final allSettled = owedToUser <= 0.01 && userOwes <= 0.01;
+    final allSettled = owedToUser <= 0 && userOwes <= 0;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
@@ -87,7 +87,7 @@ class _AmountChunk extends StatelessWidget {
   const _AmountChunk({required this.label, required this.amount, required this.color});
 
   final String label;
-  final double amount;
+  final int amount;
   final Color color;
 
   @override
@@ -99,7 +99,7 @@ class _AmountChunk extends StatelessWidget {
         children: [
           TextSpan(text: '$label '),
           TextSpan(
-            text: '₹${formatCurrency(amount)}',
+            text: money(amount),
             style: TextStyle(color: color, fontWeight: FontWeight.w700),
           ),
         ],
@@ -315,7 +315,7 @@ class _ThumbnailRow extends StatelessWidget {
 
   final Widget thumbnail;
   final String title;
-  final double netBalance;
+  final int netBalance;
   final List<PairwiseDebt> userDebts;
   final VoidCallback onTap;
 
@@ -323,17 +323,17 @@ class _ThumbnailRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final tokens = context.tokens;
-    final settled = netBalance.abs() <= 0.01;
-    final statusColor = netBalance > 0.01
+    final settled = netBalance.abs() == 0;
+    final statusColor = netBalance > 0
         ? tokens.pos
-        : netBalance < -0.01
+        : netBalance < 0
             ? tokens.neg
             : tokens.text3;
     final statusLabel = settled
         ? 'settled up'
-        : netBalance > 0.01
-            ? 'you are owed ₹${formatCurrency(netBalance)}'
-            : 'you owe ₹${formatCurrency(-netBalance)}';
+        : netBalance > 0
+            ? 'you are owed ${money(netBalance)}'
+            : 'you owe ${money(netBalance)}';
 
     final lines = settled ? const <PairwiseDebt>[] : userDebts;
     final shown = lines.take(3).toList();
@@ -390,7 +390,7 @@ class _DebtLine extends StatelessWidget {
     final tokens = context.tokens;
     final userIsCreditor = debt.toPerson.isCurrentUser;
     final otherName = userIsCreditor ? debt.fromPerson.displayName : debt.toPerson.displayName;
-    final amountStr = '₹${formatCurrency(debt.amount)}';
+    final amountStr = money(debt.amount);
     final color = userIsCreditor ? tokens.pos : tokens.neg;
 
     return Padding(

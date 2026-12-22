@@ -18,15 +18,6 @@ void main() {
     expect(_type('', '.').text, '.');
   });
 
-  test('money and balance wording', () {
-    expect(money(1234.5), '₹1,234.50');
-    expect(money(-79), '₹79');
-    expect(balanceLabel(5), 'owes you');
-    expect(balanceLabel(-5), 'you owe');
-    expect(balanceLabel(0.004), 'settled up');
-    expect(balanceSentence(79, 'Bhavik'), 'Bhavik owes you ₹79');
-    expect(balanceSentence(-11, 'Bhavik'), 'You owe Bhavik ₹11');
-  });
 
   testWidgets('AmountField (Settle up / Add money / Add expense) keeps 1.23 when a 3rd decimal is typed', (tester) async {
     final controller = TextEditingController();

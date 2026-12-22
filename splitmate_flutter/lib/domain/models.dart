@@ -1,5 +1,9 @@
 // Port of domain/Models.kt — pure Dart data classes with no platform dependencies.
 // DateTime.now().millisecondsSinceEpoch replaces System.currentTimeMillis().
+//
+// Every money field here is an int number of paise (1 rupee = 100 paise).
+// Percentages and the raw split inputs (SHARES units, ADJUSTMENT as typed) are
+// not money and stay doubles.
 
 class Person {
   const Person({
@@ -58,7 +62,7 @@ class Group {
   final bool simplifyDebts;
   final List<Person> members;
   final int memberCount;
-  final double userNetBalance;
+  final int userNetBalance;
 
   // Only debts where the current user is fromPerson or toPerson, sorted by
   // amount desc. Used to render the "Name owes you ₹X" lines on the row.
@@ -81,12 +85,12 @@ class ExpenseParticipantShare {
   });
 
   final Person person;
-  final double shareAmount;
+  final int shareAmount;
   final double? percentage;
-  // Raw form input for SHARES (units) and ADJUSTMENT (+/- ₹); null otherwise.
+  // Raw form input for SHARES (units) and ADJUSTMENT (+/- rupees as typed); null otherwise.
   final double? splitInput;
   // How much this person paid. A payer outside the split has shareAmount 0.
-  final double paidAmount;
+  final int paidAmount;
 }
 
 class Expense {
@@ -111,14 +115,14 @@ class Expense {
   final String? groupName;
   final Person payer;
   final String description;
-  final double amount;
+  final int amount;
   final String splitType;
   final String category;
   final int dateMillis;
   final String? note;
   final List<ExpenseParticipantShare> participants;
-  final double userShare;
-  final double userNetImpact;
+  final int userShare;
+  final int userNetImpact;
 }
 
 class Settlement {
@@ -139,7 +143,7 @@ class Settlement {
   final String? groupName;
   final Person fromPerson;
   final Person toPerson;
-  final double amount;
+  final int amount;
   final String paymentMethod;
   final String? note;
   final int dateMillis;
@@ -154,7 +158,7 @@ class PairwiseDebt {
 
   final Person fromPerson;
   final Person toPerson;
-  final double amount;
+  final int amount;
 }
 
 class GroupDebtBreakdown {
@@ -167,11 +171,11 @@ class GroupDebtBreakdown {
 
   final String groupId;
   final String groupName;
-  final double amount;
+  final int amount;
   final bool isOwedToUser;
 
   // Signed like every other balance: positive = friend owes the user.
-  double get net => isOwedToUser ? amount : -amount;
+  int get net => isOwedToUser ? amount : -amount;
 }
 
 class FriendBalance {
@@ -183,7 +187,7 @@ class FriendBalance {
 
   // netBalance > 0 means friend owes user; < 0 means user owes friend
   final Person person;
-  final double netBalance;
+  final int netBalance;
   final List<GroupDebtBreakdown> groupBreakdowns;
 }
 
@@ -194,9 +198,9 @@ class OverallBalanceSummary {
     required this.netBalance,
   });
 
-  final double owedToUser;
-  final double userOwes;
-  final double netBalance;
+  final int owedToUser;
+  final int userOwes;
+  final int netBalance;
 }
 
 class GroupDetailData {
@@ -227,7 +231,7 @@ class GroupDetailData {
   final List<Expense> expenses;
   final List<Settlement> settlements;
   final List<PairwiseDebt> pairwiseDebts;
-  final double userNetBalance;
+  final int userNetBalance;
 }
 
 // Non-group expenses shown as the last row on the Groups tab.
@@ -241,7 +245,7 @@ class NonGroupSummary {
 
   static const empty = NonGroupSummary(userNetBalance: 0, userDebts: []);
 
-  final double userNetBalance;
+  final int userNetBalance;
   final List<PairwiseDebt> userDebts;
   final int? lastActivityMillis;
 }

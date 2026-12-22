@@ -43,3 +43,10 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Screenshot test output
+/test/screenshots_out/
+/test/failures/
+
+# Supabase keys (local only)
+supabase.env.json

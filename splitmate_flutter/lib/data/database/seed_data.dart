@@ -1,5 +1,6 @@
 // Port of data/db/SeedData.kt — populates the database with sample data on first install.
 // Called by the repository's resetToSampleData().
+// Money is integer paise.
 
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
@@ -28,30 +29,35 @@ Future<void> populateInitialData(AppDatabase db, {bool forceClear = false}) asyn
       isCurrentUser: const Value(true),
       avatarColorHex: const Value('#10B981'),
       createdAt: now,
+      updatedAt: now,
     ),
     PeopleCompanion.insert(
       id: aliceId,
       displayName: 'Alice',
       avatarColorHex: const Value('#38BDF8'),
       createdAt: now,
+      updatedAt: now,
     ),
     PeopleCompanion.insert(
       id: bobId,
       displayName: 'Bob',
       avatarColorHex: const Value('#FBBF24'),
       createdAt: now,
+      updatedAt: now,
     ),
     PeopleCompanion.insert(
       id: carolId,
       displayName: 'Carol',
       avatarColorHex: const Value('#F43F5E'),
       createdAt: now,
+      updatedAt: now,
     ),
     PeopleCompanion.insert(
       id: daveId,
       displayName: 'Dave',
       avatarColorHex: const Value('#6366F1'),
       createdAt: now,
+      updatedAt: now,
     ),
   ]);
 
@@ -66,6 +72,7 @@ Future<void> populateInitialData(AppDatabase db, {bool forceClear = false}) asyn
     iconName: const Value('beach'),
     inviteCode: 'GOA-1234',
     createdAt: now - (day * 10),
+    updatedAt: now - (day * 10),
   ));
 
   await db.insertGroup(GroupsCompanion.insert(
@@ -75,17 +82,18 @@ Future<void> populateInitialData(AppDatabase db, {bool forceClear = false}) asyn
     iconName: const Value('home'),
     inviteCode: 'FLT-5678',
     createdAt: now - (day * 5),
+    updatedAt: now - (day * 5),
   ));
 
   // Group members
   await db.insertGroupMembers([
-    GroupMembersCompanion.insert(groupId: tripGroupId, personId: youId),
-    GroupMembersCompanion.insert(groupId: tripGroupId, personId: aliceId),
-    GroupMembersCompanion.insert(groupId: tripGroupId, personId: bobId),
-    GroupMembersCompanion.insert(groupId: tripGroupId, personId: carolId),
-    GroupMembersCompanion.insert(groupId: homeGroupId, personId: youId),
-    GroupMembersCompanion.insert(groupId: homeGroupId, personId: aliceId),
-    GroupMembersCompanion.insert(groupId: homeGroupId, personId: daveId),
+    GroupMembersCompanion.insert(groupId: tripGroupId, personId: youId, createdAt: now, updatedAt: now),
+    GroupMembersCompanion.insert(groupId: tripGroupId, personId: aliceId, createdAt: now, updatedAt: now),
+    GroupMembersCompanion.insert(groupId: tripGroupId, personId: bobId, createdAt: now, updatedAt: now),
+    GroupMembersCompanion.insert(groupId: tripGroupId, personId: carolId, createdAt: now, updatedAt: now),
+    GroupMembersCompanion.insert(groupId: homeGroupId, personId: youId, createdAt: now, updatedAt: now),
+    GroupMembersCompanion.insert(groupId: homeGroupId, personId: aliceId, createdAt: now, updatedAt: now),
+    GroupMembersCompanion.insert(groupId: homeGroupId, personId: daveId, createdAt: now, updatedAt: now),
   ]);
 
   // Expenses — Goa Trip
@@ -96,26 +104,28 @@ Future<void> populateInitialData(AppDatabase db, {bool forceClear = false}) asyn
       groupId: Value(tripGroupId),
       payerPersonId: youId,
       description: 'Hotel booking',
-      amount: 4800.0,
+      amount: 480000,
       splitType: const Value('EQUAL'),
       category: const Value('Travel'),
       dateMillis: now - (day * 9),
       createdAt: now - (day * 9),
+      updatedAt: now - (day * 9),
     ),
     [
       ExpenseParticipantsCompanion.insert(
-        id: _uuid.v4(), expenseId: exp1Id, personId: youId, shareAmount: 1200.0,
+        id: _uuid.v4(), expenseId: exp1Id, personId: youId, shareAmount: 120000, createdAt: now, updatedAt: now,
       ),
       ExpenseParticipantsCompanion.insert(
-        id: _uuid.v4(), expenseId: exp1Id, personId: aliceId, shareAmount: 1200.0,
+        id: _uuid.v4(), expenseId: exp1Id, personId: aliceId, shareAmount: 120000, createdAt: now, updatedAt: now,
       ),
       ExpenseParticipantsCompanion.insert(
-        id: _uuid.v4(), expenseId: exp1Id, personId: bobId, shareAmount: 1200.0,
+        id: _uuid.v4(), expenseId: exp1Id, personId: bobId, shareAmount: 120000, createdAt: now, updatedAt: now,
       ),
       ExpenseParticipantsCompanion.insert(
-        id: _uuid.v4(), expenseId: exp1Id, personId: carolId, shareAmount: 1200.0,
+        id: _uuid.v4(), expenseId: exp1Id, personId: carolId, shareAmount: 120000, createdAt: now, updatedAt: now,
       ),
     ],
+    now,
   );
 
   final exp2Id = _uuid.v4();
@@ -125,26 +135,28 @@ Future<void> populateInitialData(AppDatabase db, {bool forceClear = false}) asyn
       groupId: Value(tripGroupId),
       payerPersonId: aliceId,
       description: 'Beach dinner',
-      amount: 2100.0,
+      amount: 210000,
       splitType: const Value('EQUAL'),
       category: const Value('Food'),
       dateMillis: now - (day * 8),
       createdAt: now - (day * 8),
+      updatedAt: now - (day * 8),
     ),
     [
       ExpenseParticipantsCompanion.insert(
-        id: _uuid.v4(), expenseId: exp2Id, personId: youId, shareAmount: 525.0,
+        id: _uuid.v4(), expenseId: exp2Id, personId: youId, shareAmount: 52500, createdAt: now, updatedAt: now,
       ),
       ExpenseParticipantsCompanion.insert(
-        id: _uuid.v4(), expenseId: exp2Id, personId: aliceId, shareAmount: 525.0,
+        id: _uuid.v4(), expenseId: exp2Id, personId: aliceId, shareAmount: 52500, createdAt: now, updatedAt: now,
       ),
       ExpenseParticipantsCompanion.insert(
-        id: _uuid.v4(), expenseId: exp2Id, personId: bobId, shareAmount: 525.0,
+        id: _uuid.v4(), expenseId: exp2Id, personId: bobId, shareAmount: 52500, createdAt: now, updatedAt: now,
       ),
       ExpenseParticipantsCompanion.insert(
-        id: _uuid.v4(), expenseId: exp2Id, personId: carolId, shareAmount: 525.0,
+        id: _uuid.v4(), expenseId: exp2Id, personId: carolId, shareAmount: 52500, createdAt: now, updatedAt: now,
       ),
     ],
+    now,
   );
 
   // Expenses — Flat Expenses
@@ -155,23 +167,25 @@ Future<void> populateInitialData(AppDatabase db, {bool forceClear = false}) asyn
       groupId: Value(homeGroupId),
       payerPersonId: daveId,
       description: 'Internet bill',
-      amount: 999.0,
+      amount: 99900,
       splitType: const Value('EQUAL'),
       category: const Value('Utilities'),
       dateMillis: now - (day * 3),
       createdAt: now - (day * 3),
+      updatedAt: now - (day * 3),
     ),
     [
       ExpenseParticipantsCompanion.insert(
-        id: _uuid.v4(), expenseId: exp3Id, personId: youId, shareAmount: 333.0,
+        id: _uuid.v4(), expenseId: exp3Id, personId: youId, shareAmount: 33300, createdAt: now, updatedAt: now,
       ),
       ExpenseParticipantsCompanion.insert(
-        id: _uuid.v4(), expenseId: exp3Id, personId: aliceId, shareAmount: 333.0,
+        id: _uuid.v4(), expenseId: exp3Id, personId: aliceId, shareAmount: 33300, createdAt: now, updatedAt: now,
       ),
       ExpenseParticipantsCompanion.insert(
-        id: _uuid.v4(), expenseId: exp3Id, personId: daveId, shareAmount: 333.0,
+        id: _uuid.v4(), expenseId: exp3Id, personId: daveId, shareAmount: 33300, createdAt: now, updatedAt: now,
       ),
     ],
+    now,
   );
 
   // Non-group expense (friend-to-friend)
@@ -182,20 +196,22 @@ Future<void> populateInitialData(AppDatabase db, {bool forceClear = false}) asyn
       groupId: const Value.absent(),
       payerPersonId: youId,
       description: 'Coffee',
-      amount: 280.0,
+      amount: 28000,
       splitType: const Value('EQUAL'),
       category: const Value('Food'),
       dateMillis: now - (day * 1),
       createdAt: now - (day * 1),
+      updatedAt: now - (day * 1),
     ),
     [
       ExpenseParticipantsCompanion.insert(
-        id: _uuid.v4(), expenseId: exp4Id, personId: youId, shareAmount: 140.0,
+        id: _uuid.v4(), expenseId: exp4Id, personId: youId, shareAmount: 14000, createdAt: now, updatedAt: now,
       ),
       ExpenseParticipantsCompanion.insert(
-        id: _uuid.v4(), expenseId: exp4Id, personId: bobId, shareAmount: 140.0,
+        id: _uuid.v4(), expenseId: exp4Id, personId: bobId, shareAmount: 14000, createdAt: now, updatedAt: now,
       ),
     ],
+    now,
   );
 
   // A settlement
@@ -204,9 +220,10 @@ Future<void> populateInitialData(AppDatabase db, {bool forceClear = false}) asyn
     groupId: Value(tripGroupId),
     fromPersonId: carolId,
     toPersonId: youId,
-    amount: 1200.0,
+    amount: 120000,
     paymentMethod: const Value('UPI'),
     dateMillis: now - (day * 2),
     createdAt: now - (day * 2),
+    updatedAt: now - (day * 2),
   ));
 }

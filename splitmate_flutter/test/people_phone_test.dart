@@ -57,6 +57,7 @@ void main() {
     test('updates the display name', () async {
       await db.insertPerson(PeopleCompanion.insert(
         id: 'p1', displayName: 'Old Name', createdAt: 0,
+      updatedAt: 0,
       ));
       await repo.renamePerson('p1', '  New Name  ');
       final row = (await db.watchAllPeople().first).firstWhere((p) => p.id == 'p1');
@@ -64,7 +65,7 @@ void main() {
     });
 
     test('rejects an empty name', () async {
-      await db.insertPerson(PeopleCompanion.insert(id: 'p1', displayName: 'Old', createdAt: 0));
+      await db.insertPerson(PeopleCompanion.insert(id: 'p1', displayName: 'Old', createdAt: 0, updatedAt: 0));
       expect(() => repo.renamePerson('p1', '   '), throwsArgumentError);
     });
   });
@@ -72,9 +73,9 @@ void main() {
   group('addMemberToGroup and guests', () {
     test('a guest is turned into a member and disappears from guests', () async {
       await db.insertPeople([
-        PeopleCompanion.insert(id: 'me', displayName: 'You', isCurrentUser: const Value(true), createdAt: 0),
-        PeopleCompanion.insert(id: 'alice', displayName: 'Alice', createdAt: 0),
-        PeopleCompanion.insert(id: 'guest1', displayName: 'Guest One', createdAt: 0),
+        PeopleCompanion.insert(id: 'me', displayName: 'You', isCurrentUser: const Value(true), createdAt: 0, updatedAt: 0),
+        PeopleCompanion.insert(id: 'alice', displayName: 'Alice', createdAt: 0, updatedAt: 0),
+        PeopleCompanion.insert(id: 'guest1', displayName: 'Guest One', createdAt: 0, updatedAt: 0),
       ]);
       final groupId = await repo.createGroup(
         name: 'Trip', type: 'Trip', iconName: 'beach', memberIds: ['me', 'alice'],
@@ -85,11 +86,11 @@ void main() {
         groupId: groupId,
         payerPersonId: 'me',
         description: 'Dinner with a guest',
-        amount: 300.0,
+        amount: 30000,
         splitType: 'EQUAL',
         category: 'Food',
         dateMillis: DateTime.now().millisecondsSinceEpoch,
-        shares: {'me': 100.0, 'alice': 100.0, 'guest1': 100.0},
+        shares: {'me': 10000, 'alice': 10000, 'guest1': 10000},
       );
 
       final detail = await repo.getGroupDetailStream(groupId).first;

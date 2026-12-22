@@ -1,0 +1,442 @@
+// Offline-first sync between the local drift DB and Supabase.
+// Plan: docs/engineering/plans/2026-10-25-supabase-sync.md (section 3).
+//
+// The local DB stays the source for the UI. A run is: prepare the account (first
+// sign-in on this phone only), push changed rows, pull changed rows. Conflicts are
+// last-write-wins per row on updatedAt (= server client_updated_at); deletes are
+// tombstones (deletedAt). Pushes are idempotent, so every cursor can safely lag.
+
+import 'dart:async';
+
+import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:rxdart/rxdart.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
+
+import '../database/app_database.dart';
+import 'remote_api.dart';
+import 'sync_mappers.dart';
+
+/// The few preferences sync needs (cursors, synced uid). SharedPreferences in the
+/// app, a map in tests (two fake devices cannot share the SharedPreferences singleton).
+abstract class SyncPrefs {
+  int? getInt(String key);
+  String? getString(String key);
+  Future<void> setInt(String key, int value);
+  Future<void> setString(String key, String value);
+  Future<void> remove(String key);
+}
+
+class SharedSyncPrefs implements SyncPrefs {
+  SharedSyncPrefs(this._p);
+
+  final SharedPreferences _p;
+
+  @override
+  int? getInt(String key) => _p.getInt(key);
+  @override
+  String? getString(String key) => _p.getString(key);
+  @override
+  Future<void> setInt(String key, int value) => _p.setInt(key, value);
+  @override
+  Future<void> setString(String key, String value) => _p.setString(key, value);
+  @override
+  Future<void> remove(String key) => _p.remove(key);
+}
+
+/// Pref written by main() after sample data is seeded: the newest updatedAt then.
+/// A DB whose newest updatedAt is still <= this holds only untouched sample data.
+const sampleMarkerKey = 'sample_data_marker';
+
+const _uidKey = 'sync_uid';
+const _lastAtKey = 'sync_last_at';
+const _profilePersonKey = 'sync_profile_person';
+String _pushedKey(String table) => 'sync_pushed_$table';
+String _pullKey(String table) => 'sync_pull_$table';
+
+const pushBatchSize = 200;
+const pullPageSize = 500;
+const pullOverlap = Duration(seconds: 5);
+const retryDelays = [Duration(seconds: 2), Duration(seconds: 4), Duration(seconds: 8)];
+
+enum SyncPhase { idle, syncing, offline, error }
+
+class SyncStatus {
+  const SyncStatus(this.phase, {this.message, this.lastSyncedAt, this.needsErase = false});
+
+  final SyncPhase phase;
+
+  /// Friendly text for `offline` and `error`.
+  final String? message;
+  final DateTime? lastSyncedAt;
+
+  /// The phone holds another account's data (or data this account cannot merge):
+  /// the user must erase local data before syncing.
+  final bool needsErase;
+}
+
+class _NeedsErase implements Exception {
+  const _NeedsErase(this.message);
+  final String message;
+}
+
+class SyncService {
+  SyncService({
+    required this._db,
+    required this._api,
+    required SyncPrefs prefs,
+    this.debounce = const Duration(seconds: 3),
+    Future<void> Function(Duration)? wait,
+    DateTime Function()? clock,
+  })  : _prefs = prefs,
+        _wait = wait ?? Future<void>.delayed,
+        _clock = clock ?? DateTime.now {
+    final last = prefs.getInt(_lastAtKey);
+    _status = BehaviorSubject.seeded(SyncStatus(
+      SyncPhase.idle,
+      lastSyncedAt: last == null ? null : DateTime.fromMillisecondsSinceEpoch(last),
+    ));
+  }
+
+  final AppDatabase _db;
+  final RemoteApi _api;
+  final SyncPrefs _prefs;
+  final Duration debounce;
+  final Future<void> Function(Duration) _wait;
+  final DateTime Function() _clock;
+
+  late final BehaviorSubject<SyncStatus> _status;
+  StreamSubscription<Set<TableUpdate>>? _updates;
+  Timer? _debounceTimer;
+  Future<void>? _running;
+  bool _again = false;
+  bool _applying = false;
+  bool _disposed = false;
+
+  Stream<SyncStatus> get statusStream => _status.stream;
+  SyncStatus get status => _status.value;
+
+  int _now() => _clock().millisecondsSinceEpoch;
+
+  /// Starts watching local writes (3 s debounced sync). Call once after sign-in.
+  void start() {
+    _updates ??= _db.tableUpdates().listen((_) {
+      if (_applying || _disposed) return;
+      _debounceTimer?.cancel();
+      _debounceTimer = Timer(debounce, () => unawaited(syncNow()));
+    });
+  }
+
+  void dispose() {
+    _disposed = true;
+    _debounceTimer?.cancel();
+    _updates?.cancel();
+    _status.close();
+  }
+
+  /// Push then pull. Concurrent calls share one run; a call made while running
+  /// triggers one more pass afterwards so no write is missed.
+  Future<void> syncNow() {
+    final running = _running;
+    if (running != null) {
+      _again = true;
+      return running;
+    }
+    return _running = _loop().whenComplete(() => _running = null);
+  }
+
+  Future<void> _loop() async {
+    do {
+      _again = false;
+      await _runWithRetry();
+    } while (_again && !_disposed && status.phase == SyncPhase.idle);
+  }
+
+  void _emit(SyncStatus s) {
+    if (!_disposed) _status.add(s);
+  }
+
+  Future<void> _runWithRetry() async {
+    _emit(SyncStatus(SyncPhase.syncing, lastSyncedAt: status.lastSyncedAt));
+    for (var attempt = 0;; attempt++) {
+      try {
+        await _once();
+        final at = _clock();
+        await _prefs.setInt(_lastAtKey, at.millisecondsSinceEpoch);
+        _emit(SyncStatus(SyncPhase.idle, lastSyncedAt: at));
+        return;
+      } on _NeedsErase catch (e) {
+        _emit(SyncStatus(SyncPhase.error,
+            message: e.message, needsErase: true, lastSyncedAt: status.lastSyncedAt));
+        return;
+      } on RemoteException catch (e) {
+        debugPrint('sync failed (attempt ${attempt + 1}): $e');
+        if (e.retryable && attempt < retryDelays.length) {
+          await _wait(retryDelays[attempt]);
+          if (_disposed) return;
+          continue;
+        }
+        _emit(SyncStatus(
+          e.kind == RemoteFailure.network ? SyncPhase.offline : SyncPhase.error,
+          message: switch (e.kind) {
+            RemoteFailure.network =>
+              "You're offline. Changes are saved on this phone and will sync later.",
+            RemoteFailure.server => 'The server had a problem. SplitMate will try again.',
+            RemoteFailure.auth => 'Please sign in again.',
+            RemoteFailure.other => "Couldn't sync. Try again in a moment.",
+          },
+          lastSyncedAt: status.lastSyncedAt,
+        ));
+        return;
+      } catch (e, st) {
+        debugPrint('sync crashed: $e\n$st');
+        _emit(SyncStatus(SyncPhase.error,
+            message: "Couldn't sync. Try again in a moment.", lastSyncedAt: status.lastSyncedAt));
+        return;
+      }
+    }
+  }
+
+  Future<void> _once() async {
+    final uid = _api.userId;
+    if (uid == null) throw const RemoteException(RemoteFailure.auth, 'signed out');
+    await _prepareAccount(uid);
+    await _db.rekeyLegacyIds(_now());
+    for (final spec in syncTables) {
+      await _push(spec, uid);
+      if (spec.name == 'people') await _linkProfile(uid);
+    }
+    for (final spec in syncTables) {
+      await _pull(spec, uid);
+    }
+  }
+
+  // ---- first sign-in on this phone -----------------------------------------
+
+  Future<void> _prepareAccount(String uid) async {
+    final synced = _prefs.getString(_uidKey);
+    if (synced == uid) return;
+    if (synced != null) {
+      throw const _NeedsErase(
+          'This phone holds data from another account. Erase it to sync this account.');
+    }
+    final profile = await _api.myProfile();
+    if (await _isDisposableLocal()) {
+      await _db.clearDatabase();
+      await _clearCursors();
+    } else if (profile?.personId != null) {
+      throw const _NeedsErase(
+          'This account already has data on the server. Erase this phone\'s data to sync it.');
+    }
+    if (profile?.personId == null) await _claimOwnPerson(uid, profile?.email);
+    await _prefs.setString(_uidKey, uid);
+  }
+
+  /// Empty DB, or only the untouched sample data.
+  Future<bool> _isDisposableLocal() async {
+    final marker = _prefs.getInt(sampleMarkerKey);
+    if (marker != null && await _db.newestUpdate() <= marker) return true;
+    for (final t in const ['"groups"', 'expenses', 'settlements']) {
+      if (await _count('SELECT COUNT(*) AS c FROM $t WHERE deleted_at IS NULL') > 0) return false;
+    }
+    return await _count(
+            'SELECT COUNT(*) AS c FROM people WHERE deleted_at IS NULL AND is_current_user = 0') ==
+        0;
+  }
+
+  Future<int> _count(String sql) async => (await _db.customSelect(sql).getSingle()).read<int>('c');
+
+  /// The local "You" row becomes the server-side identity: userId = uid.
+  Future<void> _claimOwnPerson(String uid, String? email) async {
+    final now = _now();
+    final name = _nameFromEmail(email);
+    await _db.transaction(() async {
+      final me = await _db.getCurrentUserOnce();
+      if (me == null) {
+        await _db.insertPerson(PeopleCompanion.insert(
+          id: const Uuid().v4(),
+          displayName: name,
+          isCurrentUser: const Value(true),
+          userId: Value(uid),
+          createdAt: now,
+          updatedAt: now,
+        ));
+      } else {
+        // Others will see this name, and "You" means nothing on their phone.
+        final rename = me.displayName.trim().toLowerCase() == 'you';
+        await (_db.update(_db.people)..where((t) => t.id.equals(me.id))).write(PeopleCompanion(
+          userId: Value(uid),
+          displayName: rename ? Value(name) : const Value.absent(),
+          updatedAt: Value(now),
+        ));
+      }
+    });
+  }
+
+  static String _nameFromEmail(String? email) {
+    final local = (email ?? '').split('@').first.trim();
+    if (local.isEmpty) return 'Me';
+    return local[0].toUpperCase() + local.substring(1);
+  }
+
+  /// profiles.person_id must point at this user's own people row (RLS requires
+  /// that row to exist on the server, hence after the people push).
+  Future<void> _linkProfile(String uid) async {
+    final me = await _db.getCurrentUserOnce();
+    if (me == null || me.userId != uid) return;
+    if (_prefs.getString(_profilePersonKey) == me.id) return;
+    await _api.setProfilePerson(me.id);
+    await _prefs.setString(_profilePersonKey, me.id);
+  }
+
+  // ---- push ----------------------------------------------------------------
+
+  Future<void> _push(SyncTableSpec spec, String uid) async {
+    final since = _prefs.getInt(_pushedKey(spec.name)) ?? 0;
+    final rows = await _db
+        .customSelect('SELECT * FROM ${spec.sql} WHERE updated_at >= ? ORDER BY updated_at',
+            variables: [Variable.withInt(since)])
+        .get();
+    for (var i = 0; i < rows.length; i += pushBatchSize) {
+      final batch = rows.skip(i).take(pushBatchSize).toList();
+      await _api.upsert(spec.name, [for (final r in batch) toRemote(spec, r.data, myUid: uid)]);
+      await _prefs.setInt(_pushedKey(spec.name), batch.last.read<int>('updated_at'));
+    }
+  }
+
+  // ---- pull ----------------------------------------------------------------
+
+  static String _norm(String ts) => DateTime.parse(ts).toUtc().toIso8601String();
+
+  Future<void> _pull(SyncTableSpec spec, String uid) async {
+    final saved = _prefs.getString(_pullKey(spec.name));
+    var maxTs = saved;
+    PullCursor? cursor = saved == null
+        ? null
+        : PullCursor(DateTime.parse(saved).toUtc().subtract(pullOverlap).toIso8601String());
+    while (true) {
+      final rows = await _api.pull(spec.name,
+          keyColumns: spec.keyColumns, cursor: cursor, limit: pullPageSize);
+      if (rows.isEmpty) break;
+      await _apply(spec, rows, uid);
+      final last = rows.last;
+      final lastTs = _norm('${last['updated_at']}');
+      if (maxTs == null || DateTime.parse(lastTs).isAfter(DateTime.parse(maxTs))) {
+        maxTs = lastTs;
+        await _prefs.setString(_pullKey(spec.name), lastTs);
+      }
+      if (rows.length < pullPageSize) break;
+      cursor = PullCursor(lastTs, remoteKey(spec, last));
+    }
+  }
+
+  /// Insert or update only when the remote edit is newer than the local row.
+  Future<void> _apply(SyncTableSpec spec, List<Map<String, dynamic>> rows, String uid) async {
+    final cols = spec.columns;
+    final updates = [
+      for (final c in cols)
+        if (!spec.keyColumns.contains(c)) '$c = excluded.$c',
+    ];
+    final sql = 'INSERT INTO ${spec.sql} (${cols.join(', ')}) '
+        'VALUES (${List.filled(cols.length, '?').join(', ')}) '
+        'ON CONFLICT(${spec.keyColumns.join(', ')}) DO UPDATE SET ${updates.join(', ')} '
+        'WHERE excluded.updated_at > ${spec.sql}.updated_at';
+    _applying = true;
+    var changed = 0;
+    try {
+      await _db.transaction(() async {
+        String? myPersonId;
+        for (final r in rows) {
+          changed += await _db.customUpdate(
+            sql,
+            variables: [for (final v in fromRemote(spec, r)) Variable<Object>(v)],
+            updateKind: UpdateKind.insert,
+          );
+          if (spec.name == 'people' && r['user_id'] == uid && r['deleted_at'] == null) {
+            myPersonId = r['id'] as String;
+          }
+        }
+        // isCurrentUser is per device: the row linked to my uid is "me".
+        if (myPersonId != null) {
+          changed += await _db.customUpdate(
+            'UPDATE people SET is_current_user = (id = ?) WHERE is_current_user != (id = ?)',
+            variables: [Variable.withString(myPersonId), Variable.withString(myPersonId)],
+            updateKind: UpdateKind.update,
+          );
+        }
+      });
+      if (changed > 0) _db.notifyUpdates({TableUpdate(spec.name)});
+    } finally {
+      // Let drift deliver the notification above before sync's own writes count again.
+      await Future<void>.delayed(Duration.zero);
+      _applying = false;
+    }
+  }
+
+  // ---- maintenance ---------------------------------------------------------
+
+  Future<void> _clearCursors() async {
+    for (final spec in syncTables) {
+      await _prefs.remove(_pushedKey(spec.name));
+      await _prefs.remove(_pullKey(spec.name));
+    }
+    await _prefs.remove(_profilePersonKey);
+  }
+
+  /// Account tile "Full resync": push everything again, pull everything again.
+  /// Safe because pushes are idempotent and pulls are last-write-wins.
+  Future<void> fullResync() async {
+    await _clearCursors();
+    await syncNow();
+  }
+
+  /// Sign-out: local data stays, cursors reset, synced uid is kept so a
+  /// different account on this phone is noticed.
+  Future<void> onSignedOut() => _clearCursors();
+
+  /// Wipes this phone's data and syncs from scratch (after a needsErase error).
+  Future<void> eraseLocalAndSync() async {
+    await _db.clearDatabase();
+    await _clearCursors();
+    await _prefs.remove(_uidKey);
+    await _prefs.remove(sampleMarkerKey);
+    await syncNow();
+  }
+
+  // ---- invites -------------------------------------------------------------
+
+  Future<InvitePreview> previewInvite(String code) => _api.previewGroup(code);
+
+  /// True when the local "You" has no data, so it can be swapped for a contact
+  /// the group owner already created ("I am Bob").
+  Future<bool> canClaimContact() => _isDisposableLocal();
+
+  /// Joins the group behind [code]. With [claimPersonId] the caller becomes that
+  /// existing contact (only valid when [canClaimContact]); otherwise the caller's
+  /// own person is added. Returns the group id once it is pulled onto this phone.
+  Future<String> joinGroup(String code, {String? claimPersonId}) async {
+    // The account (own person, profile link) must exist before the RPC.
+    if (_prefs.getString(_uidKey) != _api.userId) {
+      await syncNow();
+      if (status.phase != SyncPhase.idle) {
+        throw RemoteException(RemoteFailure.other, status.message ?? 'sync failed');
+      }
+    }
+    final me = await _db.getCurrentUserOnce();
+    if (me == null) throw const RemoteException(RemoteFailure.other, 'no local person');
+    final String groupId;
+    if (claimPersonId != null && claimPersonId != me.id) {
+      groupId = await _api.joinGroup(code, claimPersonId, null);
+      await _api.setProfilePerson(claimPersonId);
+      await _prefs.setString(_profilePersonKey, claimPersonId);
+      // The old empty "You" is replaced by the claimed contact (tombstone, pushed next).
+      await _db.softDeletePerson(me.id, _now());
+      await _db.customStatement('UPDATE people SET is_current_user = 0 WHERE id = ?', [me.id]);
+    } else {
+      groupId = await _api.joinGroup(code, me.id, me.displayName);
+    }
+    await syncNow();
+    return groupId;
+  }
+}

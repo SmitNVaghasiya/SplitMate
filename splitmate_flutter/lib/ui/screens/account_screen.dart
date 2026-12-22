@@ -4,10 +4,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 
+import '../../data/sync/sync_service.dart' show SyncPhase, SyncStatus;
+import '../../providers/auth_providers.dart';
 import '../../providers/providers.dart';
+import '../../providers/settings_providers.dart';
 import '../router.dart';
 import '../theme/tokens.dart';
+import 'account_currency_screen.dart' show currencyNames;
+import 'account_theme_screen.dart' show themeModeLabels;
 import '../widgets/shared_widgets.dart';
 
 class AccountScreen extends ConsumerStatefulWidget {
@@ -52,6 +58,32 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       popOnSuccess: false,
     );
     if (mounted) context.go(Routes.groups);
+  }
+
+  Future<bool> _confirm(String title, String body, String action, {bool danger = false}) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => _InfoDialog(
+        title: title,
+        body: [_DialogText(body)],
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            style: TextButton.styleFrom(foregroundColor: dialogContext.tokens.text2),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: danger
+                ? FilledButton.styleFrom(
+                    backgroundColor: dialogContext.tokens.dangerSolid, foregroundColor: SplitTokens.onDangerSolid)
+                : null,
+            child: Text(action),
+          ),
+        ],
+      ),
+    );
+    return ok == true;
   }
 
   void _showFaqDialog() {
@@ -115,20 +147,24 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         children: [
           const _ProfileHeader(),
           const SizedBox(height: 28),
+          if (ref.watch(supabaseReadyProvider)) ...[
+            _SyncSection(onConfirm: _confirm),
+            const SizedBox(height: 28),
+          ],
           _SettingsGroup(
             label: 'Preferences',
             children: [
               _SettingTile(
                 icon: Icons.currency_rupee,
                 title: 'Currency',
-                subtitle: 'Indian Rupee (₹)',
-                onTap: () {},
+                subtitle: '${currencyNames[ref.watch(currencySymbolProvider)]} (${ref.watch(currencySymbolProvider)})',
+                onTap: () => context.push(Routes.accountCurrency),
               ),
               _SettingTile(
                 icon: Icons.dark_mode_outlined,
                 title: 'Theme',
-                subtitle: 'Follows system (light & dark)',
-                onTap: () {},
+                subtitle: themeModeLabels[ref.watch(themeModeProvider)]!,
+                onTap: () => context.push(Routes.accountTheme),
               ),
             ],
           ),
@@ -136,6 +172,12 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
           _SettingsGroup(
             label: 'Data & testing',
             children: [
+              _SettingTile(
+                icon: Icons.ios_share,
+                title: 'Export',
+                subtitle: 'Share expenses as CSV or PDF',
+                onTap: () => context.push(Routes.export()),
+              ),
               _SettingTile(
                 icon: Icons.restart_alt,
                 title: 'Reset to sample data',
@@ -170,6 +212,106 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         ],
       ),
     );
+  }
+}
+
+/// Sign in / sync status. Only built when Supabase is configured (offline mode hides it).
+class _SyncSection extends ConsumerWidget {
+  const _SyncSection({required this.onConfirm});
+
+  final Future<bool> Function(String title, String body, String action, {bool danger}) onConfirm;
+
+  static String statusText(SyncStatus? s) {
+    if (s == null) return 'Not synced yet';
+    switch (s.phase) {
+      case SyncPhase.syncing:
+        return 'Syncing...';
+      case SyncPhase.offline:
+      case SyncPhase.error:
+        return s.message ?? "Couldn't sync";
+      case SyncPhase.idle:
+        final at = s.lastSyncedAt;
+        return at == null ? 'Tap to sync' : 'Up to date. Last synced ${DateFormat('d MMM, h:mm a').format(at)}';
+    }
+  }
+
+  /// Pushes pending changes first; asks for a second confirmation when they could not be sent.
+  Future<void> _signOut(BuildContext context, WidgetRef ref) async {
+    final actions = ref.read(authActionsProvider);
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const PopScope(canPop: false, child: Center(child: CircularProgressIndicator())),
+    );
+    final synced = await actions.pushPending();
+    if (!context.mounted) return;
+    Navigator.of(context, rootNavigator: true).pop();
+    final ok = synced
+        ? await onConfirm('Sign out?', 'Everything is synced. Your data stays on this phone. Sign in again to keep syncing.', 'Sign out')
+        : await onConfirm(
+            "Some changes haven't synced",
+            'They are saved on this phone and upload when you sign in with this same account again. '
+            "If you sign in with a different account, this phone's data must be erased and those changes are lost.",
+            'Sign out anyway',
+            danger: true,
+          );
+    if (ok) await actions.signOut();
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final email = ref.watch(signedInEmailProvider);
+    final signedIn = ref.watch(signedInUidProvider) != null;
+    if (!signedIn) {
+      return _SettingsGroup(label: 'Sync', children: [
+        _SettingTile(
+          icon: Icons.login,
+          title: 'Sign in',
+          subtitle: 'Share groups and keep expenses in sync with friends',
+          onTap: () => context.push(Routes.login),
+        ),
+      ]);
+    }
+    final service = ref.watch(syncServiceProvider);
+    final status = ref.watch(syncStatusProvider).value;
+    return _SettingsGroup(label: 'Sync', children: [
+      _SettingTile(icon: Icons.account_circle_outlined, title: 'Signed in', subtitle: email ?? 'Your account'),
+      _SettingTile(
+        icon: Icons.sync,
+        title: 'Sync now',
+        subtitle: statusText(status),
+        onTap: status?.phase == SyncPhase.syncing ? null : () => service?.syncNow(),
+      ),
+      if (status?.needsErase == true)
+        _SettingTile(
+          icon: Icons.delete_sweep_outlined,
+          title: "Erase this phone's data",
+          subtitle: 'Then download the data of this account',
+          onTap: () async {
+            if (await onConfirm(
+              "Erase this phone's data?",
+              'Everything on this phone is permanently deleted, including any changes that have not synced yet. '
+              'It is then replaced by the data of the signed-in account. This cannot be undone.',
+              'Erase',
+              danger: true,
+            )) {
+              service?.eraseLocalAndSync();
+            }
+          },
+        ),
+      _SettingTile(
+        icon: Icons.cloud_sync_outlined,
+        title: 'Full resync',
+        subtitle: 'Send and download everything again',
+        onTap: () => service?.fullResync(),
+      ),
+      _SettingTile(
+        icon: Icons.logout,
+        title: 'Sign out',
+        subtitle: 'Data stays on this phone',
+        onTap: () => _signOut(context, ref),
+      ),
+    ]);
   }
 }
 
@@ -278,7 +420,7 @@ class _ProfileHeader extends StatelessWidget {
                 Text('You', style: text.titleMedium!.copyWith(fontWeight: FontWeight.w600)),
                 const SizedBox(height: 4),
                 Text(
-                  'Primary account · INR (₹)',
+                  'Primary account · $currencySymbol',
                   style: text.bodySmall!.copyWith(color: t.text2),
                 ),
               ],

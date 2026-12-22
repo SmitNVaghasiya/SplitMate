@@ -50,10 +50,20 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
           title: 'Groups',
           actions: [
             IconButton(
+              tooltip: 'Search groups',
               onPressed: () => setState(() => _searchActive = !_searchActive),
-              icon: Icon(Icons.search, color: _searchActive ? tokens.brand : tokens.text2),
+              icon: Icon(
+                Icons.search,
+                color: _searchActive ? tokens.brand : tokens.text2,
+              ),
             ),
             IconButton(
+              tooltip: 'Join a group',
+              onPressed: () => context.push(Routes.joinGroup()),
+              icon: Icon(Icons.qr_code_scanner, color: tokens.text2),
+            ),
+            IconButton(
+              tooltip: 'Create group',
               onPressed: () => context.push(Routes.createGroup),
               icon: Icon(Icons.group_add, color: tokens.brand),
             ),
@@ -63,10 +73,14 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
       floatingActionButton: const AddExpenseFab(),
       backgroundColor: tokens.bg,
       body: groupsAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(child: Text('Failed to load: $error')),
+        loading: () => const LoadingView(),
+        error: (_, _) => ErrorView(
+          message: "Couldn't load your groups.",
+          onRetry: () => ref.invalidate(groupsProvider),
+        ),
         data: (allGroups) {
-          final nonGroupSummary = nonGroupAsync.asData?.value ?? NonGroupSummary.empty;
+          final nonGroupSummary =
+              nonGroupAsync.asData?.value ?? NonGroupSummary.empty;
 
           final query = _searchQuery.trim().toLowerCase();
           final matchesQuery = query.isEmpty
@@ -74,7 +88,11 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
               : (String name) => name.toLowerCase().contains(query);
 
           final visibleGroups = allGroups
-              .where((g) => matchesQuery(g.name) && groupFilterMatches(_filter, g.userNetBalance))
+              .where(
+                (g) =>
+                    matchesQuery(g.name) &&
+                    groupFilterMatches(_filter, g.userNetBalance),
+              )
               .toList();
 
           final active = <Group>[];
@@ -83,7 +101,7 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
           final now = DateTime.now().millisecondsSinceEpoch;
 
           for (final g in visibleGroups) {
-            final settled = g.userNetBalance.abs() <= 0.01;
+            final settled = g.userNetBalance.abs() == 0;
             final lastActivity = g.lastActivityMillis ?? g.createdAt;
             if (!settled) {
               active.add(g);
@@ -95,97 +113,184 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
           }
 
           int byActivityDesc(Group a, Group b) =>
-              (b.lastActivityMillis ?? b.createdAt).compareTo(a.lastActivityMillis ?? a.createdAt);
+              (b.lastActivityMillis ?? b.createdAt).compareTo(
+                a.lastActivityMillis ?? a.createdAt,
+              );
           active.sort(byActivityDesc);
           settledRecent.sort(byActivityDesc);
           settledHidden.sort(byActivityDesc);
 
           final nonGroupVisible =
-              matchesQuery('Non-group expenses') && groupFilterMatches(_filter, nonGroupSummary.userNetBalance);
+              matchesQuery('Non-group expenses') &&
+              groupFilterMatches(_filter, nonGroupSummary.userNetBalance);
 
           final noGroupsAtAll = allGroups.isEmpty;
-          final nothingMatches = !noGroupsAtAll && active.isEmpty && settledRecent.isEmpty && settledHidden.isEmpty;
+          final nothingMatches =
+              !noGroupsAtAll &&
+              active.isEmpty &&
+              settledRecent.isEmpty &&
+              settledHidden.isEmpty;
 
           return Column(
             children: [
               if (_searchActive)
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
                   child: TextField(
                     onChanged: (value) => setState(() => _searchQuery = value),
-                    decoration: const InputDecoration(hintText: 'Search groups...'),
+                    decoration: const InputDecoration(
+                      hintText: 'Search groups...',
+                    ),
                   ),
                 ),
               Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                  children: [
-                    CompactGroupsSummaryRow(
-                      owedToUser: active.fold(0.0, (sum, g) => sum + (g.userNetBalance > 0 ? g.userNetBalance : 0)) +
-                          settledRecent.fold(0.0, (sum, g) => sum + (g.userNetBalance > 0 ? g.userNetBalance : 0)) +
-                          settledHidden.fold(0.0, (sum, g) => sum + (g.userNetBalance > 0 ? g.userNetBalance : 0)) +
-                          (nonGroupSummary.userNetBalance > 0 ? nonGroupSummary.userNetBalance : 0),
-                      userOwes: allGroups.fold(0.0, (sum, g) => sum + (g.userNetBalance < 0 ? -g.userNetBalance : 0)) +
-                          (nonGroupSummary.userNetBalance < 0 ? -nonGroupSummary.userNetBalance : 0),
-                      filterActive: _filter != GroupFilter.all,
-                      onFilterTap: _openFilterSheet,
+                child: SyncRefresh(
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 4,
                     ),
-                    if (noGroupsAtAll)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 32),
-                        child: Column(
-                          children: [
-                            Text('No groups yet', style: text.titleMedium!.copyWith(color: tokens.text)),
-                            const SizedBox(height: 6),
-                            Text(
-                              'Create a group to start splitting shared expenses.',
-                              style: text.bodyMedium!.copyWith(color: tokens.text2),
-                              textAlign: TextAlign.center,
+                    children: [
+                      CompactGroupsSummaryRow(
+                        owedToUser:
+                            active.fold<int>(
+                              0,
+                              (sum, g) =>
+                                  sum +
+                                  (g.userNetBalance > 0 ? g.userNetBalance : 0),
+                            ) +
+                            settledRecent.fold<int>(
+                              0,
+                              (sum, g) =>
+                                  sum +
+                                  (g.userNetBalance > 0 ? g.userNetBalance : 0),
+                            ) +
+                            settledHidden.fold<int>(
+                              0,
+                              (sum, g) =>
+                                  sum +
+                                  (g.userNetBalance > 0 ? g.userNetBalance : 0),
+                            ) +
+                            (nonGroupSummary.userNetBalance > 0
+                                ? nonGroupSummary.userNetBalance
+                                : 0),
+                        userOwes:
+                            allGroups.fold<int>(
+                              0,
+                              (sum, g) =>
+                                  sum +
+                                  (g.userNetBalance < 0
+                                      ? -g.userNetBalance
+                                      : 0),
+                            ) +
+                            (nonGroupSummary.userNetBalance < 0
+                                ? -nonGroupSummary.userNetBalance
+                                : 0),
+                        filterActive: _filter != GroupFilter.all,
+                        onFilterTap: _openFilterSheet,
+                      ),
+                      if (noGroupsAtAll)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 24),
+                          child: EmptyView(
+                            icon: Icons.group_outlined,
+                            title: 'No groups yet',
+                            message:
+                                'Create a group to start splitting shared expenses.',
+                          ),
+                        )
+                      else if (nothingMatches)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 24),
+                          child: EmptyView(
+                            icon: Icons.search_off,
+                            title: 'No matching groups',
+                          ),
+                        )
+                      else ...[
+                        for (final group in active)
+                          GroupRow(
+                            group: group,
+                            onTap: () =>
+                                context.push(Routes.groupDetail(group.id)),
+                          ),
+                        for (final group in settledRecent)
+                          GroupRow(
+                            group: group,
+                            onTap: () =>
+                                context.push(Routes.groupDetail(group.id)),
+                          ),
+                      ],
+                      if (nonGroupAsync.hasError)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  "Couldn't load non-group expenses.",
+                                  style: text.bodySmall!.copyWith(
+                                    color: tokens.danger,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () =>
+                                    ref.invalidate(nonGroupSummaryProvider),
+                                child: const Text('Retry'),
+                              ),
+                            ],
+                          ),
+                        )
+                      else if (nonGroupVisible)
+                        NonGroupRow(
+                          summary: nonGroupSummary,
+                          onTap: () => context.push(Routes.nonGroup),
+                        ),
+                      if (settledHidden.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        OutlinedButton(
+                          onPressed: () => setState(
+                            () => _showHiddenSettled = !_showHiddenSettled,
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: tokens.text2,
+                            side: BorderSide(color: tokens.border),
+                          ),
+                          child: Text(
+                            _showHiddenSettled
+                                ? 'Hide settled-up groups'
+                                : 'Show ${settledHidden.length} settled-up groups',
+                          ),
+                        ),
+                        if (_showHiddenSettled)
+                          for (final group in settledHidden)
+                            GroupRow(
+                              group: group,
+                              onTap: () =>
+                                  context.push(Routes.groupDetail(group.id)),
                             ),
-                          ],
-                        ),
-                      )
-                    else if (nothingMatches)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 32),
-                        child: Text('No matching groups', style: text.titleMedium!.copyWith(color: tokens.text)),
-                      )
-                    else ...[
-                      for (final group in active)
-                        GroupRow(group: group, onTap: () => context.push(Routes.groupDetail(group.id))),
-                      for (final group in settledRecent)
-                        GroupRow(group: group, onTap: () => context.push(Routes.groupDetail(group.id))),
-                    ],
-                    if (nonGroupVisible)
-                      NonGroupRow(summary: nonGroupSummary, onTap: () => context.push(Routes.nonGroup)),
-                    if (settledHidden.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      OutlinedButton(
-                        onPressed: () => setState(() => _showHiddenSettled = !_showHiddenSettled),
+                      ],
+                      const SizedBox(height: 16),
+                      OutlinedButton.icon(
+                        onPressed: () => context.push(Routes.createGroup),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: tokens.text2,
-                          side: BorderSide(color: tokens.border),
+                          foregroundColor: tokens.brand,
+                          side: BorderSide(color: tokens.brand),
                         ),
-                        child: Text(_showHiddenSettled
-                            ? 'Hide settled-up groups'
-                            : 'Show ${settledHidden.length} settled-up groups'),
+                        icon: const Icon(Icons.group_add),
+                        label: const Text(
+                          'Start a new group',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
                       ),
-                      if (_showHiddenSettled)
-                        for (final group in settledHidden)
-                          GroupRow(group: group, onTap: () => context.push(Routes.groupDetail(group.id))),
+                      const SizedBox(height: fabClearance),
                     ],
-                    const SizedBox(height: 16),
-                    OutlinedButton.icon(
-                      onPressed: () => context.push(Routes.createGroup),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: tokens.brand,
-                        side: BorderSide(color: tokens.brand),
-                      ),
-                      icon: const Icon(Icons.group_add),
-                      label: const Text('Start a new group', style: TextStyle(fontWeight: FontWeight.w600)),
-                    ),
-                    const SizedBox(height: 96),
-                  ],
+                  ),
                 ),
               ),
             ],

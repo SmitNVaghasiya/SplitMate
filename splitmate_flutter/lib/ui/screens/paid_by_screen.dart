@@ -13,7 +13,7 @@ class PaidByResult {
   const PaidByResult.multiple(this.paidAmounts) : payerId = null;
 
   final String? payerId;
-  final Map<String, double> paidAmounts;
+  final Map<String, int> paidAmounts; // paise
 }
 
 class PaidByScreen extends StatelessWidget {
@@ -26,9 +26,9 @@ class PaidByScreen extends StatelessWidget {
   });
 
   final List<Person> people;
-  final double totalAmount;
+  final int totalAmount; // paise
   final String currentSinglePayerId;
-  final Map<String, double> currentPaidAmounts;
+  final Map<String, int> currentPaidAmounts;
 
   @override
   Widget build(BuildContext context) {
@@ -42,7 +42,7 @@ class PaidByScreen extends StatelessWidget {
           children: [
             _header(context, textTheme, title: 'Choose payer', showCheck: false),
             SizedBox(
-              height: 92,
+              height: 100,
               child: ListView.separated(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 scrollDirection: Axis.horizontal,
@@ -50,20 +50,29 @@ class PaidByScreen extends StatelessWidget {
                 separatorBuilder: (_, _) => const SizedBox(width: 12),
                 itemBuilder: (context, index) {
                   final person = people[index];
-                  return GestureDetector(
-                    onTap: () => Navigator.of(context).pop(PaidByResult.single(person.id)),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        UserAvatar.person(person),
-                        const SizedBox(height: 4),
-                        Text(
-                          person.isCurrentUser ? 'You' : person.displayName,
-                          style: TextStyle(color: tokens.text2, fontSize: 11),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                  final name = person.isCurrentUser ? 'You' : person.displayName;
+                  return Semantics(
+                    button: true,
+                    label: 'Paid by $name',
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => Navigator.of(context).pop(PaidByResult.single(person.id)),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minWidth: 56, maxWidth: 80),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            UserAvatar.person(person),
+                            const SizedBox(height: 4),
+                            Text(
+                              name,
+                              style: TextStyle(color: tokens.text2, fontSize: 11),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   );
                 },
@@ -119,14 +128,19 @@ Widget _header(BuildContext context, TextTheme textTheme, {required String title
         children: [
           IconButton(
             onPressed: () => Navigator.of(context).pop(),
+            tooltip: 'Back',
             icon: Icon(Icons.arrow_back, color: tokens.text),
           ),
           Expanded(
-            child: Text(title, style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: tokens.text)),
+            child: Text(title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: tokens.text)),
           ),
           if (showCheck)
             IconButton(
               onPressed: checkEnabled ? onCheck : null,
+              tooltip: 'Done',
               icon: Icon(Icons.check, color: checkEnabled ? tokens.brand : tokens.text3),
             ),
         ],
@@ -143,8 +157,8 @@ class _EnterPaidAmountsScreen extends StatefulWidget {
   });
 
   final List<Person> people;
-  final double totalAmount;
-  final Map<String, double> initialPaidAmounts;
+  final int totalAmount;
+  final Map<String, int> initialPaidAmounts;
 
   @override
   State<_EnterPaidAmountsScreen> createState() => _EnterPaidAmountsScreenState();
@@ -156,7 +170,7 @@ class _EnterPaidAmountsScreenState extends State<_EnterPaidAmountsScreen> {
   TextEditingController _controllerFor(String personId) {
     return _controllers.putIfAbsent(personId, () {
       final initial = widget.initialPaidAmounts[personId];
-      final controller = TextEditingController(text: initial != null && initial > 0 ? initial.toStringAsFixed(2) : '');
+      final controller = TextEditingController(text: initial != null && initial > 0 ? paiseToInputText(initial) : '');
       controller.addListener(() => setState(() {}));
       return controller;
     });
@@ -170,11 +184,15 @@ class _EnterPaidAmountsScreenState extends State<_EnterPaidAmountsScreen> {
     super.dispose();
   }
 
-  double get _paidTotal => widget.people.fold(0.0, (sum, p) => sum + (double.tryParse(_controllerFor(p.id).text) ?? 0.0));
+  int _paidBy(String personId) => parsePaise(_controllerFor(personId).text) ?? 0;
 
-  double get _remaining => BalanceEngine.roundToTwoDecimals(widget.totalAmount - _paidTotal);
+  Map<String, int> get _paidAmounts => {for (final p in widget.people) p.id: _paidBy(p.id)};
 
-  bool get _isValid => _remaining.abs() < 0.01;
+  int get _remaining => BalanceEngine.validateExactSplit(widget.totalAmount, _paidAmounts);
+
+  int get _paidTotal => widget.totalAmount - _remaining;
+
+  bool get _isValid => _remaining == 0;
 
   @override
   Widget build(BuildContext context) {
@@ -194,36 +212,50 @@ class _EnterPaidAmountsScreenState extends State<_EnterPaidAmountsScreen> {
               onCheck: () {
                 final paidAmounts = {
                   for (final p in widget.people)
-                    if ((double.tryParse(_controllerFor(p.id).text) ?? 0.0) > 0) p.id: double.parse(_controllerFor(p.id).text),
+                    if (_paidBy(p.id) > 0) p.id: _paidBy(p.id),
                 };
                 Navigator.of(context).pop(PaidByResult.multiple(paidAmounts));
               },
             ),
             Expanded(
               child: ListView(
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                 children: [
                   for (final person in widget.people)
-                    ListTile(
-                      leading: UserAvatar.person(person),
-                      title: Text(
-                        person.isCurrentUser ? 'You' : person.displayName,
-                        style: TextStyle(color: tokens.text),
-                      ),
-                      trailing: SizedBox(
-                        width: 100,
-                        child: TextField(
-                          controller: _controllerFor(person.id),
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          textAlign: TextAlign.right,
-                          style: TextStyle(color: tokens.text, fontFeatures: const [FontFeature.tabularFigures()]),
-                          decoration: InputDecoration(
-                            prefixText: '₹ ',
-                            hintText: '0.00',
-                            isDense: true,
-                            enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: tokens.border)),
-                            focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: tokens.brand)),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                      child: Row(
+                        children: [
+                          UserAvatar.person(person),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Text(
+                              person.isCurrentUser ? 'You' : person.displayName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: tokens.text),
+                            ),
                           ),
-                        ),
+                          const SizedBox(width: 12),
+                          SizedBox(
+                            width: 128,
+                            child: TextField(
+                              controller: _controllerFor(person.id),
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              inputFormatters: [AmountInputFormatter()],
+                              textAlign: TextAlign.right,
+                              style: TextStyle(color: tokens.text, fontFeatures: const [FontFeature.tabularFigures()]),
+                              decoration: InputDecoration(
+                                prefixText: '$currencySymbol ',
+                                hintText: '0.00',
+                                isDense: true,
+                                constraints: const BoxConstraints(minHeight: 48),
+                                enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: tokens.border)),
+                                focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: tokens.brand)),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                 ],
@@ -231,12 +263,13 @@ class _EnterPaidAmountsScreenState extends State<_EnterPaidAmountsScreen> {
             ),
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 16),
+              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
               color: tokens.surface,
               child: Column(
                 children: [
                   Text(
-                    '₹${formatCurrency(_paidTotal)} of ₹${formatCurrency(widget.totalAmount)}',
+                    '${money(_paidTotal)} of ${money(widget.totalAmount)}',
+                    textAlign: TextAlign.center,
                     style: textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                       color: tokens.text,
@@ -246,8 +279,9 @@ class _EnterPaidAmountsScreenState extends State<_EnterPaidAmountsScreen> {
                   const SizedBox(height: 4),
                   Text(
                     _isValid
-                        ? '₹${formatCurrency(_remaining.abs())} left'
-                        : '₹${formatCurrency(_remaining.abs())} left — not fully assigned',
+                        ? '${money(_remaining)} left'
+                        : '${money(_remaining)} left — not fully assigned',
+                    textAlign: TextAlign.center,
                     style: textTheme.bodySmall?.copyWith(color: _isValid ? tokens.brand : tokens.danger),
                   ),
                 ],

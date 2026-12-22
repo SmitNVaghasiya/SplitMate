@@ -5,18 +5,31 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../domain/group_invite.dart' show inviteHost, inviteScheme;
+import 'screens/account_currency_screen.dart';
 import 'screens/account_screen.dart';
+import 'screens/account_theme_screen.dart';
 import 'screens/activity_screen.dart';
 import 'screens/add_expense_screen.dart';
 import 'screens/add_money_screen.dart';
+import 'screens/balances_screen.dart';
 import 'screens/create_group_screen.dart';
+import 'screens/edit_settlement_screen.dart';
 import 'screens/expense_detail_screen.dart';
+import 'screens/export_screen.dart';
 import 'screens/friend_detail_screen.dart';
 import 'screens/friends_screen.dart';
+import 'screens/group_add_member_screen.dart';
 import 'screens/group_detail_screen.dart';
+import 'screens/group_invite_screen.dart';
+import 'screens/group_settings_screen.dart';
 import 'screens/groups_screen.dart';
+import 'screens/join_group_screen.dart';
+import 'screens/login_screen.dart';
 import 'screens/non_group_screen.dart';
+import 'screens/search_screen.dart';
 import 'screens/settle_up_screen.dart';
+import 'screens/settlement_history_screen.dart';
 import 'widgets/shared_widgets.dart';
 
 abstract final class Routes {
@@ -26,8 +39,34 @@ abstract final class Routes {
   static const account = '/account';
   static const createGroup = '/create-group';
   static const nonGroup = '/non-group';
+  static const search = '/search';
+  static const accountTheme = '/account/theme';
+  static const accountCurrency = '/account/currency';
+  static const login = '/login';
+
+  // payload = the d= value of an invite link; null opens the scanner.
+  static String joinGroup({String? payload}) =>
+      Uri(path: '/join', queryParameters: {'d': ?payload}).toString();
+
+  static String export({String? groupId}) =>
+      Uri(path: '/export', queryParameters: {'groupId': ?groupId}).toString();
 
   static String groupDetail(String groupId) => '/group/$groupId';
+  static String groupSettings(String groupId) => '/group/$groupId/settings';
+  static String groupAddMember(String groupId) => '/group/$groupId/add-member';
+  static String groupInvite(String groupId) => '/group/$groupId/invite';
+  static String groupBalances(String groupId) => '/group/$groupId/balances';
+  static String editSettlement(String settlementId) => '/settlement/$settlementId/edit';
+
+  // No arguments = all payments; groupId or friendId narrows the list.
+  static String settlementHistory({String? groupId, String? friendId}) => Uri(
+        path: '/settlements',
+        queryParameters: {
+          'groupId': ?groupId,
+          'friendId': ?friendId,
+        },
+      ).toString();
+
   static String friendDetail(String friendId) => '/friend/$friendId';
   static String expenseDetail(String expenseId) => '/expense/$expenseId';
   static String editExpense(String expenseId) => '/expense/$expenseId/edit';
@@ -44,7 +83,7 @@ abstract final class Routes {
   static String settleUp({
     required String friendId,
     String? groupId,
-    double defaultAmount = 0,
+    int defaultAmount = 0,
     bool isFriendOwesUser = false,
   }) =>
       Uri(
@@ -59,6 +98,14 @@ abstract final class Routes {
 
 final appRouter = GoRouter(
   initialLocation: Routes.groups,
+  // splitmate://join?d=... arrives with host 'join' and an empty path.
+  redirect: (context, state) {
+    final uri = state.uri;
+    if (uri.scheme == inviteScheme && uri.host == inviteHost) {
+      return Routes.joinGroup(payload: uri.queryParameters['d']);
+    }
+    return null;
+  },
   routes: [
     StatefulShellRoute.indexedStack(
       builder: (context, state, shell) => _TabShell(shell: shell),
@@ -72,9 +119,50 @@ final appRouter = GoRouter(
     GoRoute(path: Routes.createGroup, builder: (_, _) => const CreateGroupScreen()),
     GoRoute(path: Routes.nonGroup, builder: (_, _) => const NonGroupScreen()),
     GoRoute(
+      path: '/join',
+      builder: (_, state) => JoinGroupScreen(payload: state.uri.queryParameters['d']),
+    ),
+    GoRoute(
       path: '/group/:groupId',
       builder: (_, state) => GroupDetailScreen(groupId: state.pathParameters['groupId']!),
+      routes: [
+        GoRoute(
+          path: 'settings',
+          builder: (_, state) => GroupSettingsScreen(groupId: state.pathParameters['groupId']!),
+        ),
+        GoRoute(
+          path: 'add-member',
+          builder: (_, state) => GroupAddMemberScreen(groupId: state.pathParameters['groupId']!),
+        ),
+        GoRoute(
+          path: 'invite',
+          builder: (_, state) => GroupInviteScreen(groupId: state.pathParameters['groupId']!),
+        ),
+        GoRoute(
+          path: 'balances',
+          builder: (_, state) => BalancesScreen(groupId: state.pathParameters['groupId']!),
+        ),
+      ],
     ),
+    GoRoute(
+      path: '/settlements',
+      builder: (_, state) => SettlementHistoryScreen(
+        groupId: state.uri.queryParameters['groupId'],
+        friendId: state.uri.queryParameters['friendId'],
+      ),
+    ),
+    GoRoute(
+      path: '/settlement/:settlementId/edit',
+      builder: (_, state) => EditSettlementScreen(settlementId: state.pathParameters['settlementId']!),
+    ),
+    GoRoute(path: Routes.search, builder: (_, _) => const SearchScreen()),
+    GoRoute(
+      path: '/export',
+      builder: (_, state) => ExportScreen(groupId: state.uri.queryParameters['groupId']),
+    ),
+    GoRoute(path: Routes.login, builder: (_, _) => const LoginScreen()),
+    GoRoute(path: Routes.accountTheme, builder: (_, _) => const AccountThemeScreen()),
+    GoRoute(path: Routes.accountCurrency, builder: (_, _) => const AccountCurrencyScreen()),
     GoRoute(
       path: '/friend/:friendId',
       builder: (_, state) => FriendDetailScreen(friendId: state.pathParameters['friendId']!),
@@ -103,7 +191,7 @@ final appRouter = GoRouter(
         return SettleUpScreen(
           friendId: state.pathParameters['friendId']!,
           groupId: query['groupId'],
-          defaultAmount: double.tryParse(query['amount'] ?? '') ?? 0,
+          defaultAmount: int.tryParse(query['amount'] ?? '') ?? 0,
           isFriendOwesUser: query['owes'] == '1',
         );
       },

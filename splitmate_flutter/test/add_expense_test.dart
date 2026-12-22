@@ -22,6 +22,7 @@ PeopleCompanion _person(String id, String name, {bool isCurrent = false}) => Peo
       displayName: name,
       isCurrentUser: Value(isCurrent),
       createdAt: DateTime.now().millisecondsSinceEpoch,
+      updatedAt: DateTime.now().millisecondsSinceEpoch,
     );
 
 Widget _wrap(AppDatabase db, {String? preselectedGroupId}) {

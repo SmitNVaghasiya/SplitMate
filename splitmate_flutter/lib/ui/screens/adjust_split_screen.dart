@@ -3,6 +3,8 @@
 // BalanceEngine.computeShares; this file only renders/collects form input.
 // Pushed with a fullscreen MaterialPageRoute, not a go_router path (D30).
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../domain/balance_engine.dart';
@@ -22,10 +24,10 @@ class AdjustSplitResult {
 
   final String splitType;
   final List<String> participantIds;
-  final Map<String, double> exactAmounts;
+  final Map<String, int> exactAmounts; // paise
   final Map<String, double> percentages;
   final Map<String, double> shareUnits;
-  final Map<String, double> adjustments;
+  final Map<String, int> adjustments; // paise
 }
 
 class AdjustSplitScreen extends StatefulWidget {
@@ -42,13 +44,13 @@ class AdjustSplitScreen extends StatefulWidget {
   });
 
   final List<Person> people;
-  final double totalAmount;
+  final int totalAmount; // paise
   final String initialSplitType;
   final List<String> initialEqualParticipantIds;
-  final Map<String, double> initialExactAmounts;
+  final Map<String, int> initialExactAmounts;
   final Map<String, double> initialPercentages;
   final Map<String, double> initialShareUnits;
-  final Map<String, double> initialAdjustments;
+  final Map<String, int> initialAdjustments;
 
   @override
   State<AdjustSplitScreen> createState() => _AdjustSplitScreenState();
@@ -78,13 +80,14 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
         p.id: allChecked || widget.initialEqualParticipantIds.contains(p.id),
     };
     for (final p in widget.people) {
-      _exact(p.id).text = _fmt(widget.initialExactAmounts[p.id]);
+      _exact(p.id).text = _paiseText(widget.initialExactAmounts[p.id]);
       _percent(p.id).text = _fmt(widget.initialPercentages[p.id]);
       _shares(p.id).text = _fmtInt(widget.initialShareUnits[p.id]);
-      _adjust(p.id).text = _fmt(widget.initialAdjustments[p.id]);
+      _adjust(p.id).text = _paiseText(widget.initialAdjustments[p.id]);
     }
   }
 
+  String _paiseText(int? v) => (v == null || v == 0) ? '' : paiseToInputText(v);
   String _fmt(double? v) => (v == null || v == 0) ? '' : v.toStringAsFixed(2);
   String _fmtInt(double? v) => (v == null || v == 0) ? '' : v.toStringAsFixed(0);
 
@@ -102,10 +105,10 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
     super.dispose();
   }
 
-  Map<String, double> get _exactAmounts => {for (final p in widget.people) p.id: double.tryParse(_exact(p.id).text) ?? 0.0};
+  Map<String, int> get _exactAmounts => {for (final p in widget.people) p.id: parsePaise(_exact(p.id).text) ?? 0};
   Map<String, double> get _percentages => {for (final p in widget.people) p.id: double.tryParse(_percent(p.id).text) ?? 0.0};
   Map<String, double> get _shareUnits => {for (final p in widget.people) p.id: double.tryParse(_shares(p.id).text) ?? 0.0};
-  Map<String, double> get _adjustments => {for (final p in widget.people) p.id: double.tryParse(_adjust(p.id).text) ?? 0.0};
+  Map<String, int> get _adjustments => {for (final p in widget.people) p.id: parsePaise(_adjust(p.id).text) ?? 0};
 
   List<String> get _equalIds => widget.people.where((p) => _equalChecked[p.id] == true).map((p) => p.id).toList();
 
@@ -114,14 +117,14 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
       case 'EQUAL':
         return _equalIds.isNotEmpty;
       case 'EXACT':
-        return BalanceEngine.validateExactSplit(widget.totalAmount, _exactAmounts).abs() < 0.01;
+        return BalanceEngine.validateExactSplit(widget.totalAmount, _exactAmounts) == 0;
       case 'PERCENTAGE':
-        return BalanceEngine.validatePercentageSplit(_percentages).abs() < 0.01;
+        return _percentages.values.every((v) => v >= 0) && BalanceEngine.validatePercentageSplit(_percentages) == 0;
       case 'SHARES':
-        return _shareUnits.values.fold(0.0, (a, b) => a + b) > 0;
+        return _shareUnits.values.every((v) => v >= 0) && _shareUnits.values.fold(0.0, (a, b) => a + b) > 0;
       case 'ADJUSTMENT':
-        final sum = _adjustments.values.fold(0.0, (a, b) => a + b);
-        return sum <= widget.totalAmount + 0.01;
+        return _adjustments.values.every((v) => v >= 0) &&
+            BalanceEngine.validateExactSplit(widget.totalAmount, _adjustments) >= 0;
       default:
         return false;
     }
@@ -156,13 +159,18 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
                   children: [
                     IconButton(
                       onPressed: () => Navigator.of(context).pop(),
+                      tooltip: 'Back',
                       icon: Icon(Icons.arrow_back, color: tokens.text),
                     ),
                     Expanded(
-                      child: Text('Adjust split', style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+                      child: Text('Adjust split',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
                     ),
                     IconButton(
                       key: const Key('adjustSplitConfirm'),
+                      tooltip: 'Done',
                       onPressed: _isValid ? _confirm : null,
                       icon: Icon(Icons.check, color: _isValid ? tokens.brand : tokens.text3),
                     ),
@@ -213,7 +221,7 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
             ],
           ),
         ),
-        Expanded(child: ListView(children: rows)),
+        Expanded(child: ListView(keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag, children: rows)),
         Container(
           width: double.infinity,
           padding: const EdgeInsets.symmetric(vertical: 14),
@@ -226,7 +234,9 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
 
   Widget _equalTab(TextTheme textTheme) {
     final tokens = context.tokens;
-    final perPerson = _equalIds.isEmpty ? 0.0 : BalanceEngine.roundToTwoDecimals(widget.totalAmount / _equalIds.length);
+    // Shares differ by at most 1 paisa; show the base amount.
+    final equalShares = BalanceEngine.calculateEqualSplit(widget.totalAmount, _equalIds).values;
+    final perPerson = equalShares.isEmpty ? 0 : equalShares.reduce(math.min);
     final allChecked = widget.people.every((p) => _equalChecked[p.id] == true);
     return _tabScaffold(
       textTheme,
@@ -274,20 +284,16 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
 
   Widget _exactTab(TextTheme textTheme) {
     final tokens = context.tokens;
-    final assigned = _exactAmounts.values.fold(0.0, (a, b) => a + b);
     final remaining = BalanceEngine.validateExactSplit(widget.totalAmount, _exactAmounts);
-    final isBalanced = remaining.abs() < 0.01;
+    final assigned = widget.totalAmount - remaining;
+    final isBalanced = remaining == 0;
     return _tabScaffold(
       textTheme,
       title: 'Split unequally',
       hint: 'Enter the exact amount that each person owes.',
       rows: [
         for (final person in widget.people)
-          ListTile(
-            leading: UserAvatar.person(person),
-            title: Text(person.isCurrentUser ? 'You' : person.displayName),
-            trailing: SizedBox(width: 100, child: _moneyField(_exact(person.id))),
-          ),
+          _personRow(person, _moneyField(_exact(person.id)), 128),
       ],
       footer: Column(
         children: [
@@ -302,9 +308,9 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
 
   Widget _percentTab(TextTheme textTheme) {
     final tokens = context.tokens;
-    final totalPct = _percentages.values.fold(0.0, (a, b) => a + b);
     final remaining = BalanceEngine.validatePercentageSplit(_percentages);
-    final isBalanced = remaining.abs() < 0.01;
+    final totalPct = 100 - remaining;
+    final isBalanced = remaining == 0;
     final computed = BalanceEngine.computeShares(
       splitType: 'PERCENTAGE',
       totalAmount: widget.totalAmount,
@@ -317,13 +323,7 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
       hint: "Enter the percentage split that's fair for your situation.",
       rows: [
         for (final person in widget.people)
-          ListTile(
-            leading: UserAvatar.person(person),
-            title: Text(person.isCurrentUser ? 'You' : person.displayName),
-            subtitle: Text(money(computed[person.id] ?? 0.0),
-                style: TextStyle(color: tokens.text3, fontFeatures: const [FontFeature.tabularFigures()])),
-            trailing: SizedBox(width: 80, child: _moneyField(_percent(person.id), suffix: '%')),
-          ),
+          _personRow(person, _moneyField(_percent(person.id), suffix: '%'), 96, subtitle: money(computed[person.id] ?? 0)),
       ],
       footer: Column(
         children: [
@@ -337,7 +337,6 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
   }
 
   Widget _sharesTab(TextTheme textTheme) {
-    final tokens = context.tokens;
     final totalShares = _shareUnits.values.fold(0.0, (a, b) => a + b);
     final computed = BalanceEngine.computeShares(
       splitType: 'SHARES',
@@ -351,13 +350,8 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
       hint: 'Enter the number of shares that each person owes.',
       rows: [
         for (final person in widget.people)
-          ListTile(
-            leading: UserAvatar.person(person),
-            title: Text(person.isCurrentUser ? 'You' : person.displayName),
-            subtitle: Text(money(computed[person.id] ?? 0.0),
-                style: TextStyle(color: tokens.text3, fontFeatures: const [FontFeature.tabularFigures()])),
-            trailing: SizedBox(width: 80, child: _moneyField(_shares(person.id), decimal: false, key: Key('sharesField_${person.id}'))),
-          ),
+          _personRow(person, _moneyField(_shares(person.id), decimal: false, key: Key('sharesField_${person.id}')), 96,
+              subtitle: money(computed[person.id] ?? 0)),
       ],
       footer: Text('${_pctFmt(totalShares)} total shares',
           style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, fontFeatures: const [FontFeature.tabularFigures()])),
@@ -378,17 +372,41 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
       hint: 'Adjustments are added to an equal split of the remainder.',
       rows: [
         for (final person in widget.people)
-          ListTile(
-            leading: UserAvatar.person(person),
-            title: Text(person.isCurrentUser ? 'You' : person.displayName),
-            subtitle: Text(money(computed[person.id] ?? 0.0),
-                style: TextStyle(color: tokens.text3, fontFeatures: const [FontFeature.tabularFigures()])),
-            trailing: SizedBox(width: 100, child: _moneyField(_adjust(person.id), allowNegative: true)),
-          ),
+          _personRow(person, _moneyField(_adjust(person.id), allowNegative: true), 128,
+              subtitle: money(computed[person.id] ?? 0)),
       ],
       footer: Text('Adjustments are added to an equal split of the remainder',
           textAlign: TextAlign.center,
           style: textTheme.bodySmall?.copyWith(color: tokens.text2)),
+    );
+  }
+
+  // Avatar + name (Expanded, ellipsis) + fixed-width input, full-width row.
+  Widget _personRow(Person person, Widget field, double fieldWidth, {String? subtitle}) {
+    final tokens = context.tokens;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: Row(
+        children: [
+          UserAvatar.person(person),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(person.isCurrentUser ? 'You' : person.displayName, maxLines: 1, overflow: TextOverflow.ellipsis),
+                if (subtitle != null)
+                  Text(subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: tokens.text3, fontFeatures: const [FontFeature.tabularFigures()])),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          SizedBox(width: fieldWidth, child: field),
+        ],
+      ),
     );
   }
 
@@ -403,10 +421,11 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
       style: TextStyle(fontFeatures: const [FontFeature.tabularFigures()]),
       keyboardType: TextInputType.numberWithOptions(decimal: decimal, signed: allowNegative),
       decoration: InputDecoration(
-        prefixText: suffix == null ? '₹ ' : null,
+        prefixText: suffix == null && decimal ? '$currencySymbol ' : null,
         suffixText: suffix,
         hintText: '0',
         isDense: true,
+        constraints: const BoxConstraints(minHeight: 48),
         enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: tokens.border)),
         focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: tokens.brand)),
       ),

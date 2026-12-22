@@ -1,6 +1,7 @@
 // Lightweight row types used by BalanceEngine — completely decoupled from drift.
 // The repository maps drift data classes to these before passing to the engine.
 // Kept in a separate file to avoid naming collisions with drift-generated classes.
+// Every money field is an integer number of paise (1 rupee = 100 paise).
 
 class EngineExpenseRow {
   const EngineExpenseRow({
@@ -12,7 +13,7 @@ class EngineExpenseRow {
 
   final String id;
   final String payerPersonId;
-  final double amount;
+  final int amount;
   final String? groupId;
 }
 
@@ -27,11 +28,11 @@ class EngineParticipantRow {
 
   final String expenseId;
   final String personId;
-  final double shareAmount;
+  final int shareAmount;
   final double? percentage;
   // If every row of an expense has paidAmount 0 (legacy data), the expense's
   // payerPersonId is treated as having paid the full amount.
-  final double paidAmount;
+  final int paidAmount;
 }
 
 // One settlement row to record; friendPays = friend → current user.
@@ -40,7 +41,7 @@ class SettlementAllocation {
 
   final String? groupId;
   final bool friendPays;
-  final double amount;
+  final int amount;
 }
 
 class EngineSettlementRow {
@@ -55,6 +56,6 @@ class EngineSettlementRow {
   final String id;
   final String fromPersonId;
   final String toPersonId;
-  final double amount;
+  final int amount;
   final String? groupId;
 }
