@@ -1,0 +1,144 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:splitmate_flutter/data/database/app_database.dart';
+import 'package:splitmate_flutter/main.dart';
+import 'package:splitmate_flutter/providers/providers.dart';
+import 'package:splitmate_flutter/ui/router.dart';
+
+// TEMPORARY screenshot harness. APP is 'A' or 'B'; MODES are the brightness variants.
+const kApp = 'A';
+const kModes = ['dark'];
+
+Future<void> loadFonts() async {
+  // Real Roboto (Android default for text with no fontFamily) so it is not Ahem boxes.
+  final roboto = FontLoader('Roboto');
+  for (final w in ['regular', 'medium', 'bold']) {
+    final bytes = File('/f/programs/flutter/bin/cache/artifacts/material_fonts/roboto-$w.ttf'.replaceFirst('/f/', 'F:/')).readAsBytesSync();
+    roboto.addFont(Future.value(ByteData.sublistView(bytes)));
+  }
+  await roboto.load();
+  final manifest = json.decode(await rootBundle.loadString('FontManifest.json')) as List;
+  for (final entry in manifest) {
+    final loader = FontLoader(entry['family'] as String);
+    for (final f in entry['fonts'] as List) {
+      loader.addFont(rootBundle.load(f['asset'] as String));
+    }
+    await loader.load();
+  }
+}
+
+void main() {
+  final problems = <String>[];
+
+  for (final mode in kModes) {
+    testWidgets('capture $kApp $mode', (tester) async {
+      await tester.runAsync(loadFonts);
+      tester.view.physicalSize = const Size(780, 1688);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.platformBrightnessTestValue =
+          mode == 'light' ? Brightness.light : Brightness.dark;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final container = ProviderContainer(overrides: [databaseProvider.overrideWithValue(db)]);
+      addTearDown(container.dispose);
+      final repo = container.read(repositoryProvider);
+      late String expenseId;
+      await tester.runAsync(() async {
+        await repo.resetToSampleData();
+        expenseId = (await db.watchExpensesForGroup('group_trip').first).first.id;
+      });
+
+      final original = FlutterError.onError;
+      String current = 'startup';
+      FlutterError.onError = (d) {
+        problems.add('[$kApp/$mode/$current] ${d.exceptionAsString().split('\n').first}');
+      };
+      addTearDown(() => FlutterError.onError = original);
+
+      Future<void> settle() async {
+        for (var i = 0; i < 6; i++) {
+          await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 40)));
+          await tester.pump(const Duration(milliseconds: 150));
+        }
+      }
+
+      Future<void> shot(String name) async {
+        current = name;
+        await settle();
+        await expectLater(
+          find.byType(SplitMateApp),
+          matchesGoldenFile('shots/$kApp/${name}_$mode.png'),
+        );
+      }
+
+      Future<void> go(String name, String location) async {
+        current = name;
+        appRouter.go(location);
+        await settle();
+        await shot(name);
+      }
+
+      await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const SplitMateApp()));
+      appRouter.go(Routes.groups);
+
+      await go('groups', Routes.groups);
+      await go('friends', Routes.friends);
+      await go('activity', Routes.activity);
+      await go('account', Routes.account);
+      await go('create_group', Routes.createGroup);
+      await go('group_detail', Routes.groupDetail('group_trip'));
+      await go('friend_detail', Routes.friendDetail('person_alice'));
+      await go('non_group', Routes.nonGroup);
+      await go('expense_detail', Routes.expenseDetail(expenseId));
+      await go('settle_up', Routes.settleUp(friendId: 'person_alice', groupId: 'group_trip', defaultAmount: 1200, isFriendOwesUser: true));
+      await go('add_money', Routes.addMoney('person_alice'));
+
+      // add expense from a group, filled in, then the two sub-screens
+      current = 'add_expense';
+      appRouter.go(Routes.addExpense(groupId: 'group_trip'));
+      await settle();
+      await tester.enterText(find.byKey(const Key('descriptionField')), 'Dinner at Fisherman\'s Wharf');
+      await tester.enterText(find.byKey(const Key('amountField')), '1800');
+      await tester.pump(const Duration(milliseconds: 200));
+      FocusManager.instance.primaryFocus?.unfocus();
+      await shot('add_expense');
+
+      current = 'paid_by';
+      await tester.tap(find.byKey(const Key('paidByButton')));
+      await settle();
+      await shot('paid_by');
+      appRouter.routerDelegate.navigatorKey.currentState!.pop();
+      await settle();
+
+      current = 'adjust_split';
+      await tester.tap(find.byKey(const Key('splitButton')));
+      await settle();
+      await shot('adjust_split');
+      appRouter.routerDelegate.navigatorKey.currentState!.pop();
+      await settle();
+
+      appRouter.go(Routes.groups);
+      await settle();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 100));
+    });
+  }
+
+  tearDownAll(() {
+    // ignore: avoid_print
+    print('=== PROBLEMS (${problems.length}) ===');
+    for (final p in problems) {
+      // ignore: avoid_print
+      print(p);
+    }
+  });
+}
