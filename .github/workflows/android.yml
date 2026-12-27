@@ -1,0 +1,101 @@
+name: Android
+
+# Builds the signed APK for the phone. Download it from the run's page, under Artifacts.
+# No pull_request trigger: outside code must never run with the signing secrets.
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['splitmate_flutter/**', .github/workflows/android.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: splitmate_flutter
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      FLUTTER_VERSION: 3.50.4
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install Flutter
+        run: |
+          git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - run: flutter pub get --enforce-lockfile
+
+      - name: Restore the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_PROPERTIES: ${{ secrets.KEY_PROPERTIES }}
+        run: |
+          for name in KEYSTORE_BASE64 KEY_PROPERTIES; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The repo secret $name is missing. Add it in Settings > Secrets and variables > Actions."
+              exit 1
+            fi
+          done
+          # -i and sed: Windows may add line breaks or a byte order mark.
+          printf '%s' "$KEYSTORE_BASE64" | base64 -di > android/upload-keystore.jks
+          printf '%s\n' "$KEY_PROPERTIES" | sed '1s/^\xEF\xBB\xBF//' > android/key.properties
+
+      - name: Restore the Supabase settings
+        env:
+          SUPABASE_ENV_JSON: ${{ secrets.SUPABASE_ENV_JSON }}
+        run: |
+          if [ -z "$SUPABASE_ENV_JSON" ]; then
+            echo "::warning::The repo secret SUPABASE_ENV_JSON is missing, so this build has no login and no sync."
+          fi
+          printf '%s' "${SUPABASE_ENV_JSON:-{\}}" > supabase.env.json
+
+      # Android refuses an update with a lower version code. The run number always rises;
+      # 10000 keeps it above every laptop build. Don't rename this file: that restarts the count.
+      - name: Build the APK
+        run: |
+          flutter build apk --release --target-platform android-arm64 \
+            --build-number=$((10000 + GITHUB_RUN_NUMBER)) \
+            --dart-define-from-file=supabase.env.json
+
+      - name: Check the signature
+        run: |
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          certs=$("$tools/apksigner" verify --print-certs "$apk")
+          if grep -q 'CN=Android Debug' <<< "$certs"; then
+            echo "::error::The APK is signed with the debug key, not the release key."
+            exit 1
+          fi
+          grep 'SHA-256' <<< "$certs"
+          "$tools/aapt2" dump badging "$apk" | grep '^package:'
+          mv "$apk" "$RUNNER_TEMP/splitmate-$((10000 + GITHUB_RUN_NUMBER)).apk"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/splitmate-*.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Remove the signing key
+        if: always()
+        run: rm -f android/upload-keystore.jks android/key.properties supabase.env.json
