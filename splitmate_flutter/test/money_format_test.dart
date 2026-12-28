@@ -6,20 +6,20 @@ import 'package:splitmate_flutter/ui/format.dart';
 void main() {
   test('formatCurrency and money show paise as rupees', () {
     expect(formatCurrency(123450), '1,234.50');
-    expect(formatCurrency(123400), '1,234');
+    expect(formatCurrency(123400), '1,234.00');
     expect(formatCurrency(-250), '-2.50');
     expect(formatCurrency(5), '0.05');
     expect(money(123450), '₹1,234.50');
-    expect(money(-7900), '₹79');
-    expect(money(100000000), '₹10,00,000');
+    expect(money(-7900), '₹79.00');
+    expect(money(100000000), '₹10,00,000.00');
   });
 
   test('balance wording uses an exact zero, no tolerance', () {
     expect(balanceLabel(1), 'owes you');
     expect(balanceLabel(-1), 'you owe');
     expect(balanceLabel(0), 'settled up');
-    expect(balanceSentence(7900, 'Bhavik'), 'Bhavik owes you ₹79');
-    expect(balanceSentence(-1100, 'Bhavik'), 'You owe Bhavik ₹11');
+    expect(balanceSentence(7900, 'Bhavik'), 'Bhavik owes you ₹79.00');
+    expect(balanceSentence(-1100, 'Bhavik'), 'You owe Bhavik ₹11.00');
     expect(balanceSentence(0, 'Bhavik'), 'You and Bhavik are settled up');
   });
 

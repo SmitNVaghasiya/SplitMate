@@ -31,7 +31,7 @@ void main() {
 
     await tester.tap(find.text('Remind Asha'));
     await tester.pump();
-    expect(shared, ['Hey Asha, a friendly reminder: you owe me ₹675 on SplitMate.']);
+    expect(shared, ['Hey Asha, a friendly reminder: you owe me ₹675.00 on SplitMate.']);
   });
 
   testWidgets('no Remind when the user is the one who owes, or nobody does', (tester) async {
