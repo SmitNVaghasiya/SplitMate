@@ -92,6 +92,8 @@ class _AddExpenseFormState extends ConsumerState<_AddExpenseForm> {
   late final _provider = addExpenseControllerProvider(widget.args);
   late final TextEditingController _descriptionController;
   late final TextEditingController _amountController;
+  // The form as it opened, to tell whether leaving would lose typed text.
+  late final AddExpenseState _opened;
   final _withYouAndFocusNode = FocusNode();
   bool _groupsOnly = false;
 
@@ -101,6 +103,7 @@ class _AddExpenseFormState extends ConsumerState<_AddExpenseForm> {
   void initState() {
     super.initState();
     final s = ref.read(_provider);
+    _opened = s;
     _descriptionController = TextEditingController(text: s.description);
     _amountController = TextEditingController(text: s.amountText);
 
@@ -127,15 +130,19 @@ class _AddExpenseFormState extends ConsumerState<_AddExpenseForm> {
     final state = ref.watch(_provider);
     final textTheme = Theme.of(context).textTheme;
     final isEdit = widget.args.editExpenseId != null;
+    final typed = state.description.trim() != _opened.description.trim() ||
+        state.amountText.trim() != _opened.amountText.trim() ||
+        state.note.trim() != _opened.note.trim();
 
-    return Scaffold(
+    final page = Scaffold(
       backgroundColor: context.tokens.bg,
       body: SafeArea(
         child: Column(
           children: [
             SplitMateTopBar(
               title: isEdit ? 'Edit expense' : 'Add expense',
-              onBack: () => context.pop(),
+              // maybePop, so the arrow asks the same question as system back.
+              onBack: () => Navigator.of(context).maybePop(),
               actions: [
                 IconButton(
                   key: const Key('saveExpenseButton'),
@@ -164,10 +171,44 @@ class _AddExpenseFormState extends ConsumerState<_AddExpenseForm> {
         ),
       ),
     );
+
+    return PopScope(
+      canPop: !typed,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmDiscard();
+      },
+      child: page,
+    );
+  }
+
+  Future<void> _confirmDiscard() async {
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(widget.args.editExpenseId != null ? 'Discard your changes?' : 'Discard this expense?'),
+        content: const Text('What you typed will be lost.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Keep editing'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: TextButton.styleFrom(foregroundColor: dialogContext.tokens.danger),
+            child: const Text('Discard'),
+          ),
+        ],
+      ),
+    );
+    if (discard == true && mounted) context.pop();
   }
 
   Widget _mainFormBody(BuildContext context, TextTheme textTheme, AddExpenseState state) {
-    return Column(
+    // On a short screen (landscape with the keyboard open) a pinned bottom bar
+    // does not fit, so it scrolls with the form instead.
+    return LayoutBuilder(builder: (context, constraints) {
+      final short = constraints.maxHeight < 200;
+      return Column(
       children: [
         Expanded(
           child: ListView(
@@ -229,12 +270,14 @@ class _AddExpenseFormState extends ConsumerState<_AddExpenseForm> {
                   style: textTheme.bodyMedium?.copyWith(color: context.tokens.danger),
                 ),
               ],
+              if (short) _bottomBar(state),
             ],
           ),
         ),
-        _bottomBar(state),
+        if (!short) _bottomBar(state),
       ],
-    );
+      );
+    });
   }
 
   // Filled rounded surface tile for the category icon (replaces the old
@@ -381,7 +424,7 @@ class _AddExpenseFormState extends ConsumerState<_AddExpenseForm> {
 
   Future<void> _editNote(String current) async {
     final controller = TextEditingController(text: current);
-    final result = await showModalBottomSheet<String>(
+    await showModalBottomSheet<void>(
       context: context,
       backgroundColor: context.tokens.surface,
       isScrollControlled: true,
@@ -402,7 +445,7 @@ class _AddExpenseFormState extends ConsumerState<_AddExpenseForm> {
             SizedBox(
               width: double.infinity,
               child: FilledButton(
-                onPressed: () => Navigator.of(sheetContext).pop(controller.text),
+                onPressed: () => Navigator.of(sheetContext).pop(),
                 child: const Text('Save note'),
               ),
             ),
@@ -411,7 +454,8 @@ class _AddExpenseFormState extends ConsumerState<_AddExpenseForm> {
         ),
       ),
     );
-    if (result != null) _ctrl.setNote(result);
+    // Kept however the sheet is closed: back or a swipe must not drop the text.
+    if (mounted) _ctrl.setNote(controller.text);
   }
 
   Future<void> _openPaidBy(AddExpenseState state) async {
