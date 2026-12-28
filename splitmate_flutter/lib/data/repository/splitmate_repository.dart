@@ -29,6 +29,11 @@ typedef _Ledger = ({
   List<SettlementRow> settlements,
 });
 
+/// The expense being edited was deleted, usually by another phone.
+class ExpenseDeletedException implements Exception {
+  const ExpenseDeletedException();
+}
+
 class SplitmateRepository {
   SplitmateRepository(this._db);
 
@@ -516,6 +521,8 @@ class SplitmateRepository {
 
     // One transaction: the expense, its participants and the history row.
     await _db.transaction(() async {
+      // Deleted meanwhile (another phone): saving would report success and show nothing.
+      if (await _db.isExpenseDeleted(expenseId)) throw const ExpenseDeletedException();
       final before = await _snapshot(expenseId);
       await _db.saveExpenseWithParticipants(expense, participants, now);
       final after = (await _snapshot(expenseId))!;

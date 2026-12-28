@@ -4,6 +4,7 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/repository/splitmate_repository.dart';
 import '../domain/balance_engine.dart';
 import '../domain/clock.dart';
 import '../domain/models.dart';
@@ -231,7 +232,13 @@ class AddExpenseController extends Notifier<AddExpenseState> {
         category: existing.category,
         note: existing.note ?? '',
         date: DateTime.fromMillisecondsSinceEpoch(existing.dateMillis),
-        participants: existing.participants.map((p) => p.person).where((p) => p.id != currentUser.id).toList(),
+        participants: [
+          for (final p in existing.participants)
+            if (p.person.id != currentUser.id) p.person,
+          if (existing.payer.id != currentUser.id &&
+              !existing.participants.any((p) => p.person.id == existing!.payer.id))
+            existing.payer,
+        ],
         splitType: splitType,
         // Payer-only rows (share 0, no typed input) are not part of the split.
         equalParticipantIds: [
@@ -269,10 +276,34 @@ class AddExpenseController extends Notifier<AddExpenseState> {
   void setNote(String v) => _set(state.copyWith(note: v));
   void setCategory(String v) => _set(state.copyWith(category: v));
   void setDate(DateTime v) => _set(state.copyWith(date: v));
-  void setParticipants(List<Person> v) => _set(state.copyWith(participants: v));
+  void setParticipants(List<Person> v) => _set(_withParticipants(v));
 
   void setGroup(Group? group, List<Person> mergedParticipants) =>
-      _set(state.copyWith(groupId: group?.id, group: group, participants: mergedParticipants));
+      _set(_withParticipants(mergedParticipants).copyWith(groupId: group?.id, group: group));
+
+  /// The split and the payer follow the people: someone taken off the expense is
+  /// no longer charged or shown as having paid, someone added joins the split.
+  AddExpenseState _withParticipants(List<Person> participants) {
+    final s = state;
+    final before = s.allInvolved.map((p) => p.id).toSet();
+    final after = {s.currentUser.id, ...participants.map((p) => p.id)};
+    final removed = before.difference(after);
+    Map<String, T> kept<T>(Map<String, T> m) =>
+        {for (final e in m.entries) if (!removed.contains(e.key)) e.key: e.value};
+    final payerRemoved = removed.contains(s.singlePayerId) || s.paidAmounts.keys.any(removed.contains);
+    return s.copyWith(
+      participants: participants,
+      equalParticipantIds: s.equalParticipantIds.isEmpty
+          ? null
+          : [...s.equalParticipantIds.where((id) => !removed.contains(id)), ...after.difference(before)],
+      exactAmounts: kept(s.exactAmounts),
+      percentages: kept(s.percentages),
+      shareUnits: kept(s.shareUnits),
+      adjustments: kept(s.adjustments),
+      singlePayerId: payerRemoved ? s.currentUser.id : null,
+      paidAmounts: payerRemoved ? const {} : null,
+    );
+  }
 
   void setSinglePayer(String personId) =>
       _set(state.copyWith(singlePayerId: personId, paidAmounts: const {}));
@@ -335,6 +366,9 @@ class AddExpenseController extends Notifier<AddExpenseState> {
           );
       if (ref.mounted) state = state.copyWith(saving: false);
       return true;
+    } on ExpenseDeletedException {
+      if (ref.mounted) state = state.copyWith(saving: false, error: 'This expense was deleted, so it was not saved');
+      return false;
     } catch (_) {
       if (ref.mounted) state = state.copyWith(saving: false, error: 'Failed to save expense');
       return false;
