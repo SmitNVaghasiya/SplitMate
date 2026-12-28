@@ -196,7 +196,7 @@ abstract final class BalanceEngine {
       ];
     }
 
-    final friendPays = breakdowns.isEmpty ? friendOwesUser : net > 0;
+    final friendPays = net == 0 ? friendOwesUser : net > 0;
     final sameDirection = breakdowns.where((b) => b.isOwedToUser == friendPays).toList()
       ..sort((a, b) => b.amount.compareTo(a.amount));
 
@@ -240,7 +240,8 @@ abstract final class BalanceEngine {
     // (negative net) owes the creditors (positive net) in proportion to each
     // creditor's net, split with the standard remainder rule so the debtor's
     // whole debt is assigned exactly. With a single creditor (the usual case)
-    // this is simply "debtor owes creditor their full deficit".
+    // this is simply "debtor owes creditor their full deficit". Each creditor's
+    // net shrinks by what is already assigned, so it adds up on their side too.
     for (final expense in expenses) {
       final parts = participantsByExpense[expense.id] ?? [];
 
@@ -259,7 +260,8 @@ abstract final class BalanceEngine {
             (paidMap[expense.payerPersonId] ?? 0) + expense.amount;
       }
 
-      final allIds = <String>{...paidMap.keys, ...shareMap.keys};
+      // Sorted: phones hold the rows in different orders and must agree on the odd paisa.
+      final allIds = {...paidMap.keys, ...shareMap.keys}.toList()..sort();
       final creditors = <String, int>{};
       final debtors = <String, int>{};
       var sumPositive = 0;
@@ -274,12 +276,16 @@ abstract final class BalanceEngine {
       }
 
       if (sumPositive <= 0) continue;
+      // False while a sync has brought only some of the shares.
+      final complete = debtors.values.fold(0, (a, b) => a + b) == sumPositive;
 
       final creditorIds = creditors.keys.toList();
       for (final debtorEntry in debtors.entries) {
         final owed = _apportion(debtorEntry.value, creditorIds, creditors, sumPositive);
+        if (complete) sumPositive -= debtorEntry.value;
         for (final creditorEntry in owed.entries) {
           if (creditorEntry.value > 0) {
+            if (complete) creditors[creditorEntry.key] = creditors[creditorEntry.key]! - creditorEntry.value;
             _addDebt(
               netPairwiseMap,
               fromId: debtorEntry.key,
@@ -394,6 +400,11 @@ abstract final class BalanceEngine {
       } else if (entry.value < 0) {
         mutableDebtors.add(_MutableBalance(entry.key, -entry.value));
       }
+    }
+
+    // Largest first, then by id, so every phone in the group suggests the same payments.
+    for (final side in [mutableCreditors, mutableDebtors]) {
+      side.sort((a, b) => a.amount != b.amount ? b.amount.compareTo(a.amount) : a.id.compareTo(b.id));
     }
 
     final simplified = <PairwiseDebt>[];
