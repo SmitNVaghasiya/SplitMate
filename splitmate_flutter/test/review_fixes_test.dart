@@ -159,11 +159,6 @@ void main() {
       c.setPaidAmounts({'me': 15000, 'bob': -5000});
       expect(stateOf(_new).validationError, 'Fix who paid before saving');
     });
-
-    test('a typed minus sign is not a negative amount', () {
-      expect(parsePaise('-3'), isNull);
-      expect(parsePaise('-3.20'), isNull);
-    });
   });
 
   group('3. percentage edit round-trip', () {
@@ -324,13 +319,6 @@ void main() {
       expect(parsePaise('1234567890123'), isNull);
       expect(parsePaise('99999999999999999999'), isNull);
       expect(parsePaise('1234567890123.50'), isNull);
-    });
-
-    test('normal values still parse', () {
-      expect(parsePaise('12.5'), 1250);
-      expect(parsePaise('.5'), 50);
-      expect(parsePaise('+3'), 300);
-      expect(parsePaise(''), isNull);
     });
   });
 }

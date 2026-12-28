@@ -230,4 +230,70 @@ void main() {
     final inputs = {for (final p in await db.select(db.expenseParticipants).get()) p.personId: p.splitInput};
     expect(inputs, {'me': 5.0, 'bob': -5.0});
   });
+
+  test('a person taken off the expense is no longer charged or shown as payer', () async {
+    final c = ctrlFor(_new);
+    c
+      ..setDescription('Cab')
+      ..setAmountText('90')
+      ..setParticipants([bob, cat])
+      ..setSplit(splitType: 'EQUAL', participantIds: ['me', 'bob', 'cat'])
+      ..setSinglePayer('cat')
+      ..setParticipants([bob]);
+    expect(stateOf(_new).shares, {'me': 4500, 'bob': 4500});
+    expect(stateOf(_new).singlePayerId, 'me');
+    expect(await c.save(), true);
+    final parts = await db.select(db.expenseParticipants).get();
+    expect(parts.map((p) => p.personId).toSet(), {'me', 'bob'});
+  });
+
+  test('a person added after the split was chosen joins it', () {
+    final c = ctrlFor(_new);
+    c
+      ..setAmountText('90')
+      ..setParticipants([bob])
+      ..setSplit(splitType: 'EQUAL', participantIds: ['me', 'bob'])
+      ..setParticipants([bob, cat]);
+    expect(stateOf(_new).shares, {'me': 3000, 'bob': 3000, 'cat': 3000});
+  });
+
+  Future<String> saveExact() async {
+    await container.read(repositoryProvider).saveExpense(
+      groupId: null,
+      payerPersonId: 'me',
+      description: 'Tickets',
+      amount: 9000,
+      splitType: 'EXACT',
+      category: 'Food',
+      dateMillis: 0,
+      shares: {'me': 2000, 'bob': 3000, 'cat': 4000},
+    );
+    final id = (await db.select(db.expenses).get()).single.id;
+    while (!(container.read(activityFeedProvider).value ?? const [])
+        .any((i) => i is ExpenseActivityItem && i.expense.participants.length == 3)) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    return id;
+  }
+
+  test('editing exact amounts: removing a person asks for a new split instead of charging them', () async {
+    final id = await saveExact();
+    final AddExpenseArgs args = (groupId: null, friendId: null, editExpenseId: id);
+    final c = ctrlFor(args);
+    c.setParticipants([bob]);
+    expect(stateOf(args).shares.containsKey('cat'), isFalse);
+    expect(stateOf(args).validationError, 'Fix the split before saving');
+  });
+
+  test('saving an edit of an expense deleted meanwhile says so and writes nothing', () async {
+    final id = await saveExact();
+    final AddExpenseArgs args = (groupId: null, friendId: null, editExpenseId: id);
+    final c = ctrlFor(args);
+    await container.read(repositoryProvider).deleteExpense(id);
+    final rowsBefore = (await db.select(db.expenseParticipants).get()).length;
+
+    expect(await c.save(), false);
+    expect(stateOf(args).error, 'This expense was deleted, so it was not saved');
+    expect((await db.select(db.expenseParticipants).get()).length, rowsBefore);
+  });
 }

@@ -2,8 +2,8 @@
 //
 // Check (default, also part of plain `flutter test`):
 //   flutter test test/screenshots_test.dart
-// 1. Overflow: every screen x 3 sizes x scale 1.0/1.3 x light/dark must build without a
-//    RenderFlex overflow or other FlutterError. Test names: "<screen> <w>x<h> scale<s> <theme>".
+// 1. Overflow: every screen x 3 sizes x scale 1.0/1.3 (light; dark at 390x844 only) must build
+//    without a RenderFlex overflow or other FlutterError. Test names: "<screen> <w>x<h> scale<s> <theme>".
 // 2. Golden: each screen at 390x844 scale 1.0, light and dark, is compared with
 //    test/goldens/<screen>_<theme>.png (tracked in git). A mismatch fails that test only.
 //
@@ -120,6 +120,8 @@ void main() {
     for (final size in _sizes) {
       for (final scale in _scales) {
         for (final theme in _themes) {
+          // Layout does not depend on the theme, so dark only runs where its golden is compared.
+          if (theme == Brightness.dark && !(size == _goldenSize && scale == 1.0)) continue;
           final themeName = theme == Brightness.light ? 'light' : 'dark';
           final sizeName = '${size.width.toInt()}x${size.height.toInt()}';
           final name = '${entry.key} $sizeName scale${_num(scale)} $themeName';

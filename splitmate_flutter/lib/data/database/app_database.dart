@@ -515,6 +515,12 @@ class AppDatabase extends _$AppDatabase {
         .getSingleOrNull();
   }
 
+  Future<bool> isExpenseDeleted(String expenseId) async {
+    final row = await (select(expenses)..where((t) => t.id.equals(expenseId) & t.deletedAt.isNotNull()))
+        .getSingleOrNull();
+    return row != null;
+  }
+
   Future<List<ExpenseParticipantRow>> getLiveParticipants(String expenseId) {
     return (select(expenseParticipants)
           ..where((t) => t.expenseId.equals(expenseId) & t.deletedAt.isNull()))

@@ -154,6 +154,7 @@ end $$;
 
 -- A client may only claim itself (insert) and may never change user_id later; the join_group RPC
 -- (security definer, so current_user is not 'authenticated') is the only path that links a contact.
+-- Nobody can delete another account's own person: that would lock the account out of its groups.
 create or replace function public.people_guard() returns trigger language plpgsql as $$
 begin
   if current_user in ('authenticated', 'anon') then
@@ -163,6 +164,9 @@ begin
       end if;
     else
       new.user_id := old.user_id;
+      if old.user_id is not null and old.user_id <> auth.uid() then
+        new.deleted_at := old.deleted_at;
+      end if;
     end if;
   end if;
   return new;
@@ -258,6 +262,9 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- ---------- RLS ----------
+-- The app upserts (INSERT ... ON CONFLICT DO UPDATE), so Postgres also checks each SELECT policy
+-- against the row being inserted. The helpers above read the table and cannot see that row yet, so
+-- every SELECT policy first tests the row's own columns; without that no new row can be pushed.
 do $$
 declare t text;
 begin
@@ -277,7 +284,8 @@ create policy profiles_update on public.profiles for update to authenticated
 
 -- people
 drop policy if exists people_select on public.people;
-create policy people_select on public.people for select to authenticated using (public.can_see_person(id));
+create policy people_select on public.people for select to authenticated
+  using (owner_id = auth.uid() or user_id = auth.uid() or public.can_see_person(id));
 drop policy if exists people_insert on public.people;
 create policy people_insert on public.people for insert to authenticated with check (owner_id = auth.uid());
 drop policy if exists people_update on public.people;
@@ -286,7 +294,8 @@ create policy people_update on public.people for update to authenticated
 
 -- groups
 drop policy if exists groups_select on public.groups;
-create policy groups_select on public.groups for select to authenticated using (public.can_access_group(id));
+create policy groups_select on public.groups for select to authenticated
+  using (owner_id = auth.uid() or public.can_access_group(id));
 drop policy if exists groups_insert on public.groups;
 create policy groups_insert on public.groups for insert to authenticated with check (owner_id = auth.uid());
 drop policy if exists groups_update on public.groups;
@@ -304,7 +313,8 @@ create policy gm_update on public.group_members for update to authenticated
 
 -- expenses
 drop policy if exists exp_select on public.expenses;
-create policy exp_select on public.expenses for select to authenticated using (public.can_access_expense(id));
+create policy exp_select on public.expenses for select to authenticated
+  using (owner_id = auth.uid() or public.can_access_expense(id));
 drop policy if exists exp_insert on public.expenses;
 create policy exp_insert on public.expenses for insert to authenticated
   with check (owner_id = auth.uid() and (group_id is null or public.can_access_group(group_id)));
@@ -333,7 +343,8 @@ end $$;
 
 -- settlements
 drop policy if exists set_select on public.settlements;
-create policy set_select on public.settlements for select to authenticated using (public.can_access_settlement(id));
+create policy set_select on public.settlements for select to authenticated
+  using (owner_id = auth.uid() or public.can_access_settlement(id));
 drop policy if exists set_insert on public.settlements;
 create policy set_insert on public.settlements for insert to authenticated
   with check (owner_id = auth.uid() and (group_id is null or public.can_access_group(group_id)));

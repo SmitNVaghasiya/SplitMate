@@ -61,7 +61,12 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
     }
   }
 
+  bool _creating = false;
+
   Future<void> _onCreateGroup() async {
+    // A double tap would make two groups.
+    if (_creating) return;
+    _creating = true;
     final memberIds = _selectedMemberIds.entries.where((e) => e.value).map((e) => e.key).toList();
     final name = _nameController.text.trim();
     final messenger = ScaffoldMessenger.of(context);
@@ -75,6 +80,7 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
       messenger.showSnackBar(SnackBar(content: Text('Group "$name" created')));
       if (mounted) context.pushReplacement(Routes.groupDetail(newGroupId));
     } catch (e) {
+      _creating = false;
       messenger.showSnackBar(const SnackBar(content: Text("Couldn't create the group")));
     }
   }

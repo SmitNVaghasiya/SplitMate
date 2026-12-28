@@ -29,6 +29,11 @@ typedef _Ledger = ({
   List<SettlementRow> settlements,
 });
 
+/// The expense being edited was deleted, usually by another phone.
+class ExpenseDeletedException implements Exception {
+  const ExpenseDeletedException();
+}
+
 class SplitmateRepository {
   SplitmateRepository(this._db);
 
@@ -206,68 +211,46 @@ class SplitmateRepository {
         final currentUserId = currentUser.id;
         final friends = people.where((p) => !p.isCurrentUser);
 
+        // Debts are worked out once per group (and once for non-group), then
+        // read for every friend; redoing them per friend made this slow.
+        (String, String, List<PairwiseDebt>) bucket(String? groupId, String id, String name) {
+          final exp = expenses.where((e) => e.groupId == groupId).toList();
+          final ids = exp.map((e) => e.id).toSet();
+          return (
+            id,
+            name,
+            BalanceEngine.computePairwiseDebts(
+              expenses: exp.map(_toEngineExpense).toList(),
+              participants: participants.where((p) => ids.contains(p.expenseId)).map(_toEngineParticipant).toList(),
+              settlements: settlements.where((s) => s.groupId == groupId).map(_toEngineSettlement).toList(),
+              peopleMap: peopleMap,
+            )
+          );
+        }
+
+        final buckets = [
+          for (final g in groupList) bucket(g.id, g.id, g.name),
+          bucket(null, 'non_group', 'Non-group expenses'),
+        ];
+
         return friends.map((friendRow) {
           final friendId = friendRow.id;
-          var friendOwesUser = 0;
-          var userOwesFriend = 0;
+          var netBalance = 0;
           final breakdowns = <GroupDebtBreakdown>[];
 
-          for (final g in groupList) {
-            final gExp = expenses.where((e) => e.groupId == g.id).toList();
-            final gExpIds = gExp.map((e) => e.id).toSet();
-            final gParts = participants.where((p) => gExpIds.contains(p.expenseId)).toList();
-            final gSets = settlements.where((s) => s.groupId == g.id).toList();
-
-            final gDebts = BalanceEngine.computePairwiseDebts(
-              expenses: gExp.map(_toEngineExpense).toList(),
-              participants: gParts.map(_toEngineParticipant).toList(),
-              settlements: gSets.map(_toEngineSettlement).toList(),
-              peopleMap: peopleMap,
-            );
-
-            var gFriendOwes = 0;
-            var gUserOwes = 0;
-            for (final d in gDebts) {
+          for (final (id, name, debts) in buckets) {
+            var net = 0;
+            for (final d in debts) {
               if (d.fromPerson.id == friendId && d.toPerson.id == currentUserId) {
-              gFriendOwes += d.amount;
-            } else if (d.fromPerson.id == currentUserId && d.toPerson.id == friendId) {
-              gUserOwes += d.amount;
+                net += d.amount;
+              } else if (d.fromPerson.id == currentUserId && d.toPerson.id == friendId) {
+                net -= d.amount;
+              }
             }
-            }
-            final gNet = gFriendOwes - gUserOwes;
-            if (gNet != 0) {
-              breakdowns.add(GroupDebtBreakdown(groupId: g.id, groupName: g.name, amount: gNet.abs(), isOwedToUser: gNet > 0));
-              if (gNet > 0) { friendOwesUser += gNet; } else { userOwesFriend += -gNet; }
-            }
+            if (net == 0) continue;
+            netBalance += net;
+            breakdowns.add(GroupDebtBreakdown(groupId: id, groupName: name, amount: net.abs(), isOwedToUser: net > 0));
           }
-
-          final ngExp = expenses.where((e) => e.groupId == null).toList();
-          final ngExpIds = ngExp.map((e) => e.id).toSet();
-          final ngParts = participants.where((p) => ngExpIds.contains(p.expenseId)).toList();
-          final ngSets = settlements.where((s) => s.groupId == null).toList();
-
-          final ngDebts = BalanceEngine.computePairwiseDebts(
-            expenses: ngExp.map(_toEngineExpense).toList(),
-            participants: ngParts.map(_toEngineParticipant).toList(),
-            settlements: ngSets.map(_toEngineSettlement).toList(),
-            peopleMap: peopleMap,
-          );
-          var ngFriendOwes = 0;
-          var ngUserOwes = 0;
-          for (final d in ngDebts) {
-            if (d.fromPerson.id == friendId && d.toPerson.id == currentUserId) {
-              ngFriendOwes += d.amount;
-            } else if (d.fromPerson.id == currentUserId && d.toPerson.id == friendId) {
-              ngUserOwes += d.amount;
-            }
-          }
-          final ngNet = ngFriendOwes - ngUserOwes;
-          if (ngNet != 0) {
-            breakdowns.add(GroupDebtBreakdown(groupId: 'non_group', groupName: 'Non-group expenses', amount: ngNet.abs(), isOwedToUser: ngNet > 0));
-            if (ngNet > 0) { friendOwesUser += ngNet; } else { userOwesFriend += -ngNet; }
-          }
-
-          final netBalance = friendOwesUser - userOwesFriend;
 
           return FriendBalance(person: _toPerson(friendRow), netBalance: netBalance, groupBreakdowns: breakdowns);
         }).toList();
@@ -516,6 +499,8 @@ class SplitmateRepository {
 
     // One transaction: the expense, its participants and the history row.
     await _db.transaction(() async {
+      // Deleted meanwhile (another phone): saving would report success and show nothing.
+      if (await _db.isExpenseDeleted(expenseId)) throw const ExpenseDeletedException();
       final before = await _snapshot(expenseId);
       await _db.saveExpenseWithParticipants(expense, participants, now);
       final after = (await _snapshot(expenseId))!;
