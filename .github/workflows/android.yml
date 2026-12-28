@@ -58,6 +58,16 @@ jobs:
             python3 ../.github/test_times.py "$RUNNER_TEMP/tests$i.json" | head -1
           done
 
+  # The rules in supabase/schema.sql, checked on a throwaway Postgres on the runner.
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: supabase/test/run.sh
+
   apk:
     needs: test
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[apk]')
