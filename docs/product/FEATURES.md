@@ -25,7 +25,7 @@ This is the single source of truth for what SplitMate has, which version it belo
 
 | Page | Route | Purpose | Status |
 |---|---|---|---|
-| Groups (tab) | `/groups` | Compact owed/owe summary, filter (All / Outstanding / you owe / owe you), group rows with generated thumbnails, settled-up groups grayed and hidden after 7 days, Non-group row, Start a new group | done |
+| Groups (tab) | `/groups` | Compact owed/owe summary, filter (All / Outstanding / you owe / owe you), group rows with generated thumbnails, settled-up groups grayed and hidden after 7 days, Non-group row, Start a new group. First steps card until done or hidden (A32) | done |
 | Friends (tab) | `/friends` | All people with net balance, add person | done |
 | Non-group expenses | `/non-group` | People you have one-off (no group) balances with; tap opens Friend detail | done |
 | Activity (tab) | `/activity` | Feed of expenses and settlements, newest first | done |
@@ -191,7 +191,7 @@ This is the single source of truth for what SplitMate has, which version it belo
 | Account | Download-app QR code | Opens Play Store / App Store / website | todo |
 | Expenses | Comments on expenses (SW) | Thread under Expense Detail, plus edit history | done (pending device test) |
 | Notifications | Push notifications (SW) | New expense, settlement, comment | todo |
-| Reminders | Manual "remind" to a friend (SW) | Via push or WhatsApp / SMS text | todo |
+| Reminders | Manual "remind" to a friend (SW) | Friend page shares a short text through the share sheet (WhatsApp, SMS, ...); push reminders not built | partial (pending device test) |
 
 ## V3 features (power)
 
@@ -216,7 +216,7 @@ This is the single source of truth for what SplitMate has, which version it belo
 | Venmo / PayPal / Paytm / Pay by bank | Pay inside the app | No payment integration (master plan 54) |
 | Default split settings | Auto-apply a saved split method | Nice-to-have |
 | Expense edit history | Change log per expense | Needs audit data; low value offline. **Built 2026-10-25 with comments (A26)** |
-| Restore deleted group / expense | Undo deletes | Delete confirm is enough for now |
+| Restore deleted group / expense | Undo deletes | Expense: Undo on the message right after deleting (A33). Group restore not built |
 | Threshold auto-reminders | Auto-nudge when debt crosses an amount | Needs notifications system |
 | Monthly summary email | Email recap of balances | No email system |
 | Email notifications | Email mirror of push events | Push covers it |
