@@ -40,7 +40,11 @@ void main() {
 
   Future<void> start(WidgetTester tester) async {
     // What main() does before the first frame.
-    await tester.runAsync(() => decideGettingStarted(prefs, SplitmateRepository(db)));
+    await tester.runAsync(() async {
+      await decideGettingStarted(prefs, SplitmateRepository(db));
+      // drift keeps a finished stream for a moment; reused from the test's zone it never updates.
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    });
     appRouter.go(Routes.groups);
     await tester.pumpWidget(ProviderScope(
       overrides: [databaseProvider.overrideWithValue(db), sharedPreferencesProvider.overrideWithValue(prefs)],

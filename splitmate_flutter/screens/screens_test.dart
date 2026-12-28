@@ -12,13 +12,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:splitmate_flutter/data/database/app_database.dart';
 import 'package:splitmate_flutter/domain/clock.dart';
 import 'package:splitmate_flutter/main.dart';
 import 'package:splitmate_flutter/providers/providers.dart';
 import 'package:splitmate_flutter/providers/settings_providers.dart';
 import 'package:splitmate_flutter/ui/router.dart';
+
+import '../test/mock_prefs.dart';
 
 typedef _Settle = Future<void> Function();
 
@@ -107,8 +108,7 @@ void main() {
         final db = AppDatabase(NativeDatabase.memory());
         addTearDown(db.close);
         // The empty app is a new install, so it gets the first-steps card.
-        SharedPreferences.setMockInitialValues({'getting_started_new_install': !entry.value.sample});
-        final prefs = await SharedPreferences.getInstance();
+        final prefs = await mockPrefs({'getting_started_new_install': !entry.value.sample});
         final container = ProviderContainer(overrides: [
           databaseProvider.overrideWithValue(db),
           sharedPreferencesProvider.overrideWithValue(prefs),
