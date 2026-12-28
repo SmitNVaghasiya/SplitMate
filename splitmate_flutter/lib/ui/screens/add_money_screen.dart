@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../domain/models.dart';
 import '../../providers/providers.dart';
 import '../theme/tokens.dart';
 import '../widgets/shared_widgets.dart';
@@ -40,6 +41,7 @@ class _AddMoneyScreenState extends ConsumerState<AddMoneyScreen> {
   Widget build(BuildContext context) {
     final peopleAsync = ref.watch(allPeopleProvider);
     final currentUser = ref.watch(currentUserProvider);
+    final friends = ref.watch(friendsProvider);
 
     return Scaffold(
       body: SafeArea(
@@ -57,7 +59,14 @@ class _AddMoneyScreenState extends ConsumerState<AddMoneyScreen> {
                     return const EmptyView(title: 'Person not found', icon: Icons.person_off_outlined);
                   }
 
-                  return _buildBody(context, friend.id, friend.displayName, currentUser.id);
+                  // Where the balance lives, so the payment reduces it there.
+                  final balances = friends.value
+                      ?.where((f) => f.person.id == friend.id)
+                      .firstOrNull
+                      ?.groupBreakdowns;
+
+                  return _buildBody(context, friend.id, friend.displayName, currentUser.id,
+                      friends.hasValue ? balances ?? const [] : null);
                 },
               ),
             ),
@@ -67,7 +76,8 @@ class _AddMoneyScreenState extends ConsumerState<AddMoneyScreen> {
     );
   }
 
-  Widget _buildBody(BuildContext context, String friendId, String friendName, String currentUserId) {
+  Widget _buildBody(BuildContext context, String friendId, String friendName, String currentUserId,
+      List<GroupDebtBreakdown>? balances) {
     final text = Theme.of(context).textTheme;
     final tokens = context.tokens;
     final amount = _amount;
@@ -100,16 +110,20 @@ class _AddMoneyScreenState extends ConsumerState<AddMoneyScreen> {
             width: double.infinity,
             height: 52,
             child: FilledButton(
-              onPressed: amount > 0
+              onPressed: amount > 0 && balances != null
                   ? () {
                       final note = _noteController.text.trim();
+                      // Money received pays off what the friend owes, group by group.
+                      // Only when they owe on balance may it also net off what you owe them.
+                      final net = balances.fold<int>(0, (sum, b) => sum + b.net);
                       runAction(
                         context,
-                        () => ref.read(repositoryProvider).recordSettlement(
-                              groupId: null,
-                              fromPersonId: friendId,
-                              toPersonId: currentUserId,
+                        () => ref.read(repositoryProvider).settleUpWithFriend(
+                              friendId: friendId,
+                              currentUserId: currentUserId,
+                              breakdowns: net > 0 ? balances : [...balances.where((b) => b.isOwedToUser)],
                               amount: amount,
+                              friendOwesUser: true,
                               paymentMethod: 'Cash',
                               note: note.isEmpty ? null : note,
                             ),

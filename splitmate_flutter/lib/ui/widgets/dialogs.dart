@@ -90,8 +90,12 @@ class _AddPersonDialogState extends State<_AddPersonDialog> {
   }
 }
 
+// Screens with a runAction still writing.
+final _running = <BuildContext>{};
+
 // Replaces the Kotlin ViewModel action wrappers: run a write, show a snackbar,
-// and optionally leave the screen on success.
+// and optionally leave the screen on success. A second tap while the first
+// write runs does nothing, so a payment is not recorded twice.
 Future<bool> runAction(
   BuildContext context,
   Future<void> Function() action, {
@@ -100,6 +104,7 @@ Future<bool> runAction(
   bool popOnSuccess = true,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
+  if (!_running.add(context)) return false;
   try {
     await action();
     messenger.showSnackBar(SnackBar(content: Text(success)));
@@ -109,6 +114,8 @@ Future<bool> runAction(
     debugPrint('runAction failed: $e\n$st');
     messenger.showSnackBar(SnackBar(content: Text(failure)));
     return false;
+  } finally {
+    _running.remove(context);
   }
 }
 
