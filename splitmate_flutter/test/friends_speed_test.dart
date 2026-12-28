@@ -9,8 +9,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:splitmate_flutter/data/database/app_database.dart';
 import 'package:splitmate_flutter/data/repository/splitmate_repository.dart';
 import 'package:splitmate_flutter/domain/balance_engine.dart';
-import 'package:splitmate_flutter/domain/engine_rows.dart';
-import 'package:splitmate_flutter/domain/models.dart';
 
 const _friends = 20, _groups = 8, _expenses = 600;
 
