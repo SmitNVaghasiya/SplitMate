@@ -67,7 +67,7 @@ class SyncStatus {
 
   final SyncPhase phase;
 
-  /// Friendly text for `offline` and `error`.
+  /// Friendly text for `offline` and `error`, and for changes the server refused.
   final String? message;
   final DateTime? lastSyncedAt;
 
@@ -167,7 +167,9 @@ class SyncService {
         await _once();
         final at = _clock();
         await _prefs.setInt(_lastAtKey, at.millisecondsSinceEpoch);
-        _emit(SyncStatus(SyncPhase.idle, lastSyncedAt: at));
+        _emit(SyncStatus(SyncPhase.idle,
+            message: _refusedRows == 0 ? null : 'Some changes to a group you are no longer in were not uploaded.',
+            lastSyncedAt: at));
         return;
       } on _NeedsErase catch (e) {
         _emit(SyncStatus(SyncPhase.error,
@@ -187,7 +189,7 @@ class SyncService {
               "You're offline. Changes are saved on this phone and will sync later.",
             RemoteFailure.server => 'The server had a problem. SplitMate will try again.',
             RemoteFailure.auth => 'Please sign in again.',
-            RemoteFailure.other => "Couldn't sync. Try again in a moment.",
+            RemoteFailure.refused || RemoteFailure.other => "Couldn't sync. Try again in a moment.",
           },
           lastSyncedAt: status.lastSyncedAt,
         ));
@@ -201,7 +203,11 @@ class SyncService {
     }
   }
 
+  /// Rows the server did not accept in the current run.
+  int _refusedRows = 0;
+
   Future<void> _once() async {
+    _refusedRows = 0;
     final uid = _api.userId;
     if (uid == null) throw const RemoteException(RemoteFailure.auth, 'signed out');
     await _prepareAccount(uid);
@@ -341,7 +347,22 @@ class SyncService {
         .get();
     for (var i = 0; i < rows.length; i += pushBatchSize) {
       final batch = rows.skip(i).take(pushBatchSize).toList();
-      await _api.upsert(spec.name, [for (final r in batch) toRemote(spec, r.data, myUid: uid)]);
+      final remote = [for (final r in batch) toRemote(spec, r.data, myUid: uid)];
+      try {
+        await _api.upsert(spec.name, remote);
+      } on RemoteException catch (e) {
+        if (e.kind != RemoteFailure.refused) rethrow;
+        // One refused row refuses the whole batch: send them one by one and leave
+        // the refused ones on this phone. "Full resync" tries them again.
+        for (final row in remote) {
+          try {
+            await _api.upsert(spec.name, [row]);
+          } on RemoteException catch (e) {
+            if (e.kind != RemoteFailure.refused) rethrow;
+            _refusedRows++;
+          }
+        }
+      }
       await _prefs.setInt(_pushedKey(spec.name), batch.last.read<int>('updated_at'));
     }
   }

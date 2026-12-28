@@ -110,7 +110,7 @@ class AuthActions {
     } catch (_) {
       return false;
     }
-    return service.status.phase == SyncPhase.idle;
+    return service.status.phase == SyncPhase.idle && service.status.message == null;
   }
 
   Future<void> signOut() async {

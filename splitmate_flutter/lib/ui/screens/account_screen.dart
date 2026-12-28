@@ -237,6 +237,7 @@ class _SyncSection extends ConsumerWidget {
       case SyncPhase.error:
         return s.message ?? "Couldn't sync";
       case SyncPhase.idle:
+        if (s.message != null) return s.message!;
         final at = s.lastSyncedAt;
         return at == null ? 'Tap to sync' : 'Up to date. Last synced ${DateFormat('d MMM, h:mm a').format(at)}';
     }

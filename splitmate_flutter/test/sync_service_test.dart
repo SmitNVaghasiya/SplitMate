@@ -124,6 +124,16 @@ class FakeRemoteApi implements RemoteApi {
     _maybeFail();
     upsertCalls++;
     final t = server.table(table);
+    if (server.rls) {
+      for (final r in rows) {
+        // A row of a group I'm not in is refused, and with it the whole call.
+        final old = t[_key(table, r)];
+        final outside = r['group_id'] != null && !server.canRead(userId!, 'groups', {'id': r['group_id']});
+        if ((old != null && !server.canRead(userId!, table, old)) || (old == null && outside && table != 'group_members')) {
+          throw const RemoteException(RemoteFailure.refused, 'row-level security');
+        }
+      }
+    }
     for (final r in rows) {
       final k = _key(table, r);
       final old = t[k];
@@ -865,6 +875,36 @@ void main() {
       final names = (await z.db.watchMembersForGroup(l.group).first).map((p) => p.displayName);
       expect(names, contains('Carol'));
     });
+  });
+
+  test('someone removed from a group keeps syncing everything else', () async {
+    server.rls = true;
+    final a = device('ua', email: 'alice@example.com');
+    final l = await seedLedger(a.db);
+    await a.service.syncNow();
+    server.aMinuteLater();
+    final z = device('uz', email: 'zed@example.com');
+    await z.service.syncNow();
+    await z.service.joinGroup(_code);
+    await a.service.syncNow();
+    final zed = (await z.db.getCurrentUserOnce())!.id;
+    await SplitmateRepository(a.db).removeMemberFromGroup(l.group, zed);
+    await a.service.syncNow();
+
+    // Zed doesn't know: he adds to the old group and to a new one of his own.
+    final repo = SplitmateRepository(z.db);
+    Future<void> tea(String group) => repo.saveExpense(
+        groupId: group, payerPersonId: zed, description: 'Tea', amount: 100, splitType: 'EQUAL',
+        category: 'Food', dateMillis: _t0, shares: {zed: 100});
+    await tea(l.group);
+    final own = await repo.createGroup(name: 'Flat', type: 'Home', iconName: 'home', memberIds: [zed]);
+    await tea(own);
+    await z.service.syncNow();
+
+    expect(z.service.status.phase, SyncPhase.idle);
+    expect(z.service.status.message, contains('no longer in'));
+    expect(server.table('groups').keys, contains(own));
+    expect(server.table('expenses').values.where((e) => e['description'] == 'Tea').map((e) => e['group_id']), [own]);
   });
 
   // Every phone has its own clock; none of them may lose an edit because of it.

@@ -7,7 +7,8 @@ import 'dart:io';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Why a remote call failed. SyncService retries `network` and `server`.
-enum RemoteFailure { network, server, auth, other }
+/// `refused`: the database rules don't allow this row (I was removed from its group).
+enum RemoteFailure { network, server, auth, refused, other }
 
 class RemoteException implements Exception {
   const RemoteException(this.kind, [this.detail = '']);
@@ -93,6 +94,7 @@ class SupabaseRemoteApi implements RemoteApi {
       final code = e.code ?? '';
       if (code.length == 3 && code.startsWith('5')) throw RemoteException(RemoteFailure.server, e.message);
       if (code == 'PGRST301' || code == '401') throw RemoteException(RemoteFailure.auth, e.message);
+      if (code == '42501') throw RemoteException(RemoteFailure.refused, e.message);
       throw RemoteException(RemoteFailure.other, e.message);
     } on RemoteException {
       rethrow;
