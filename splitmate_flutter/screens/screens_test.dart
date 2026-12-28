@@ -4,6 +4,7 @@
 // writes screens/out/<screen>_<theme>.png at 1080x2400. The "Screens" workflow runs it and
 // pushes the PNGs to the ui-screens branch. All data is invented.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/native.dart';
@@ -54,7 +55,10 @@ final _shots = <String, _Shot>{
   'export': _route(Routes.export()),
   'expense_detail': _Shot((t, e, s) async => appRouter.go(Routes.expenseDetail(e))),
   'expense_deleted_undo': _Shot((t, e, s) async {
-    appRouter.go(Routes.expenseDetail(e));
+    // Opened on top of its group, as in the app, so deleting goes back there.
+    appRouter.go(Routes.groupDetail('group_trip'));
+    await s();
+    unawaited(appRouter.push(Routes.expenseDetail(e)));
     await s();
     await t.tap(find.byTooltip('Delete expense'));
     await s();
