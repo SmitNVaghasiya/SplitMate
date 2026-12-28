@@ -10,6 +10,7 @@
 // expressed as AsyncValue<T>.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../data/database/app_database.dart';
 import '../data/repository/splitmate_repository.dart';
@@ -26,6 +27,10 @@ final databaseProvider = Provider<AppDatabase>((ref) {
 final repositoryProvider = Provider<SplitmateRepository>((ref) {
   return SplitmateRepository(ref.watch(databaseProvider));
 });
+
+// Opens the system share sheet with a text. Tests replace it.
+final shareTextProvider = Provider<Future<void> Function(String)>(
+    (ref) => (text) async => SharePlus.instance.share(ShareParams(text: text)));
 
 // Overall balance summary — consumed by the Dashboard header.
 final overallSummaryProvider = StreamProvider<OverallBalanceSummary>((ref) {
