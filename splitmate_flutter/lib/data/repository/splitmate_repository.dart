@@ -559,7 +559,7 @@ class SplitmateRepository {
       personId: await _currentUserId(),
       action: action,
       summary: summary,
-      createdAt: now,
+      createdAt: math.min(now, _now()), // shown to people; the stamp can run ahead
       updatedAt: now,
     ));
   }
@@ -747,6 +747,15 @@ class SplitmateRepository {
       participants: parts.where((p) => p.deletedAt == null && liveIds.contains(p.expenseId)).toList(),
       settlements: sets.where((s) => s.deletedAt == null).toList(),
     );
+  }
+
+  /// What [fromId] owes [toId] inside a group right now, as the group page shows it.
+  Future<int> openDebtInGroup(String groupId, String fromId, String toId) async {
+    final l = await _ledger();
+    final simplify = l.groups.where((g) => g.id == groupId).firstOrNull?.simplifyDebts ?? false;
+    return _bucketDebts(l, groupId, simplify: simplify)
+        .where((d) => d.fromPerson.id == fromId && d.toPerson.id == toId)
+        .fold<int>(0, (sum, d) => sum + d.amount);
   }
 
   // Raw pairwise debts of one group (or of non-group when groupId is null).

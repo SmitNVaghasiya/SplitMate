@@ -108,24 +108,64 @@ void main() {
     expect(row.paymentMethod, 'UPI');
   });
 
-  test('refuses when the debt has turned around since the page opened', () async {
-    Future<void> lunch(String payer, int amount) => container.read(repositoryProvider).saveExpense(
-          groupId: null,
-          payerPersonId: payer,
-          description: 'Lunch',
-          amount: amount,
-          splitType: 'EQUAL',
-          category: 'Food',
-          dateMillis: 1,
-          shares: {'me': amount ~/ 2, 'bob': amount ~/ 2},
-        );
-    await lunch('me', 10000);
+  group('when the balance changed while the page was open', () {
+    Future<void> lunch(String payer, int amount, {String? groupId}) =>
+        container.read(repositoryProvider).saveExpense(
+              groupId: groupId,
+              payerPersonId: payer,
+              description: 'Lunch',
+              amount: amount,
+              splitType: 'EQUAL',
+              category: 'Food',
+              dateMillis: 1,
+              shares: {'me': amount ~/ 2, 'bob': amount ~/ 2},
+            );
+    // What a sync brings in.
+    Future<void> bobPays(int amount, {String? groupId}) => container
+        .read(repositoryProvider)
+        .recordSettlement(groupId: groupId, fromPersonId: 'bob', toPersonId: 'me', amount: amount);
+    Future<void> streams() => Future<void>.delayed(const Duration(milliseconds: 50));
     const SettleUpArgs args = (friendId: 'bob', groupId: null, defaultAmount: 5000, friendOwesUser: true);
-    final c = ctrlFor(args);
-    await lunch('bob', 30000); // arrives from a sync: now I owe Bob
-    await Future<void>.delayed(const Duration(milliseconds: 50));
-    expect(await c.save(), false);
-    expect(stateOf(args).error, 'The balance has changed. Go back and try again.');
-    expect(await db.select(db.settlements).get(), isEmpty);
+
+    Future<void> refuses(SettleUpArgs args) async {
+      final before = (await db.select(db.settlements).get()).length;
+      await streams();
+      expect(await container.read(settleUpControllerProvider(args).notifier).save(), false);
+      expect(stateOf(args).error, 'The balance has changed. Go back and try again.');
+      expect(await db.select(db.settlements).get(), hasLength(before));
+    }
+
+    test('refuses when now I owe them', () async {
+      await lunch('me', 10000);
+      ctrlFor(args);
+      await lunch('bob', 30000);
+      await refuses(args);
+    });
+
+    test('refuses when they already recorded the same payment', () async {
+      await lunch('me', 10000);
+      ctrlFor(args);
+      await bobPays(5000);
+      await refuses(args);
+    });
+
+    test('refuses in a group too', () async {
+      final groupId = await container
+          .read(repositoryProvider)
+          .createGroup(name: 'Trip', type: 'Trip', iconName: 'beach', memberIds: ['me', 'bob']);
+      await lunch('me', 10000, groupId: groupId);
+      final SettleUpArgs inGroup = (friendId: 'bob', groupId: groupId, defaultAmount: 5000, friendOwesUser: true);
+      ctrlFor(inGroup);
+      await bobPays(5000, groupId: groupId);
+      await refuses(inGroup);
+    });
+
+    test('still saves when they owe more than before', () async {
+      await lunch('me', 10000);
+      final c = ctrlFor(args);
+      await lunch('me', 2000);
+      await streams();
+      expect(await c.save(), true);
+    });
   });
 }

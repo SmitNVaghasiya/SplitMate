@@ -216,8 +216,8 @@ class SyncService {
   /// A pull only asks for rows changed since the last one, but old rows can become
   /// readable: a group I just joined, or a contact added to a group I'm in.
   Future<void> _pullAll(String uid) async {
-    final firstPull = _prefs.getString(_pullKey('people')) == null;
-    final before = await _myGroupIds(uid);
+    final firstPull = _prefs.getString(_pullKey('group_members')) == null;
+    final before = await _myMemberships(uid);
     var joined = false;
     for (final spec in syncTables) {
       try {
@@ -225,7 +225,7 @@ class SyncService {
       } finally {
         // In a finally: once my membership is stored, a cut connection must not hide the join.
         if (spec.name == 'group_members' && !firstPull) {
-          joined = (await _myGroupIds(uid)).difference(before).isNotEmpty;
+          joined = (await _myMemberships(uid)).difference(before).isNotEmpty;
           if (joined) await _clearPullCursors();
         }
       }
@@ -242,9 +242,11 @@ class SyncService {
     _unreadablePeople.addAll(missing);
   }
 
-  Future<Set<String>> _myGroupIds(String uid) async {
+  /// With the time of each: being taken out and added back is a new membership, and
+  /// this phone never hears about the "taken out" part.
+  Future<Set<String>> _myMemberships(String uid) async {
     final rows = await _db.customSelect(
-      'SELECT gm.group_id AS id FROM group_members gm JOIN people p ON p.id = gm.person_id '
+      'SELECT gm.group_id || gm.updated_at AS id FROM group_members gm JOIN people p ON p.id = gm.person_id '
       'WHERE p.user_id = ? AND gm.deleted_at IS NULL AND p.deleted_at IS NULL',
       variables: [Variable.withString(uid)],
     ).get();
@@ -495,6 +497,7 @@ class SyncService {
     } else {
       groupId = await _api.joinGroup(code, me.id, me.displayName);
     }
+    await _running; // a pull still going would write its cursor back
     await _clearPullCursors(); // also covers joining again a group this phone still has
     await syncNow();
     return groupId;

@@ -109,6 +109,9 @@ class FakeRemoteApi implements RemoteApi {
   /// Table whose next pull fails once.
   String? failPull;
 
+  /// Same, but only for a pull that asks for everything.
+  String? failFullPull;
+
   void _maybeFail() {
     if (failures.isNotEmpty) throw failures.removeAt(0);
   }
@@ -151,8 +154,8 @@ class FakeRemoteApi implements RemoteApi {
     required int limit,
   }) async {
     _maybeFail();
-    if (failPull == table) {
-      failPull = null;
+    if (failPull == table || (failFullPull == table && cursor == null)) {
+      failPull = failFullPull = null;
       throw const RemoteException(RemoteFailure.other, 'cut');
     }
     pullCursors.putIfAbsent(table, () => []).add(cursor);
@@ -739,6 +742,15 @@ void main() {
       return (a, z, l);
     }
 
+    Future<String> zedsOwnGroup(Device z, String zed) async {
+      final repo = SplitmateRepository(z.db);
+      final id = await repo.createGroup(name: 'Flat', type: 'Home', iconName: 'home', memberIds: [zed]);
+      await repo.saveExpense(
+          groupId: id, payerPersonId: zed, description: 'Rent', amount: 100, splitType: 'EQUAL',
+          category: 'Food', dateMillis: _t0, shares: {zed: 100});
+      return id;
+    }
+
     test('someone who signs in and then joins sees the names of the members', () async {
       final (_, z, l) = await aliceAndZed();
       await z.service.joinGroup(_code);
@@ -784,6 +796,56 @@ void main() {
       expect((await z.db.watchAllGroups().first).map((g) => g.name).toSet(), {'Flat', 'Trip'});
       expect(await z.db.watchExpensesForGroup(l.group).first, hasLength(1));
       expect((await z.db.watchMembersForGroup(l.group).first).map((p) => p.displayName).toSet(), {'Alice', 'Bob', 'Zed'});
+    });
+
+    test('being taken out of a group and added back brings the expenses made in between', () async {
+      final (a, z, l) = await aliceAndZed();
+      await z.service.joinGroup(_code);
+      await a.service.syncNow();
+      final zed = (await z.db.getCurrentUserOnce())!.id;
+      final alice = SplitmateRepository(a.db);
+      server.aMinuteLater();
+      await alice.removeMemberFromGroup(l.group, zed);
+      await a.service.syncNow(); // Zed can't read this any more, so his phone still shows the group
+      await alice.saveExpense(
+          groupId: l.group, payerPersonId: l.me, description: 'Gap', amount: 100, splitType: 'EQUAL',
+          category: 'Food', dateMillis: _t0, shares: {l.me: 50, l.bob: 50});
+      await a.service.syncNow();
+      server.aMinuteLater();
+      await zedsOwnGroup(z, zed);
+      await z.service.syncNow(); // his cursors are now newer than Gap
+      server.aMinuteLater();
+
+      await alice.addMemberToGroup(l.group, zed);
+      await a.service.syncNow();
+      await z.service.syncNow();
+      expect((await z.db.watchExpensesForGroup(l.group).first).map((e) => e.description), contains('Gap'));
+    });
+
+    test('a connection cut while asking for names does not hide a later join', () async {
+      final (a, z, l) = await aliceAndZed();
+      final zed = (await z.db.getCurrentUserOnce())!.id;
+      final carol = await SplitmateRepository(a.db).addPerson('Carol');
+      await a.service.syncNow();
+      final own = await zedsOwnGroup(z, zed);
+      server.aMinuteLater();
+      await SplitmateRepository(z.db).renamePerson(zed, 'Zed Z');
+      await z.service.syncNow();
+      void addMember(String group, String person) {
+        final now = DateTime.now().millisecondsSinceEpoch;
+        server.table('group_members')['$group|$person'] = {
+          'group_id': group, 'person_id': person, 'owner_id': a.uid, 'created_at': now,
+          'client_updated_at': now, 'deleted_at': null, 'updated_at': server.stamp(),
+        };
+      }
+
+      addMember(own, carol); // Zed's phone doesn't know Carol, so it asks for people again
+      z.api.failFullPull = 'people';
+      await z.service.syncNow();
+      expect(z.service.status.phase, SyncPhase.error);
+      addMember(l.group, zed);
+      await z.service.syncNow();
+      expect(await z.db.watchExpensesForGroup(l.group).first, hasLength(1));
     });
 
     test('an old contact added to a shared group shows with a name', () async {
@@ -833,6 +895,14 @@ void main() {
       expect(server.table('expenses').values.map((e) => e['description']), contains('Tea'));
     });
 
+    test('the edit history still shows this phone\'s own time', () async {
+      final (a, _, l) = await aliceAndFastBob();
+      await SplitmateRepository(a.db).deleteExpense(l.expense);
+      final entry = (await SplitmateRepository(a.db).historyStream(l.expense).first)
+          .firstWhere((h) => h.action == 'deleted');
+      expect(entry.createdAt, lessThanOrEqualTo(DateTime.now().millisecondsSinceEpoch));
+    });
+
     test('an edit made after seeing the friend\'s version wins on both phones', () async {
       final (a, b, l) = await aliceAndFastBob();
       await SplitmateRepository(a.db).saveExpense(
@@ -857,6 +927,7 @@ void main() {
         id: l.expense, groupId: l.group, payerPersonId: l.me, description: 'Dinner', amount: 30000,
         splitType: 'EQUAL', category: 'Food', dateMillis: _t0, shares: {l.me: 15000, l.bob: 15000});
     final repo = SplitmateRepository(a.db);
+    final before = (await a.db.getLiveExpense(l.expense))!;
     await repo.deleteExpense(l.expense);
     await b.service.syncNow();
     await a.service.syncNow();
@@ -865,9 +936,9 @@ void main() {
       await d.service.syncNow();
     }
     for (final d in [a, b]) {
-      final amount = (await d.db.getLiveExpense(l.expense))!.amount;
+      expect((await d.db.getLiveExpense(l.expense))!.amount, before.amount);
       final shares = (await d.db.getLiveParticipants(l.expense)).map((p) => p.shareAmount);
-      expect(shares.fold(0, (x, y) => x + y), amount);
+      expect(shares.fold(0, (x, y) => x + y), before.amount);
     }
   });
 

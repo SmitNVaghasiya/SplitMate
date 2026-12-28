@@ -119,11 +119,14 @@ class SettleUpController extends Notifier<SettleUpState> {
     try {
       // From a group: settle inside that group. From the friend page: spread
       // the payment over the groups / non-group the balance actually lives in.
+      final fromId = friendPays ? args.friendId : user.id;
+      final toId = friendPays ? user.id : args.friendId;
       if (args.groupId != null) {
+        if (await repo.openDebtInGroup(args.groupId!, fromId, toId) < args.defaultAmount) return _changed();
         await repo.recordSettlement(
           groupId: args.groupId,
-          fromPersonId: friendPays ? args.friendId : user.id,
-          toPersonId: friendPays ? user.id : args.friendId,
+          fromPersonId: fromId,
+          toPersonId: toId,
           amount: s.amount,
           paymentMethod: s.paymentMethod,
           note: note,
@@ -133,11 +136,8 @@ class SettleUpController extends Notifier<SettleUpState> {
         for (final f in ref.read(friendsProvider).value ?? const <FriendBalance>[]) {
           if (f.person.id == args.friendId) balance = f;
         }
-        // A sync can turn the balance around while this page says who paid whom.
-        if (balance != null && balance.groupBreakdowns.isNotEmpty && (balance.netBalance > 0) != friendPays) {
-          state = state.copyWith(saving: false, error: 'The balance has changed. Go back and try again.');
-          return false;
-        }
+        final net = balance?.netBalance ?? 0;
+        if ((friendPays ? net : -net) < args.defaultAmount) return _changed();
         await repo.settleUpWithFriend(
           friendId: args.friendId,
           currentUserId: user.id,
@@ -154,5 +154,12 @@ class SettleUpController extends Notifier<SettleUpState> {
       if (ref.mounted) state = state.copyWith(saving: false, error: 'Failed to record payment');
       return false;
     }
+  }
+
+  /// A sync brought in a payment or an expense: less is owed than this page says
+  /// (often because the friend recorded the same payment).
+  bool _changed() {
+    if (ref.mounted) state = state.copyWith(saving: false, error: 'The balance has changed. Go back and try again.');
+    return false;
   }
 }
