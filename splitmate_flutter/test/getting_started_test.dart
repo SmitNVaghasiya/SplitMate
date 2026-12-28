@@ -57,6 +57,7 @@ void main() {
     await start(tester);
     expect(find.text('0 of 3'), findsOneWidget);
     expect(find.text('No groups yet'), findsNothing, reason: 'the card is the empty state');
+    expect(find.text('You are all settled up'), findsNothing);
 
     final groupId = await repo.createGroup(name: 'Goa', type: 'Trip', iconName: 'beach', memberIds: ['me', 'bob']);
     await _pumps(tester);

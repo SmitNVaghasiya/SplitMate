@@ -170,12 +170,14 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
                     ),
                     children: [
                       const GettingStartedCard(),
-                      CompactGroupsSummaryRow(
-                        owedToUser: totals.owedToUser,
-                        userOwes: totals.userOwes,
-                        filterActive: _filter != GroupFilter.all,
-                        onFilterTap: _openFilterSheet,
-                      ),
+                      // Nothing to total or filter before the first group.
+                      if (!firstSteps)
+                        CompactGroupsSummaryRow(
+                          owedToUser: totals.owedToUser,
+                          userOwes: totals.userOwes,
+                          filterActive: _filter != GroupFilter.all,
+                          onFilterTap: _openFilterSheet,
+                        ),
                       if (firstSteps)
                         const SizedBox.shrink()
                       else if (noGroupsAtAll)
