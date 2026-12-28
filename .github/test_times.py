@@ -7,7 +7,7 @@ starts, suites, rows = {}, {}, []
 for line in open(sys.argv[1], encoding="utf-8"):
     e = json.loads(line)
     if e["type"] == "suite":
-        suites[e["suite"]["id"]] = e["suite"]["path"].split("splitmate_flutter/")[-1]
+        suites[e["suite"]["id"]] = e["suite"]["path"].replace("\\", "/").split("splitmate_flutter/")[-1]
     elif e["type"] == "testStart":
         t = e["test"]
         starts[t["id"]] = (e["time"], t["suiteID"], t["name"])

@@ -42,8 +42,11 @@ jobs:
 
       - run: flutter analyze
 
+      # screenshots_test.dart runs in the "layout" job: its golden pictures were made on Windows.
       - name: Tests
-        run: flutter test --test-randomize-ordering-seed=random --file-reporter "json:$RUNNER_TEMP/tests.json"
+        run: |
+          flutter test --test-randomize-ordering-seed=random --file-reporter "json:$RUNNER_TEMP/tests.json" \
+            $(ls test/*_test.dart | grep -v screenshots_test)
 
       - name: Test times
         if: always()
@@ -54,9 +57,31 @@ jobs:
         run: |
           for i in 2 3; do
             flutter test --test-randomize-ordering-seed=random --file-reporter "json:$RUNNER_TEMP/tests$i.json" \
-              > "$RUNNER_TEMP/run$i.log" || { grep -E 'seed|\[E\]|Expected|Actual' "$RUNNER_TEMP/run$i.log" | head -60; exit 1; }
+              $(ls test/*_test.dart | grep -v screenshots_test) > "$RUNNER_TEMP/run$i.log" || { grep -E 'seed|\[E\]|Expected|Actual' "$RUNNER_TEMP/run$i.log" | head -60; exit 1; }
             python3 ../.github/test_times.py "$RUNNER_TEMP/tests$i.json" | head -1
           done
+
+  # Overflow check of every screen plus the golden pictures, on the platform they were made on.
+  layout:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Flutter
+        run: |
+          git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$(cygpath -w "$RUNNER_TEMP/flutter/bin")" >> "$GITHUB_PATH"
+
+      - run: flutter pub get --enforce-lockfile
+
+      - run: flutter test test/screenshots_test.dart --file-reporter "json:$(cygpath -m "$RUNNER_TEMP")/layout.json"
+
+      - name: Test times
+        if: always()
+        run: python ../.github/test_times.py "$(cygpath -m "$RUNNER_TEMP")/layout.json"
 
   # The rules in supabase/schema.sql, checked on a throwaway Postgres on the runner.
   database:
@@ -69,7 +94,7 @@ jobs:
       - run: supabase/test/run.sh
 
   apk:
-    needs: test
+    needs: [test, layout]
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[apk]')
     runs-on: ubuntu-latest
     timeout-minutes: 45
