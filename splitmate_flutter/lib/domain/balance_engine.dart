@@ -260,8 +260,7 @@ abstract final class BalanceEngine {
             (paidMap[expense.payerPersonId] ?? 0) + expense.amount;
       }
 
-      // Sorted: phones hold the rows in different orders and must agree on the odd paisa.
-      final allIds = {...paidMap.keys, ...shareMap.keys}.toList()..sort();
+      final allIds = <String>{...paidMap.keys, ...shareMap.keys};
       final creditors = <String, int>{};
       final debtors = <String, int>{};
       var sumPositive = 0;
@@ -279,20 +278,19 @@ abstract final class BalanceEngine {
       // False while a sync has brought only some of the shares.
       final complete = debtors.values.fold(0, (a, b) => a + b) == sumPositive;
 
-      final creditorIds = creditors.keys.toList();
-      for (final debtorEntry in debtors.entries) {
-        final owed = _apportion(debtorEntry.value, creditorIds, creditors, sumPositive);
-        if (complete) sumPositive -= debtorEntry.value;
-        for (final creditorEntry in owed.entries) {
-          if (creditorEntry.value > 0) {
-            if (complete) creditors[creditorEntry.key] = creditors[creditorEntry.key]! - creditorEntry.value;
-            _addDebt(
-              netPairwiseMap,
-              fromId: debtorEntry.key,
-              toId: creditorEntry.key,
-              amount: creditorEntry.value,
-            );
-          }
+      // By id: phones hold the rows in different orders and must agree on the odd paisa.
+      final creditorIds = creditors.keys.toList()..sort();
+      final owedBy = <String, Map<String, int>>{};
+      for (final debtorId in debtors.keys.toList()..sort()) {
+        final owed = _apportion(debtors[debtorId]!, creditorIds, creditors, sumPositive);
+        owedBy[debtorId] = owed;
+        if (!complete) continue;
+        sumPositive -= debtors[debtorId]!;
+        owed.forEach((id, amount) => creditors[id] = creditors[id]! - amount);
+      }
+      for (final debtorId in debtors.keys) {
+        for (final owed in owedBy[debtorId]!.entries) {
+          if (owed.value > 0) _addDebt(netPairwiseMap, fromId: debtorId, toId: owed.key, amount: owed.value);
         }
       }
     }
