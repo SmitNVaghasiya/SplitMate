@@ -10,9 +10,11 @@ import 'package:go_router/go_router.dart';
 import '../../domain/balance_engine.dart';
 import '../../domain/clock.dart';
 import '../../domain/models.dart';
+import '../../providers/getting_started_provider.dart';
 import '../../providers/providers.dart';
 import '../router.dart';
 import '../theme/tokens.dart';
+import '../widgets/getting_started_card.dart';
 import '../widgets/group_widgets.dart';
 import '../widgets/shared_widgets.dart';
 
@@ -133,6 +135,10 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
               settledRecent.isEmpty &&
               settledHidden.isEmpty;
 
+          // With no groups yet the checklist is the empty state, with one way in.
+          final steps = ref.watch(gettingStartedProvider);
+          final firstSteps = noGroupsAtAll && steps != null && !steps.hasExpense;
+
           // Totals ignore search and filter.
           final totals = BalanceEngine.summarizeNetBalances([
             for (final g in allGroups) g.userNetBalance,
@@ -163,13 +169,18 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
                       vertical: 4,
                     ),
                     children: [
-                      CompactGroupsSummaryRow(
-                        owedToUser: totals.owedToUser,
-                        userOwes: totals.userOwes,
-                        filterActive: _filter != GroupFilter.all,
-                        onFilterTap: _openFilterSheet,
-                      ),
-                      if (noGroupsAtAll)
+                      const GettingStartedCard(),
+                      // Nothing to total or filter before the first group.
+                      if (!firstSteps)
+                        CompactGroupsSummaryRow(
+                          owedToUser: totals.owedToUser,
+                          userOwes: totals.userOwes,
+                          filterActive: _filter != GroupFilter.all,
+                          onFilterTap: _openFilterSheet,
+                        ),
+                      if (firstSteps)
+                        const SizedBox.shrink()
+                      else if (noGroupsAtAll)
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 24),
                           child: EmptyView(
@@ -222,7 +233,7 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
                             ],
                           ),
                         )
-                      else if (nonGroupVisible)
+                      else if (nonGroupVisible && !firstSteps)
                         NonGroupRow(
                           summary: nonGroupSummary,
                           onTap: () => context.push(Routes.nonGroup),
@@ -251,19 +262,21 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
                                   context.push(Routes.groupDetail(group.id)),
                             ),
                       ],
-                      const SizedBox(height: 16),
-                      OutlinedButton.icon(
-                        onPressed: () => context.push(Routes.createGroup),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: tokens.brand,
-                          side: BorderSide(color: tokens.brand),
+                      if (!firstSteps) ...[
+                        const SizedBox(height: 16),
+                        OutlinedButton.icon(
+                          onPressed: () => context.push(Routes.createGroup),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: tokens.brand,
+                            side: BorderSide(color: tokens.brand),
+                          ),
+                          icon: const Icon(Icons.group_add),
+                          label: const Text(
+                            'Start a new group',
+                            style: TextStyle(fontWeight: FontWeight.w600),
+                          ),
                         ),
-                        icon: const Icon(Icons.group_add),
-                        label: const Text(
-                          'Start a new group',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                      ),
+                      ],
                       const SizedBox(height: fabClearance),
                     ],
                   ),

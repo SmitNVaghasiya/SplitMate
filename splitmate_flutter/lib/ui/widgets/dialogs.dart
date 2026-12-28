@@ -102,13 +102,32 @@ Future<bool> runAction(
   required String success,
   required String failure,
   bool popOnSuccess = true,
+  Future<void> Function()? onUndo,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
   final Object screen = context; // only compared, never used after the await
   if (!_running.add(screen)) return false;
   try {
     await action();
-    messenger.showSnackBar(SnackBar(content: Text(success)));
+    messenger.showSnackBar(SnackBar(
+      content: Text(success),
+      duration: Duration(seconds: onUndo == null ? 4 : 8),
+      // Flutter keeps a snackbar with a button until tapped unless told not to.
+      persist: false,
+      action: onUndo == null
+          ? null
+          : SnackBarAction(
+              label: 'Undo',
+              onPressed: () async {
+                try {
+                  await onUndo();
+                } catch (e, st) {
+                  debugPrint('undo failed: $e\n$st');
+                  messenger.showSnackBar(const SnackBar(content: Text("Couldn't undo")));
+                }
+              },
+            ),
+    ));
     if (popOnSuccess && context.mounted && context.canPop()) context.pop();
     return true;
   } catch (e, st) {

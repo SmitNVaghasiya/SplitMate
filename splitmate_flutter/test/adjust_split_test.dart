@@ -51,8 +51,8 @@ void main() {
     final result = await _open(tester, 'ADJUSTMENT');
     await tester.enterText(find.byType(TextField).last, '-20');
     await tester.pump();
-    expect(find.text('₹40'), findsOneWidget); // Bob
-    expect(find.text('₹60'), findsOneWidget); // you
+    expect(find.text('₹40.00'), findsOneWidget); // Bob
+    expect(find.text('₹60.00'), findsOneWidget); // you
     await _done(tester);
     expect(result()!.adjustments, {'me': 0, 'bob': -2000});
   });
@@ -78,7 +78,7 @@ void main() {
     await _open(tester, 'EXACT');
     await tester.enterText(find.byType(TextField).first, '120');
     await tester.pump();
-    expect(find.text('₹20 more than the total'), findsOneWidget);
+    expect(find.text('₹20.00 more than the total'), findsOneWidget);
   });
 
   testWidgets('one and a half shares survive reopening the page', (tester) async {

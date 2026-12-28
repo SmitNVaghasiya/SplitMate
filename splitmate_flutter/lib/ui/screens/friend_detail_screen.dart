@@ -154,6 +154,10 @@ class _FriendDetailBody extends StatelessWidget {
                       ),
                     ],
                   ),
+                  if (isFriendOwes) ...[
+                    const SizedBox(height: 8),
+                    _RemindButton(name: person.displayName, amount: net),
+                  ],
                 ],
               ),
               if (friendBalance.groupBreakdowns.isNotEmpty) ...[
@@ -226,6 +230,36 @@ class _FriendDetailBody extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// The message of a reminder; the user picks the app (WhatsApp, SMS...) and can edit it there.
+String reminderText(String name, int amount) =>
+    'Hey $name, a friendly reminder: you owe me ${money(amount)} on SplitMate.';
+
+class _RemindButton extends ConsumerWidget {
+  const _RemindButton({required this.name, required this.amount});
+
+  final String name;
+  final int amount;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return SizedBox(
+      width: double.infinity,
+      child: TextButton.icon(
+        onPressed: () async {
+          final messenger = ScaffoldMessenger.of(context);
+          try {
+            await ref.read(shareTextProvider)(reminderText(name, amount));
+          } catch (_) {
+            messenger.showSnackBar(const SnackBar(content: Text("Couldn't open sharing")));
+          }
+        },
+        icon: const Icon(Icons.notifications_active_outlined),
+        label: Text('Remind $name', maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
     );
   }
 }

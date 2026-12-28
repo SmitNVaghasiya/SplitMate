@@ -22,13 +22,11 @@ String _groupIndian(int n) {
 // Money is integer paise everywhere (1 rupee = 100 paise); no doubles are
 // involved in display or parsing.
 
-/// 123450 → "1,234.50", 123400 → "1,234". No currency symbol.
+/// 123450 → "1,234.50", 123400 → "1,234.00". No currency symbol.
 String formatCurrency(int paise) {
   final sign = paise < 0 ? '-' : '';
   final abs = paise.abs();
-  final whole = _groupIndian(abs ~/ 100);
-  final frac = abs % 100;
-  return frac == 0 ? '$sign$whole' : '$sign$whole.${frac.toString().padLeft(2, '0')}';
+  return '$sign${_groupIndian(abs ~/ 100)}.${(abs % 100).toString().padLeft(2, '0')}';
 }
 
 /// "₹1,234.50". Sign is dropped: color and wording carry the direction.

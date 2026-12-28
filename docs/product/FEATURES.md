@@ -25,13 +25,13 @@ This is the single source of truth for what SplitMate has, which version it belo
 
 | Page | Route | Purpose | Status |
 |---|---|---|---|
-| Groups (tab) | `/groups` | Compact owed/owe summary, filter (All / Outstanding / you owe / owe you), group rows with generated thumbnails, settled-up groups grayed and hidden after 7 days, Non-group row, Start a new group | done |
+| Groups (tab) | `/groups` | Compact owed/owe summary, filter (All / Outstanding / you owe / owe you), group rows with generated thumbnails, settled-up groups grayed and hidden after 7 days, Non-group row, Start a new group. First steps card on new installs, until done or hidden (A32) | done |
 | Friends (tab) | `/friends` | All people with net balance, add person | done |
 | Non-group expenses | `/non-group` | People you have one-off (no group) balances with; tap opens Friend detail | done |
 | Activity (tab) | `/activity` | Feed of expenses and settlements, newest first | done |
 | Account (tab) | `/account` | Profile, preferences, help, about | done (pending device test) |
 | Create Group | `/create-group` | Name, type, icon, members | done |
-| Group Detail | `/group/:groupId` | Group balance, simplify toggle, pairwise balances, members, history; settings icon, "See all" to Balances and History | done (pending device test) |
+| Group Detail | `/group/:groupId` | Group balance, your own balances (tap to settle) with a "Simplified" chip, members, history; settings icon, "All balances" and history "See all" | done (pending device test) |
 | Friend Detail | `/friend/:friendId` | Balance with one person, shared expenses, Settle Up / Add Money | done |
 | Add / Edit Expense | `/add-expense`, `/expense/:id/edit` | Splitwise-style layout: "With you and:" picker, category, amount, paid-by/split sentence, date, note; 5 split types, multiple payers, guests | done |
 | Expense Detail | `/expense/:expenseId` | Full expense, split breakdown, note, edit, delete | done |
@@ -80,7 +80,7 @@ This is the single source of truth for what SplitMate has, which version it belo
 | Remove member | Blocked while member has a non-zero balance (A17) | Group Settings | done (pending device test) |
 | Edit group (name, type, icon) | Group settings page | Group Settings | done (pending device test) |
 | Delete group | Only when settled; soft delete (A17) | Group Settings | done (pending device test) |
-| Simplify debts toggle (SW) | Per-group switch, recalculates balances | Group Detail | done |
+| Simplify debts toggle (SW) | Per-group switch, recalculates balances | Group Settings; Group Detail shows a "Simplified" chip that opens it | done |
 | Group invite share | Removed from V1 (A15). Invite comes in V2 | Group Detail | done (pending device test) |
 | Join group by QR (local copy) | Group settings "Invite via QR / link" shows a QR + share link (`splitmate://join?d=...`); Groups app bar "Join a group" scans or pastes, previews, creates a copy with the same members (matched by phone, then name). Offline: no expenses copied. Signed in: the QR carries the server invite (see V2 Groups) | Group Settings, Groups | done (pending device test) |
 
@@ -123,7 +123,7 @@ This is the single source of truth for what SplitMate has, which version it belo
 |---|---|---|---|
 | Balance engine (equal / exact / %) | Pure Dart, unit tested | domain | done |
 | Per-friend and per-group balances (SW) | | Friends, Groups, Group Detail | done |
-| Pairwise "who owes whom" in group (SW) | | Group Detail | done |
+| Pairwise "who owes whom" in group (SW) | | Balances page (Group Detail shows your own) | done |
 | Balances page (SW) | Per-person totals with expand to detail, Settle up per row, "You get back / You owe in total" row | Balances | done (pending device test) |
 
 ### Settle up
@@ -191,7 +191,7 @@ This is the single source of truth for what SplitMate has, which version it belo
 | Account | Download-app QR code | Opens Play Store / App Store / website | todo |
 | Expenses | Comments on expenses (SW) | Thread under Expense Detail, plus edit history | done (pending device test) |
 | Notifications | Push notifications (SW) | New expense, settlement, comment | todo |
-| Reminders | Manual "remind" to a friend (SW) | Via push or WhatsApp / SMS text | todo |
+| Reminders | Manual "remind" to a friend (SW) | Friend page shares a short text through the share sheet (WhatsApp, SMS, ...); push reminders not built | partial (pending device test) |
 
 ## V3 features (power)
 
@@ -216,7 +216,7 @@ This is the single source of truth for what SplitMate has, which version it belo
 | Venmo / PayPal / Paytm / Pay by bank | Pay inside the app | No payment integration (master plan 54) |
 | Default split settings | Auto-apply a saved split method | Nice-to-have |
 | Expense edit history | Change log per expense | Needs audit data; low value offline. **Built 2026-10-25 with comments (A26)** |
-| Restore deleted group / expense | Undo deletes | Delete confirm is enough for now |
+| Restore deleted group / expense | Undo deletes | Expense: Undo on the message right after deleting (A33). Group restore not built |
 | Threshold auto-reminders | Auto-nudge when debt crosses an amount | Needs notifications system |
 | Monthly summary email | Email recap of balances | No email system |
 | Email notifications | Email mirror of push events | Push covers it |

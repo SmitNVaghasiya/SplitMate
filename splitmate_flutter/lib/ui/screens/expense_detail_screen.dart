@@ -297,9 +297,12 @@ class _ExpenseDetailScreenState extends ConsumerState<ExpenseDetailScreen> {
                     ElevatedButton(
                       onPressed: () async {
                         setState(() => _showDeleteDialog = false);
+                        // Kept now: Undo is tapped after this screen is gone.
+                        final repo = ref.read(repositoryProvider);
                         await runAction(
                           context,
-                          () => ref.read(repositoryProvider).deleteExpense(expense.id),
+                          () => repo.deleteExpense(expense.id),
+                          onUndo: () => repo.restoreExpense(expense.id),
                           success: 'Expense deleted and balances updated',
                           failure: 'Failed to delete expense',
                           popOnSuccess: true,
@@ -453,6 +456,7 @@ class _HistorySection extends ConsumerWidget {
     final (icon, label) = switch (h.action) {
       'created' => (Icons.add_circle_outline, 'Created'),
       'deleted' => (Icons.delete_outline, 'Deleted'),
+      'restored' => (Icons.restore, 'Restored'),
       _ => (Icons.edit_outlined, 'Edited'),
     };
     final who = h.isCurrentUser ? 'you' : h.authorName;

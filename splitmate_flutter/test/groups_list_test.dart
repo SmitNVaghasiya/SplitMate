@@ -162,8 +162,8 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    final owed = find.textContaining('You are owed ₹125', findRichText: true);
-    final owes = find.textContaining('You owe ₹50', findRichText: true);
+    final owed = find.textContaining('You are owed ₹125.00', findRichText: true);
+    final owes = find.textContaining('You owe ₹50.00', findRichText: true);
     expect(owed, findsOneWidget);
     expect(owes, findsOneWidget);
 

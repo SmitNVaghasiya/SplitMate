@@ -4,6 +4,7 @@
 // writes screens/out/<screen>_<theme>.png at 1080x2400. The "Screens" workflow runs it and
 // pushes the PNGs to the ui-screens branch. All data is invented.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/native.dart';
@@ -11,10 +12,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:splitmate_flutter/data/database/app_database.dart';
 import 'package:splitmate_flutter/domain/clock.dart';
 import 'package:splitmate_flutter/main.dart';
 import 'package:splitmate_flutter/providers/providers.dart';
+import 'package:splitmate_flutter/providers/settings_providers.dart';
 import 'package:splitmate_flutter/ui/router.dart';
 
 typedef _Settle = Future<void> Function();
@@ -40,6 +43,7 @@ Future<void> _newExpense(WidgetTester t, _Settle settle) async {
 
 final _shots = <String, _Shot>{
   'groups_first_open': _route(Routes.groups, sample: false),
+  'groups_first_open_large_text': _route(Routes.groups, sample: false, scale: 1.5),
   'groups': _route(Routes.groups),
   'groups_large_text': _route(Routes.groups, scale: 1.5),
   'friends': _route(Routes.friends),
@@ -52,6 +56,16 @@ final _shots = <String, _Shot>{
   'create_group': _route(Routes.createGroup),
   'export': _route(Routes.export()),
   'expense_detail': _Shot((t, e, s) async => appRouter.go(Routes.expenseDetail(e))),
+  'expense_deleted_undo': _Shot((t, e, s) async {
+    // Opened on top of its group, as in the app, so deleting goes back there.
+    appRouter.go(Routes.groupDetail('group_trip'));
+    await s();
+    unawaited(appRouter.push(Routes.expenseDetail(e)));
+    await s();
+    await t.tap(find.byTooltip('Delete expense'));
+    await s();
+    await t.tap(find.widgetWithText(ElevatedButton, 'Delete'));
+  }),
   'add_expense': _Shot((t, e, s) => _newExpense(t, s)),
   'adjust_split': _Shot((t, e, s) async {
     await _newExpense(t, s);
@@ -92,7 +106,13 @@ void main() {
 
         final db = AppDatabase(NativeDatabase.memory());
         addTearDown(db.close);
-        final container = ProviderContainer(overrides: [databaseProvider.overrideWithValue(db)]);
+        // The empty app is a new install, so it gets the first-steps card.
+        SharedPreferences.setMockInitialValues({'getting_started_new_install': !entry.value.sample});
+        final prefs = await SharedPreferences.getInstance();
+        final container = ProviderContainer(overrides: [
+          databaseProvider.overrideWithValue(db),
+          sharedPreferencesProvider.overrideWithValue(prefs),
+        ]);
         addTearDown(container.dispose);
         var expenseId = '';
         await tester.runAsync(() async {

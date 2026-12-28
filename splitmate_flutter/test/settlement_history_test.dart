@@ -59,7 +59,7 @@ void main() {
     await t.pumpWidget(wrap(const SettlementHistoryScreen()));
     await settle(t);
     expect(find.text('Rohan paid you'), findsOneWidget);
-    expect(find.text('₹500'), findsOneWidget);
+    expect(find.text('₹500.00'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(milliseconds: 100));
   });

@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../domain/group_invite.dart';
 import '../../providers/auth_providers.dart';
+import '../../providers/getting_started_provider.dart';
 import '../../providers/providers.dart';
 import '../theme/tokens.dart';
 import '../widgets/shared_widgets.dart';
@@ -64,6 +65,10 @@ class GroupInviteScreen extends ConsumerWidget {
                     );
                   }
                   final link = inviteLink(payload);
+                  // The code is on screen: that is the last getting-started step.
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (context.mounted) ref.read(checklistFlagsProvider.notifier).markInvited();
+                  });
                   return ListView(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                     children: [
