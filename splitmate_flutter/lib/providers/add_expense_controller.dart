@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/repository/splitmate_repository.dart';
 import '../domain/balance_engine.dart';
 import '../domain/clock.dart';
-import '../domain/models.dart';
 import '../ui/format.dart';
 import 'providers.dart';
 

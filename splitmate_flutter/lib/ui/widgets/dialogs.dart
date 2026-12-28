@@ -91,7 +91,7 @@ class _AddPersonDialogState extends State<_AddPersonDialog> {
 }
 
 // Screens with a runAction still writing.
-final _running = <BuildContext>{};
+final _running = <Object>{};
 
 // Replaces the Kotlin ViewModel action wrappers: run a write, show a snackbar,
 // and optionally leave the screen on success. A second tap while the first
@@ -104,7 +104,8 @@ Future<bool> runAction(
   bool popOnSuccess = true,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
-  if (!_running.add(context)) return false;
+  final Object screen = context; // only compared, never used after the await
+  if (!_running.add(screen)) return false;
   try {
     await action();
     messenger.showSnackBar(SnackBar(content: Text(success)));
@@ -115,7 +116,7 @@ Future<bool> runAction(
     messenger.showSnackBar(SnackBar(content: Text(failure)));
     return false;
   } finally {
-    _running.remove(context);
+    _running.remove(screen);
   }
 }
 
