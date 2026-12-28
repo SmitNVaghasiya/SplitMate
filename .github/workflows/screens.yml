@@ -1,0 +1,59 @@
+name: Screens
+
+# Takes pictures of the main screens (invented data) and puts the PNGs on the ui-screens branch,
+# in a folder named after the branch and commit. Runs by hand or when the commit message
+# contains [screens].
+on:
+  push:
+    branches: ['fixes-*', 'features-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screens-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.50.4
+
+jobs:
+  screens:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[screens]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Flutter
+        run: |
+          git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Take the pictures
+        working-directory: splitmate_flutter
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter test screens/screens_test.dart
+
+      - name: Push the PNGs to ui-screens
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          folder="$REF_NAME/$(git rev-parse --short HEAD)"
+          pictures="$PWD/splitmate_flutter/screens/out"
+          if git fetch --depth 1 origin ui-screens; then
+            git checkout --force -B ui-screens FETCH_HEAD
+          else
+            git checkout --orphan ui-screens
+            git rm -rqf --cached .
+          fi
+          mkdir -p "$folder"
+          cp "$pictures"/*.png "$folder/"
+          git add -- "$folder"/*.png
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -qm "screens $folder"
+          git push origin ui-screens
