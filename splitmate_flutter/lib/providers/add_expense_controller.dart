@@ -2,6 +2,7 @@
 // save live here; the screen only renders state and calls these methods.
 // Money is int paise; percentages and share units stay double (as typed).
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/repository/splitmate_repository.dart';
@@ -122,6 +123,17 @@ class AddExpenseState {
     }
     return null;
   }
+
+  /// Nothing typed differs from [other]: text, or amounts per person.
+  bool sameTypingAs(AddExpenseState other) =>
+      description.trim() == other.description.trim() &&
+      amountText.trim() == other.amountText.trim() &&
+      note.trim() == other.note.trim() &&
+      mapEquals(exactAmounts, other.exactAmounts) &&
+      mapEquals(percentages, other.percentages) &&
+      mapEquals(shareUnits, other.shareUnits) &&
+      mapEquals(adjustments, other.adjustments) &&
+      mapEquals(paidAmounts, other.paidAmounts);
 
   AddExpenseState copyWith({
     DateTime? date,

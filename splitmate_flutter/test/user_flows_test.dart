@@ -204,6 +204,8 @@ void main() {
     await app.tap(find.byKey(const Key('paidByButton')));
     await app.tapText('Multiple people');
     await app.type(find.byType(TextField).at(0), '60');
+    await app.type(find.byType(TextField).at(1), '50');
+    app.shows('₹10.00 more than the total');
     await app.type(find.byType(TextField).at(1), '40');
     await app.tapTip('Done');
     app.shows('2 people');
@@ -244,6 +246,19 @@ void main() {
     await app.settle();
     await app.tapText('Undo');
     app.shows('₹133.33', 2);
+  });
+
+  flow('leaving an edit after changing only the split asks first', (app) async {
+    await app.goaWithAshaAndBob();
+    await app.expense('Dinner', '100');
+    await app.tapText('Dinner');
+    await app.tapTip('Edit expense');
+    await app.split('By shares', ['3', '2', '2']);
+    await app.back();
+    app.shows('Discard your changes?');
+    await app.tapText('Keep editing');
+    await app.saveExpense();
+    app.shows('₹42.86');
   });
 
   flow('settle part of a debt in a group, change the payment, then settle everything', (app) async {
@@ -311,6 +326,7 @@ void main() {
     app.shows('₹50.00', 2);
     await app.tapText('Add Money');
     await app.type(find.byType(TextField).first, '70');
+    expect(find.textContaining('will remain'), findsNothing);
     await app.tapText('Record ₹70.00 Received');
     app.shows('You owe Asha', 2);
     app.shows('₹20.00', 2);
@@ -349,7 +365,7 @@ void main() {
     await app.addFriend('Chirag');
     await app.createGroup('Goa', friends: ['Asha']);
     await app.expense('Lunch', '100', save: false);
-    await app.tapText('Add more...');
+    await app.tap(find.widgetWithText(TextField, 'Add more...'));
     await app.tap(find.widgetWithText(ListTile, 'Chirag'));
     app.shows('Chirag · guest');
     await app.saveExpense();
@@ -424,5 +440,95 @@ void main() {
     await app.back();
     expect(find.byType(SplitMateBottomNav), findsOneWidget);
     app.shows('Goa');
+  });
+
+  flow('debts that cancel out are not "settled up"', (app) async {
+    await app.goaWithAshaAndBob();
+    await app.expense('Taxi', '30', save: false); // I owe Asha 30
+    await app.tap(find.byKey(const Key('paidByButton')));
+    await app.tap(find.widgetWithText(ListTile, 'Asha'));
+    await app.split('Unequally', ['30', '0', '0']);
+    await app.saveExpense();
+    await app.expense('Tea', '30', save: false); // Bob owes me 30
+    await app.split('Unequally', ['0', '0', '30']);
+    await app.saveExpense();
+    app.shows('You owe as much as you are owed');
+    app.hides('You are all settled up in this group');
+
+    await app.back();
+    app.shows('you owe as much as you are owed');
+    for (final filter in ['Groups you owe', 'Groups that owe you']) {
+      await app.tapTip('Filter groups');
+      await app.tap(find.text(filter).last);
+      app.shows('Goa');
+    }
+  });
+
+  flow('swapping the group keeps the guest and drops the old members', (app) async {
+    await app.start();
+    await app.addFriend('Asha');
+    await app.addFriend('Bob');
+    await app.addFriend('Chirag');
+    await app.createGroup('Pune', friends: ['Bob']);
+    await app.back();
+    await app.createGroup('Goa', friends: ['Asha']);
+    await app.expense('Lunch', '90', save: false);
+    final names = find.widgetWithText(TextField, 'Add more...');
+    await app.tap(names);
+    await app.tap(find.widgetWithText(ListTile, 'Chirag'));
+    await app.tap(names);
+    await app.tap(find.widgetWithText(ListTile, 'Pune'));
+    app.shows('Chirag · guest');
+    app.hides('Asha · guest');
+    await app.saveExpense();
+    await app.back();
+    await app.tapText('Pune');
+    app.shows('₹30.00', 2); // Bob and Chirag
+  });
+
+  flow('closing the search shows every group and friend again', (app) async {
+    await app.goaWithAshaAndBob();
+    await app.back();
+    await app.tapTip('Search groups');
+    await app.type(find.byType(TextField), 'zzz');
+    app.hides('Goa');
+    await app.tapTip('Search groups');
+    app.shows('Goa');
+    await app.tab('Friends');
+    await app.tapTip('Search friends');
+    await app.type(find.byType(TextField), 'ash');
+    app.hides('Bob');
+    await app.tapTip('Search friends');
+    app.shows('Bob');
+  });
+
+  flow('a second invite link replaces the first', (app) async {
+    await app.start();
+    String link(String name) => Routes.joinGroup(
+        payload: encodeGroupInvite(
+            GroupInvite(name: name, type: 'Trip', icon: 'beach', members: const [InviteMember(name: 'Asha')]))!);
+    appRouter.go(link('Goa'));
+    await app.settle();
+    app.shows('Goa');
+    appRouter.go(link('Pune'));
+    await app.settle();
+    app.shows('Pune');
+    app.hides('Goa');
+  });
+
+  flow('a friend who owes someone else cannot be deleted, and the message says why', (app) async {
+    await app.goaWithAshaAndBob();
+    await app.expense('Taxi', '30', save: false);
+    await app.tap(find.byKey(const Key('paidByButton')));
+    await app.tap(find.widgetWithText(ListTile, 'Asha'));
+    await app.split('Unequally', ['0', '0', '30']);
+    await app.saveExpense();
+    await app.back();
+    await app.tab('Friends');
+    await app.tapText('Bob');
+    await app.tapTip('More options');
+    await app.tapText('Delete friend');
+    await app.tap(find.widgetWithText(FilledButton, 'Delete'));
+    app.shows('Bob still has an unsettled balance with someone else. See All balances in your groups.');
   });
 }

@@ -268,7 +268,7 @@ class SplitmateRepository {
       _db.watchAllExpenses(),
       _db.watchAllExpenseParticipants(),
       _db.watchAllSettlements(),
-      _db.watchAllPeople(),
+      _db.watchPeopleWithDeleted(),
       _db.watchAllGroups(),
       (List<ExpenseRow> expenses, List<ExpenseParticipantRow> participants,
           List<SettlementRow> settlements, List<PeopleRow> people,
@@ -337,7 +337,7 @@ class SplitmateRepository {
     return Rx.combineLatest4(
       _db.watchGroupById(groupId),
       _db.watchMembersForGroup(groupId),
-      _db.watchAllPeople(),
+      _db.watchPeopleWithDeleted(),
       txStream,
       (GroupRow? groupRow, List<PeopleRow> members, List<PeopleRow> allPeople,
           ({List<ExpenseRow> expenses, List<ExpenseParticipantRow> participants, List<SettlementRow> settlements}) tx) {
@@ -416,7 +416,9 @@ class SplitmateRepository {
         }
         involvedIds.removeAll(memberIds);
         involvedIds.remove(currentUserId);
-        final guests = involvedIds.map((id) => peopleMap[id]).whereType<Person>().toList();
+        final deletedIds = {for (final p in allPeople) if (p.deletedAt != null) p.id};
+        final guests =
+            involvedIds.difference(deletedIds).map((id) => peopleMap[id]).whereType<Person>().toList();
 
         return GroupDetailData(
           groupId: groupRow.id, groupName: groupRow.name, groupType: groupRow.type,
@@ -603,7 +605,7 @@ class SplitmateRepository {
   Stream<List<ExpenseComment>> commentsStream(String expenseId) {
     return Rx.combineLatest2(
       _db.watchCommentsForExpense(expenseId),
-      _db.watchAllPeople(),
+      _db.watchPeopleWithDeleted(),
       (List<ExpenseCommentRow> rows, List<PeopleRow> people) {
         final byId = {for (final p in people) p.id: p};
         return rows.map((r) {
@@ -625,7 +627,7 @@ class SplitmateRepository {
   Stream<List<ExpenseHistoryEntry>> historyStream(String expenseId) {
     return Rx.combineLatest2(
       _db.watchHistoryForExpense(expenseId),
-      _db.watchAllPeople(),
+      _db.watchPeopleWithDeleted(),
       (List<ExpenseHistoryRow> rows, List<PeopleRow> people) {
         final byId = {for (final p in people) p.id: p};
         return rows.map((r) {
@@ -690,7 +692,7 @@ class SplitmateRepository {
   Stream<List<Settlement>> settlementHistoryStream({String? groupId, String? friendId}) {
     return Rx.combineLatest3(
       _db.watchAllSettlements(),
-      _db.watchAllPeople(),
+      _db.watchPeopleWithDeleted(),
       _db.watchAllGroups(),
       (List<SettlementRow> rows, List<PeopleRow> people, List<GroupRow> groupList) {
         final peopleMap = {for (final p in people) p.id: _toPerson(p)};

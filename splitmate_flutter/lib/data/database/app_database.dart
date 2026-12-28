@@ -203,6 +203,9 @@ class AppDatabase extends _$AppDatabase {
   }
 
   // People queries
+  /// Deleted people too, for the names in past expenses, payments and comments.
+  Stream<List<PeopleRow>> watchPeopleWithDeleted() => select(people).watch();
+
   Stream<List<PeopleRow>> watchAllPeople() {
     return (select(people)
           ..where((t) => t.deletedAt.isNull())

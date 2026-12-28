@@ -107,4 +107,25 @@ void main() {
     expect(row.toPersonId, 'bob');
     expect(row.paymentMethod, 'UPI');
   });
+
+  test('refuses when the debt has turned around since the page opened', () async {
+    Future<void> lunch(String payer, int amount) => container.read(repositoryProvider).saveExpense(
+          groupId: null,
+          payerPersonId: payer,
+          description: 'Lunch',
+          amount: amount,
+          splitType: 'EQUAL',
+          category: 'Food',
+          dateMillis: 1,
+          shares: {'me': amount ~/ 2, 'bob': amount ~/ 2},
+        );
+    await lunch('me', 10000);
+    const SettleUpArgs args = (friendId: 'bob', groupId: null, defaultAmount: 5000, friendOwesUser: true);
+    final c = ctrlFor(args);
+    await lunch('bob', 30000); // arrives from a sync: now I owe Bob
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(await c.save(), false);
+    expect(stateOf(args).error, 'The balance has changed. Go back and try again.');
+    expect(await db.select(db.settlements).get(), isEmpty);
+  });
 }

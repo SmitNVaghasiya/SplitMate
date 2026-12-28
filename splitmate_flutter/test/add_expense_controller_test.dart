@@ -68,6 +68,25 @@ void main() {
     expect(s.amount, 0);
   });
 
+  test('someone added after an unequal split needs a share before saving', () async {
+    final c = ctrlFor(_new);
+    c
+      ..setDescription('Lunch')
+      ..setAmountText('100')
+      ..setParticipants([bob])
+      ..setSplit(splitType: 'EXACT', participantIds: ['me', 'bob'], exactAmounts: {'me': 4000, 'bob': 6000})
+      ..setParticipants([bob, cat]);
+    expect(await c.save(), false);
+    expect(stateOf(_new).error, 'Fix the split before saving');
+    c.setParticipants([bob]); // taken off again: nothing left to fix
+    expect(stateOf(_new).validationError, isNull);
+    c
+      ..setParticipants([bob, cat])
+      ..setSplit(
+          splitType: 'EXACT', participantIds: ['me', 'bob', 'cat'], exactAmounts: {'me': 4000, 'bob': 5000, 'cat': 1000});
+    expect(await c.save(), true);
+  });
+
   test('validation messages in order', () async {
     final c = ctrlFor(_new);
     expect(await c.save(), false);

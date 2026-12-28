@@ -130,9 +130,7 @@ class _AddExpenseFormState extends ConsumerState<_AddExpenseForm> {
     final state = ref.watch(_provider);
     final textTheme = Theme.of(context).textTheme;
     final isEdit = widget.args.editExpenseId != null;
-    final typed = state.description.trim() != _opened.description.trim() ||
-        state.amountText.trim() != _opened.amountText.trim() ||
-        state.note.trim() != _opened.note.trim();
+    final typed = !state.sameTypingAs(_opened);
 
     final page = Scaffold(
       backgroundColor: context.tokens.bg,
