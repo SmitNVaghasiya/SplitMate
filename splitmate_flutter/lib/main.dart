@@ -51,6 +51,9 @@ class _SplitMateAppState extends ConsumerState<SplitMateApp> with WidgetsBinding
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Riverpod pauses a stream while the page watching it is covered, and Add expense reads the
+    // members of a group once: without this it can open with a group from before the last change.
+    ref.listenManual(groupsProvider, (_, _) {});
   }
 
   @override

@@ -129,7 +129,8 @@ class _ExpenseDetailScreenState extends ConsumerState<ExpenseDetailScreen> {
                         style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: tokens.text),
                       ),
                       const SizedBox(height: 4),
-                      for (final part in expense.participants) _participantCard(context, textTheme, part),
+                      for (final part in expense.participants)
+                        _participantCard(context, textTheme, part, showPaid: expense.payerCount > 1),
                       const SizedBox(height: 24),
                       _CommentsSection(expenseId: expense.id),
                       const SizedBox(height: 24),
@@ -150,7 +151,9 @@ class _ExpenseDetailScreenState extends ConsumerState<ExpenseDetailScreen> {
 
   Widget _headerCard(BuildContext context, TextTheme textTheme, Expense expense) {
     final tokens = context.tokens;
-    final payerName = expense.payer.isCurrentUser ? 'You' : expense.payer.displayName;
+    final payerName = expense.payerCount > 1
+        ? '${expense.payerCount} people'
+        : expense.payer.isCurrentUser ? 'You' : expense.payer.displayName;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
@@ -225,7 +228,8 @@ class _ExpenseDetailScreenState extends ConsumerState<ExpenseDetailScreen> {
     );
   }
 
-  Widget _participantCard(BuildContext context, TextTheme textTheme, ExpenseParticipantShare part) {
+  Widget _participantCard(BuildContext context, TextTheme textTheme, ExpenseParticipantShare part,
+      {required bool showPaid}) {
     final tokens = context.tokens;
     return Container(
       width: double.infinity,
@@ -255,6 +259,8 @@ class _ExpenseDetailScreenState extends ConsumerState<ExpenseDetailScreen> {
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
+              if (showPaid && part.paidAmount > 0)
+                Text('paid ${money(part.paidAmount)}', style: textTheme.labelSmall?.copyWith(color: tokens.text2)),
               if (part.percentage != null)
                 Text('${part.percentage}%', style: textTheme.labelSmall?.copyWith(color: tokens.text3)),
             ],

@@ -35,6 +35,7 @@ class AddExpenseState {
     this.shareUnits = const {},
     this.adjustments = const {},
     this.paidAmounts = const {},
+    this.withoutShare = const {},
     this.saving = false,
     this.error,
   });
@@ -59,6 +60,9 @@ class AddExpenseState {
 
   final String singlePayerId;
   final Map<String, int> paidAmounts; // paise; more than one entry = multiple payers
+
+  /// Added after an unequal split was typed, so nobody has said what they owe yet.
+  final Set<String> withoutShare;
 
   final bool saving;
   final String? error;
@@ -99,11 +103,13 @@ class AddExpenseState {
   /// First thing wrong with the form, or null when it can be saved.
   String? get validationError {
     if (description.trim().isEmpty || amount <= 0) return 'Enter a description and an amount';
-    if (groupId == null && participants.isEmpty) return "Choose who you're splitting with";
+    // A group that isn't loaded has nobody to split with either.
+    if (group == null && participants.isEmpty) return "Choose who you're splitting with";
     final s = shares;
     final sum = s.values.fold(0, (a, b) => a + b);
     if (s.isEmpty ||
         sum != amount ||
+        withoutShare.isNotEmpty ||
         s.values.any((v) => v < 0) ||
         percentages.values.any((v) => v < 0) ||
         shareUnits.values.any((v) => v < 0) ||
@@ -134,6 +140,7 @@ class AddExpenseState {
     Map<String, int>? adjustments,
     String? singlePayerId,
     Map<String, int>? paidAmounts,
+    Set<String>? withoutShare,
     bool? saving,
     Object? error = _keep,
   }) {
@@ -155,6 +162,7 @@ class AddExpenseState {
       adjustments: adjustments ?? this.adjustments,
       singlePayerId: singlePayerId ?? this.singlePayerId,
       paidAmounts: paidAmounts ?? this.paidAmounts,
+      withoutShare: withoutShare ?? this.withoutShare,
       saving: saving ?? this.saving,
       error: identical(error, _keep) ? this.error : error as String?,
     );
@@ -281,7 +289,8 @@ class AddExpenseController extends Notifier<AddExpenseState> {
       _set(_withParticipants(mergedParticipants).copyWith(groupId: group?.id, group: group));
 
   /// The split and the payer follow the people: someone taken off the expense is
-  /// no longer charged or shown as having paid, someone added joins the split.
+  /// no longer charged or shown as having paid, someone added joins the split
+  /// (or, when the shares are typed by hand, needs one before saving).
   AddExpenseState _withParticipants(List<Person> participants) {
     final s = state;
     final before = s.allInvolved.map((p) => p.id).toSet();
@@ -299,6 +308,9 @@ class AddExpenseController extends Notifier<AddExpenseState> {
       percentages: kept(s.percentages),
       shareUnits: kept(s.shareUnits),
       adjustments: kept(s.adjustments),
+      withoutShare: const {'EXACT', 'PERCENTAGE', 'SHARES'}.contains(s.splitType)
+          ? {...s.withoutShare, ...after.difference(before)}.difference(removed)
+          : const {},
       singlePayerId: payerRemoved ? s.currentUser.id : null,
       paidAmounts: payerRemoved ? const {} : null,
     );
@@ -328,6 +340,7 @@ class AddExpenseController extends Notifier<AddExpenseState> {
       percentages: percentages,
       shareUnits: shareUnits,
       adjustments: adjustments,
+      withoutShare: const {},
     ));
   }
 

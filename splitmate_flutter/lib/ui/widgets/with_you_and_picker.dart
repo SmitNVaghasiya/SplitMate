@@ -121,7 +121,11 @@ class _WithYouAndPickerState extends ConsumerState<WithYouAndPicker> {
   }
 
   void _pickGroup(Group group) {
-    final merged = [...widget.participants];
+    // Swapping one group for another drops the first group's members, not the guests.
+    final merged = [
+      for (final p in widget.participants)
+        if (widget.selectedGroup == null || widget.guestIds.contains(p.id)) p,
+    ];
     for (final member in group.members) {
       if (!merged.any((p) => p.id == member.id) && !member.isCurrentUser) merged.add(member);
     }
@@ -135,9 +139,9 @@ class _WithYouAndPickerState extends ConsumerState<WithYouAndPicker> {
     try {
       final id = await ref.read(repositoryProvider).addOrGetPersonByPhone(name: name, phone: contact.phone);
       _addParticipant(Person(id: id, displayName: name, phone: normalizePhone(contact.phone)));
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not add contact: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Couldn't add that contact")));
       }
     }
   }
@@ -146,9 +150,9 @@ class _WithYouAndPickerState extends ConsumerState<WithYouAndPicker> {
     try {
       final id = await ref.read(repositoryProvider).addPerson(name);
       _addParticipant(Person(id: id, displayName: name));
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not add person: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Couldn't add that person")));
       }
     }
   }

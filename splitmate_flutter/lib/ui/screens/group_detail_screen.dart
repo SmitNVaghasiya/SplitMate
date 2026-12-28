@@ -188,7 +188,8 @@ class _TopBar extends StatelessWidget {
             IconButton(
               icon: Icon(Icons.arrow_back, color: tokens.text),
               tooltip: 'Back',
-              onPressed: () => context.pop(),
+              // Nothing is underneath right after joining a group.
+              onPressed: () => context.canPop() ? context.pop() : context.go(Routes.groups),
             ),
             // Decorative icon tile (not tappable), so 36dp is fine.
             Container(
@@ -250,7 +251,9 @@ class _BalanceCard extends StatelessWidget {
       statusText = 'You owe';
     } else {
       netColor = tokens.text;
-      statusText = 'You are all settled up in this group';
+      statusText = groupData.pairwiseDebts.any((d) => d.fromPerson.isCurrentUser || d.toPerson.isCurrentUser)
+          ? 'You owe as much as you are owed'
+          : 'You are all settled up in this group';
     }
 
     final debtorOrCreditor = groupData.pairwiseDebts.cast<PairwiseDebt?>().firstWhere(

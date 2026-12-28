@@ -133,6 +133,11 @@ class SettleUpController extends Notifier<SettleUpState> {
         for (final f in ref.read(friendsProvider).value ?? const <FriendBalance>[]) {
           if (f.person.id == args.friendId) balance = f;
         }
+        // A sync can turn the balance around while this page says who paid whom.
+        if (balance != null && balance.groupBreakdowns.isNotEmpty && (balance.netBalance > 0) != friendPays) {
+          state = state.copyWith(saving: false, error: 'The balance has changed. Go back and try again.');
+          return false;
+        }
         await repo.settleUpWithFriend(
           friendId: args.friendId,
           currentUserId: user.id,

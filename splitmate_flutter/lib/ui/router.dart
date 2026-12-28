@@ -120,7 +120,11 @@ final appRouter = GoRouter(
     GoRoute(path: Routes.nonGroup, builder: (_, _) => const NonGroupScreen()),
     GoRoute(
       path: '/join',
-      builder: (_, state) => JoinGroupScreen(payload: state.uri.queryParameters['d']),
+      builder: (_, state) {
+        final payload = state.uri.queryParameters['d'];
+        // Keyed, so a second invite link replaces the first one.
+        return JoinGroupScreen(key: ValueKey(payload), payload: payload);
+      },
     ),
     GoRoute(
       path: '/group/:groupId',

@@ -85,7 +85,9 @@ class ExpenseRowItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final payer = expense.payer.isCurrentUser ? 'You' : expense.payer.displayName;
+    final payer = expense.payerCount > 1
+        ? '${expense.payerCount} people'
+        : expense.payer.isCurrentUser ? 'You' : expense.payer.displayName;
 
     return _CardTile(
       onTap: onTap,
@@ -110,7 +112,7 @@ class ExpenseRowItem extends StatelessWidget {
             amount: expense.userNetImpact,
             positiveLabel: 'you lent',
             negativeLabel: 'you borrowed',
-            zeroLabel: 'not involved',
+            zeroLabel: expense.participants.any((p) => p.person.isCurrentUser) ? 'no balance' : 'not involved',
             amountStyle: text.titleSmall!,
           ),
         ],

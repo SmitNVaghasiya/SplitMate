@@ -16,16 +16,16 @@ import '../format.dart' show money;
 // D16: the four Groups-tab filter options.
 enum GroupFilter { all, outstanding, youOwe, owedToYou }
 
-bool groupFilterMatches(GroupFilter filter, int userNetBalance) {
+bool groupFilterMatches(GroupFilter filter, List<int> balances) {
   switch (filter) {
     case GroupFilter.all:
       return true;
     case GroupFilter.outstanding:
-      return userNetBalance.abs() != 0;
+      return balances.isNotEmpty;
     case GroupFilter.youOwe:
-      return userNetBalance < 0;
+      return balances.any((b) => b < 0);
     case GroupFilter.owedToYou:
-      return userNetBalance > 0;
+      return balances.any((b) => b > 0);
   }
 }
 
@@ -323,7 +323,7 @@ class _ThumbnailRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final tokens = context.tokens;
-    final settled = netBalance.abs() == 0;
+    final settled = openBalances(netBalance, userDebts).isEmpty;
     final statusColor = netBalance > 0
         ? tokens.pos
         : netBalance < 0
@@ -331,6 +331,8 @@ class _ThumbnailRow extends StatelessWidget {
             : tokens.text3;
     final statusLabel = settled
         ? 'settled up'
+        : netBalance == 0
+            ? 'you owe as much as you are owed'
         : netBalance > 0
             ? 'you are owed ${money(netBalance)}'
             : 'you owe ${money(netBalance)}';

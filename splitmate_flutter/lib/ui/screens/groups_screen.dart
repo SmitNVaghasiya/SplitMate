@@ -55,7 +55,10 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
           actions: [
             IconButton(
               tooltip: 'Search groups',
-              onPressed: () => setState(() => _searchActive = !_searchActive),
+              onPressed: () => setState(() {
+                _searchActive = !_searchActive;
+                _searchQuery = ''; // the field is gone, so nothing may stay filtered
+              }),
               icon: Icon(
                 Icons.search,
                 color: _searchActive ? tokens.brand : tokens.text2,
@@ -95,7 +98,7 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
               .where(
                 (g) =>
                     matchesQuery(g.name) &&
-                    groupFilterMatches(_filter, g.userNetBalance),
+                    groupFilterMatches(_filter, openBalances(g.userNetBalance, g.userDebts)),
               )
               .toList();
 
@@ -105,7 +108,7 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
           final now = appNow().millisecondsSinceEpoch;
 
           for (final g in visibleGroups) {
-            final settled = g.userNetBalance.abs() == 0;
+            final settled = openBalances(g.userNetBalance, g.userDebts).isEmpty;
             final lastActivity = g.lastActivityMillis ?? g.createdAt;
             if (!settled) {
               active.add(g);
@@ -126,7 +129,7 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
 
           final nonGroupVisible =
               matchesQuery('Non-group expenses') &&
-              groupFilterMatches(_filter, nonGroupSummary.userNetBalance);
+              groupFilterMatches(_filter, openBalances(nonGroupSummary.userNetBalance, nonGroupSummary.userDebts));
 
           final noGroupsAtAll = allGroups.isEmpty;
           final nothingMatches =
@@ -141,8 +144,8 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
 
           // Totals ignore search and filter.
           final totals = BalanceEngine.summarizeNetBalances([
-            for (final g in allGroups) g.userNetBalance,
-            nonGroupSummary.userNetBalance,
+            for (final g in allGroups) ...openBalances(g.userNetBalance, g.userDebts),
+            ...openBalances(nonGroupSummary.userNetBalance, nonGroupSummary.userDebts),
           ]);
 
           return Column(

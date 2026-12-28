@@ -28,10 +28,8 @@ Future<List<DeviceContact>> loadDeviceContacts() async {
 
   try {
     final status = await FlutterContacts.permissions.request(PermissionType.read);
-    if (status != PermissionStatus.granted) {
-      _cache = const [];
-      return const [];
-    }
+    // Not cached: the permission can be given later in the phone's settings.
+    if (status != PermissionStatus.granted) return const [];
 
     final contacts = await FlutterContacts.getAll(
       properties: {ContactProperty.name, ContactProperty.phone},

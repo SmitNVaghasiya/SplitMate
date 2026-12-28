@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../domain/balance_engine.dart';
 import '../../domain/models.dart';
 import '../../providers/providers.dart';
 import '../router.dart';
@@ -95,8 +96,8 @@ class _NonGroupSummaryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final tokens = context.tokens;
-    final owedToUser = summary.userNetBalance > 0 ? summary.userNetBalance : 0;
-    final userOwes = summary.userNetBalance < 0 ? -summary.userNetBalance : 0;
+    final OverallBalanceSummary(:owedToUser, :userOwes) =
+        BalanceEngine.summarizeNetBalances(openBalances(summary.userNetBalance, summary.userDebts));
     final settled = owedToUser == 0 && userOwes == 0;
 
     return DecoratedBox(

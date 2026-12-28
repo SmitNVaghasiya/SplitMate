@@ -135,7 +135,7 @@ class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        if (widget.defaultAmount > 0)
+        if (widget.defaultAmount > 0 && state.overpayWarning == null)
           Text(
             remainingBalance == 0 ? 'Balance will be fully settled' : '${money(remainingBalance)} will remain',
             textAlign: TextAlign.center,

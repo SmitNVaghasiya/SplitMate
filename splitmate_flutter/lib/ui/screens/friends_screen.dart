@@ -107,7 +107,10 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
           actions: [
             IconButton(
               tooltip: 'Search friends',
-              onPressed: () => setState(() => _searchActive = !_searchActive),
+              onPressed: () => setState(() {
+                _searchActive = !_searchActive;
+                _searchQuery = ''; // the field is gone, so nothing may stay filtered
+              }),
               icon: Icon(
                 Icons.search,
                 color: _searchActive ? tokens.brand : tokens.text2,

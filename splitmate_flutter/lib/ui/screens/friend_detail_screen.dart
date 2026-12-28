@@ -169,7 +169,8 @@ class _FriendDetailBody extends StatelessWidget {
                 for (final breakdown in friendBalance.groupBreakdowns) ...[
                   Divider(height: 1, color: tokens.border),
                   InkWell(
-                    onTap: () => context.push(Routes.groupDetail(breakdown.groupId)),
+                    onTap: () => context.push(
+                        breakdown.groupId == 'non_group' ? Routes.nonGroup : Routes.groupDetail(breakdown.groupId)),
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(minHeight: 56),
                       child: Row(
@@ -302,7 +303,8 @@ class _RenameMenu extends ConsumerWidget {
 
   Future<void> _deleteFriend(BuildContext context, WidgetRef ref) async {
     if (hasOpenBalance) {
-      await _showBlockedDialog(context, person.displayName);
+      await _showBlockedDialog(context,
+          'You and ${person.displayName} still have an unsettled balance. Settle up first, then delete.');
       return;
     }
     final confirmed = await showDialog<bool>(
@@ -337,7 +339,10 @@ class _RenameMenu extends ConsumerWidget {
       return;
     }
     if (!deleted) {
-      if (context.mounted) await _showBlockedDialog(context, person.displayName);
+      if (context.mounted) {
+        await _showBlockedDialog(context,
+            '${person.displayName} still has an unsettled balance with someone else. See All balances in your groups.');
+      }
       return;
     }
     messenger.showSnackBar(SnackBar(content: Text('${person.displayName} deleted')));
@@ -345,15 +350,12 @@ class _RenameMenu extends ConsumerWidget {
   }
 }
 
-Future<void> _showBlockedDialog(BuildContext context, String name) {
+Future<void> _showBlockedDialog(BuildContext context, String message) {
   return showDialog<void>(
     context: context,
     builder: (dialogContext) => AlertDialog(
       title: const Text('Cannot delete yet'),
-      content: Text(
-        'You and $name still have an unsettled balance. Settle up first, then delete.',
-        style: TextStyle(color: dialogContext.tokens.danger),
-      ),
+      content: Text(message, style: TextStyle(color: dialogContext.tokens.danger)),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(),

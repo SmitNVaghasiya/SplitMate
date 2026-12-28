@@ -75,6 +75,12 @@ class Group {
   final int createdAt;
 }
 
+/// What a group shows as the user's balance: the net, or each side when they cancel
+/// out. Owing Asha 100 while Bob owes you 100 nets to 0 but is not settled up.
+List<int> openBalances(int net, List<PairwiseDebt> userDebts) => net != 0
+    ? [net]
+    : [for (final d in userDebts) d.toPerson.isCurrentUser ? d.amount : -d.amount];
+
 class ExpenseParticipantShare {
   const ExpenseParticipantShare({
     required this.person,
@@ -123,6 +129,9 @@ class Expense {
   final List<ExpenseParticipantShare> participants;
   final int userShare;
   final int userNetImpact;
+
+  /// People who paid part of it; more than one only when several people paid.
+  int get payerCount => participants.where((p) => p.paidAmount > 0).length;
 }
 
 class Settlement {

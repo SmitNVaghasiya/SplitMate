@@ -280,7 +280,9 @@ class _EnterPaidAmountsScreenState extends State<_EnterPaidAmountsScreen> {
                   Text(
                     _isValid
                         ? '${money(_remaining)} left'
-                        : '${money(_remaining)} left — not fully assigned',
+                        : _remaining > 0
+                            ? '${money(_remaining)} left — not fully assigned'
+                            : '${money(_remaining)} more than the total',
                     textAlign: TextAlign.center,
                     style: textTheme.bodySmall?.copyWith(color: _isValid ? tokens.brand : tokens.danger),
                   ),
