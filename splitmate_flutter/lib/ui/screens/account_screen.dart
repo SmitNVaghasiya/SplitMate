@@ -118,10 +118,16 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       context: context,
       builder: (dialogContext) => _InfoDialog(
         title: 'Privacy & data',
-        body: const [
-          _DialogText(
+        body: [
+          const _DialogText(
             'SplitMate works fully offline. All expense entries, group memberships, and settlement notes are stored on this phone.',
           ),
+          if (ref.read(supabaseReadyProvider)) ...const [
+            SizedBox(height: 16),
+            _DialogText(
+              'If you sign in, they are also copied to the SplitMate server, so your other phones and the members of your groups can see them.',
+            ),
+          ],
         ],
         actions: [
           TextButton(
