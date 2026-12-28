@@ -89,6 +89,11 @@ String balanceSentence(int net, String name) => _owed(net)
 /// (flutter#68864), and returning oldValue races with some Android keyboards
 /// such as Samsung's (flutter#171955) and the field can end up empty.
 class AmountInputFormatter extends TextInputFormatter {
+  AmountInputFormatter({this.signed = false});
+
+  /// Allows a leading minus (split adjustments).
+  final bool signed;
+
   static String clean(String raw) {
     final s = raw.replaceAll(',', '.').replaceAll(RegExp(r'[^0-9.]'), '');
     final dot = s.indexOf('.');
@@ -99,7 +104,8 @@ class AmountInputFormatter extends TextInputFormatter {
 
   @override
   TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
-    final text = clean(newValue.text);
+    final sign = signed && newValue.text.startsWith('-') ? '-' : '';
+    final text = '$sign${clean(newValue.text)}';
     if (text == newValue.text) return newValue;
     // Text changed under the keyboard: drop the composing region, cursor to end.
     return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));

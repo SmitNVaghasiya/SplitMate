@@ -82,14 +82,15 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
     for (final p in widget.people) {
       _exact(p.id).text = _paiseText(widget.initialExactAmounts[p.id]);
       _percent(p.id).text = _fmt(widget.initialPercentages[p.id]);
-      _shares(p.id).text = _fmtInt(widget.initialShareUnits[p.id]);
+      _shares(p.id).text = _fmtUnits(widget.initialShareUnits[p.id]);
       _adjust(p.id).text = _paiseText(widget.initialAdjustments[p.id]);
     }
   }
 
   String _paiseText(int? v) => (v == null || v == 0) ? '' : paiseToInputText(v);
   String _fmt(double? v) => (v == null || v == 0) ? '' : v.toStringAsFixed(2);
-  String _fmtInt(double? v) => (v == null || v == 0) ? '' : v.toStringAsFixed(0);
+  // Keeps "1.5": rounding it here would change the split on the next Done.
+  String _fmtUnits(double? v) => (v == null || v == 0) ? '' : _pctFmt(v);
 
   TextEditingController _exact(String id) => _exactControllers.putIfAbsent(id, () => TextEditingController()..addListener(() => setState(() {})));
   TextEditingController _percent(String id) => _percentControllers.putIfAbsent(id, () => TextEditingController()..addListener(() => setState(() {})));
@@ -106,12 +107,27 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
   }
 
   Map<String, int> get _exactAmounts => {for (final p in widget.people) p.id: parsePaise(_exact(p.id).text) ?? 0};
-  Map<String, double> get _percentages => {for (final p in widget.people) p.id: double.tryParse(_percent(p.id).text) ?? 0.0};
-  Map<String, double> get _shareUnits => {for (final p in widget.people) p.id: double.tryParse(_shares(p.id).text) ?? 0.0};
-  Map<String, int> get _adjustments => {for (final p in widget.people) p.id: parsePaise(_adjust(p.id).text) ?? 0};
+  // Some keyboards type a comma for the decimal point.
+  double _number(String text) => double.tryParse(text.replaceAll(',', '.')) ?? 0.0;
+  Map<String, double> get _percentages => {for (final p in widget.people) p.id: _number(_percent(p.id).text)};
+  Map<String, double> get _shareUnits => {for (final p in widget.people) p.id: _number(_shares(p.id).text)};
+  Map<String, int> get _adjustments => {for (final p in widget.people) p.id: _signedPaise(_adjust(p.id).text)};
+
+  int _signedPaise(String text) =>
+      text.startsWith('-') ? -(parsePaise(text.substring(1)) ?? 0) : parsePaise(text) ?? 0;
   double get _totalShareUnits => _shareUnits.values.fold(0.0, (a, b) => a + b);
 
   List<String> get _equalIds => widget.people.where((p) => _equalChecked[p.id] == true).map((p) => p.id).toList();
+
+  /// Adjustments can be negative, but nobody may end up below zero.
+  bool get _adjustmentValid =>
+      BalanceEngine.validateExactSplit(widget.totalAmount, _adjustments) >= 0 &&
+      BalanceEngine.computeShares(
+        splitType: 'ADJUSTMENT',
+        totalAmount: widget.totalAmount,
+        participantIds: widget.people.map((p) => p.id).toList(),
+        adjustments: _adjustments,
+      ).values.every((v) => v >= 0);
 
   bool get _isValid {
     switch (_tabTypes[_tabController.index]) {
@@ -124,8 +140,7 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
       case 'SHARES':
         return _shareUnits.values.every((v) => v >= 0) && _totalShareUnits > 0;
       case 'ADJUSTMENT':
-        return _adjustments.values.every((v) => v >= 0) &&
-            BalanceEngine.validateExactSplit(widget.totalAmount, _adjustments) >= 0;
+        return _adjustmentValid;
       default:
         return false;
     }
@@ -300,7 +315,10 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
         children: [
           Text('${money(assigned)} of ${money(widget.totalAmount)}',
               style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, fontFeatures: const [FontFeature.tabularFigures()])),
-          Text(isBalanced ? '${money(remaining.abs())} left' : '${money(remaining.abs())} left — not fully assigned',
+          Text(
+              remaining >= 0
+                  ? '${money(remaining)} left${isBalanced ? '' : ' — not fully assigned'}'
+                  : '${money(remaining)} more than the total',
               style: textTheme.bodySmall?.copyWith(color: isBalanced ? tokens.brand : tokens.danger)),
         ],
       ),
@@ -330,7 +348,10 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
         children: [
           Text('${_pctFmt(totalPct)}% of 100%',
               style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, fontFeatures: const [FontFeature.tabularFigures()])),
-          Text(isBalanced ? '${_pctFmt(remaining.abs())}% left' : '${_pctFmt(remaining.abs())}% left — not fully assigned',
+          Text(
+              remaining >= 0
+                  ? '${_pctFmt(remaining)}% left${isBalanced ? '' : ' — not fully assigned'}'
+                  : '${_pctFmt(-remaining)}% more than 100%',
               style: textTheme.bodySmall?.copyWith(color: isBalanced ? tokens.brand : tokens.danger)),
         ],
       ),
@@ -375,9 +396,12 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
           _personRow(person, _moneyField(_adjust(person.id), allowNegative: true), 128,
               subtitle: money(computed[person.id] ?? 0)),
       ],
-      footer: Text('Adjustments are added to an equal split of the remainder',
+      footer: Text(
+          _adjustmentValid
+              ? 'Adjustments are added to an equal split of the remainder'
+              : 'These adjustments leave someone below zero or add up to more than the total',
           textAlign: TextAlign.center,
-          style: textTheme.bodySmall?.copyWith(color: tokens.text2)),
+          style: textTheme.bodySmall?.copyWith(color: _adjustmentValid ? tokens.text2 : tokens.danger)),
     );
   }
 
@@ -420,6 +444,8 @@ class _AdjustSplitScreenState extends State<AdjustSplitScreen> with SingleTicker
       textAlign: TextAlign.right,
       style: TextStyle(fontFeatures: const [FontFeature.tabularFigures()]),
       keyboardType: TextInputType.numberWithOptions(decimal: decimal, signed: allowNegative),
+      // Money fields follow the same rule as every other amount field.
+      inputFormatters: suffix == null && decimal ? [AmountInputFormatter(signed: allowNegative)] : null,
       decoration: InputDecoration(
         prefixText: suffix == null && decimal ? '$currencySymbol ' : null,
         suffixText: suffix,
