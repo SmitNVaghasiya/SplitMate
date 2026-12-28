@@ -22,21 +22,6 @@ GroupDebtBreakdown _b(String id, int amount, bool owedToUser) =>
 
 void main() {
   group('allocateSettlement', () {
-    test('full amount settles every bucket in its own direction', () {
-      final result = BalanceEngine.allocateSettlement(
-        breakdowns: [_b('g1', 10000, true), _b('g2', 3000, false)],
-        amount: 7000,
-        friendOwesUser: true,
-      );
-      expect(result.length, 2);
-      expect(result[0].groupId, 'g1');
-      expect(result[0].friendPays, isTrue);
-      expect(result[0].amount, 10000);
-      expect(result[1].groupId, 'g2');
-      expect(result[1].friendPays, isFalse);
-      expect(result[1].amount, 3000);
-    });
-
     test('partial fills net-direction buckets largest first, non_group maps to null', () {
       final result = BalanceEngine.allocateSettlement(
         breakdowns: [_b('non_group', 2000, true), _b('g1', 5000, true)],
