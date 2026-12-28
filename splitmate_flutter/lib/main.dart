@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'data/sync/supabase_config.dart';
 import 'data/sync/sync_service.dart' show sampleMarkerKey;
 import 'providers/auth_providers.dart';
+import 'providers/getting_started_provider.dart';
 import 'providers/providers.dart';
 import 'providers/settings_providers.dart';
 import 'ui/router.dart';
@@ -34,6 +35,7 @@ Future<void> main() async {
   ]);
   final sampleMarker = await container.read(repositoryProvider).seedIfEmpty(sample: kDebugMode);
   if (sampleMarker != null) await prefs.setInt(sampleMarkerKey, sampleMarker);
+  await decideGettingStarted(prefs, container.read(repositoryProvider));
   runApp(UncontrolledProviderScope(container: container, child: const SplitMateApp()));
 }
 

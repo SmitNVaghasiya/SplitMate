@@ -157,8 +157,6 @@ void main() {
             (ref) => Stream.value([_group('Goa', 10000), _group('Office', 2500), _group('Flat', -4000)])),
         nonGroupSummaryProvider.overrideWith(
             (ref) => Stream.value(const NonGroupSummary(userNetBalance: -1000, userDebts: []))),
-        // Read by the getting-started card; there is no database in this test.
-        activityFeedProvider.overrideWith((ref) => Stream.value(const [])),
       ],
       child: MaterialApp(theme: lightTheme, home: const GroupsScreen()),
     ));

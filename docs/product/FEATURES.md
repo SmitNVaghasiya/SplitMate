@@ -25,7 +25,7 @@ This is the single source of truth for what SplitMate has, which version it belo
 
 | Page | Route | Purpose | Status |
 |---|---|---|---|
-| Groups (tab) | `/groups` | Compact owed/owe summary, filter (All / Outstanding / you owe / owe you), group rows with generated thumbnails, settled-up groups grayed and hidden after 7 days, Non-group row, Start a new group. First steps card until done or hidden (A32) | done |
+| Groups (tab) | `/groups` | Compact owed/owe summary, filter (All / Outstanding / you owe / owe you), group rows with generated thumbnails, settled-up groups grayed and hidden after 7 days, Non-group row, Start a new group. First steps card on new installs, until done or hidden (A32) | done |
 | Friends (tab) | `/friends` | All people with net balance, add person | done |
 | Non-group expenses | `/non-group` | People you have one-off (no group) balances with; tap opens Friend detail | done |
 | Activity (tab) | `/activity` | Feed of expenses and settlements, newest first | done |

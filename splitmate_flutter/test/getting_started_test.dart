@@ -1,5 +1,5 @@
-// The first-steps card: ticks itself from real data, can be hidden, goes away
-// when finished, and fits with large text.
+// The first-steps card: only on new installs, ticks itself from real data, can
+// be hidden, goes away when finished, and fits with large text.
 
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:splitmate_flutter/data/database/app_database.dart';
 import 'package:splitmate_flutter/data/repository/splitmate_repository.dart';
 import 'package:splitmate_flutter/main.dart';
+import 'package:splitmate_flutter/providers/getting_started_provider.dart';
 import 'package:splitmate_flutter/providers/providers.dart';
 import 'package:splitmate_flutter/providers/settings_providers.dart';
 import 'package:splitmate_flutter/ui/router.dart';
@@ -38,6 +39,8 @@ void main() {
   tearDown(() async => db.close());
 
   Future<void> start(WidgetTester tester) async {
+    // What main() does before the first frame.
+    await tester.runAsync(() => decideGettingStarted(prefs, SplitmateRepository(db)));
     appRouter.go(Routes.groups);
     await tester.pumpWidget(ProviderScope(
       overrides: [databaseProvider.overrideWithValue(db), sharedPreferencesProvider.overrideWithValue(prefs)],
@@ -82,6 +85,21 @@ void main() {
     await _pumps(tester);
     expect(find.text('Start splitting'), findsNothing);
     expect(prefs.getBool('getting_started_hidden'), isTrue);
+    await stop(tester);
+  });
+
+  testWidgets('a phone that already has a group never sees it', (tester) async {
+    final repo = SplitmateRepository(db);
+    final groupId = await repo.createGroup(name: 'Goa', type: 'Trip', iconName: 'beach', memberIds: ['me', 'bob']);
+    await start(tester);
+    expect(find.text('Start splitting'), findsNothing);
+    expect(prefs.getBool('getting_started_new_install'), isFalse);
+
+    // Decided once: emptying the app later does not make it a new install.
+    await repo.deleteGroup(groupId);
+    await tester.runAsync(() => decideGettingStarted(prefs, repo));
+    await _pumps(tester);
+    expect(find.text('Start splitting'), findsNothing);
     await stop(tester);
   });
 

@@ -1,14 +1,27 @@
-// The "getting started" checklist on the Groups tab. Its steps tick themselves
-// from the saved data; only "invite shown", "hidden" and "finished" are stored.
+// The "getting started" checklist on the Groups tab, for new installs only. Its
+// steps tick themselves from the saved data; only "new install", "invite shown"
+// and "hidden" (also set when finished) are stored.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/repository/splitmate_repository.dart';
 import '../domain/models.dart';
 import 'providers.dart';
 import 'settings_providers.dart';
 
 const _hiddenKey = 'getting_started_hidden';
 const _invitedKey = 'getting_started_invited';
+const _newInstallKey = 'getting_started_new_install';
+
+/// Decided once, at the first start that knows about the card: a phone that has
+/// no group and no expense yet is a new install. Call before the first frame.
+Future<void> decideGettingStarted(SharedPreferences prefs, SplitmateRepository repo) async {
+  if (prefs.containsKey(_newInstallKey)) return;
+  final groups = await repo.groupsWithBalancesStream.first;
+  final feed = await repo.activityFeedStream.first;
+  await prefs.setBool(_newInstallKey, groups.isEmpty && !feed.any((item) => item is ExpenseActivityItem));
+}
 
 class ChecklistFlags extends Notifier<({bool hidden, bool invited})> {
   @override
@@ -51,10 +64,12 @@ class GettingStarted {
   bool get complete => done == steps.length;
 }
 
-/// Null when there is nothing to show: hidden, finished or still loading.
+/// Null when there is nothing to show: not a new install, hidden, finished or
+/// still loading.
 final gettingStartedProvider = Provider<GettingStarted?>((ref) {
   final flags = ref.watch(checklistFlagsProvider);
-  if (flags.hidden) return null;
+  final newInstall = ref.watch(sharedPreferencesProvider)?.getBool(_newInstallKey) ?? false;
+  if (!newInstall || flags.hidden) return null;
   final groups = ref.watch(groupsProvider).value;
   final feed = ref.watch(activityFeedProvider).value;
   if (groups == null || feed == null) return null;
