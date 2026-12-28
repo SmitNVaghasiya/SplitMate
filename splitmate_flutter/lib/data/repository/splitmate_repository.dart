@@ -91,6 +91,10 @@ class SplitmateRepository {
     return userPaid - userShare;
   }
 
+  /// The time a write is stamped with (updatedAt), see [AppDatabase.nextStamp].
+  Future<int> _stamp() => _db.nextStamp();
+
+  /// The time shown to people (createdAt, dates).
   static int _now() => DateTime.now().millisecondsSinceEpoch;
 
   PeopleRow _fallbackUser(List<PeopleRow> people) =>
@@ -454,7 +458,7 @@ class SplitmateRepository {
     }
     final expenseId = id ?? _uuid.v4();
     final trimmedNote = note?.trim();
-    final now = _now();
+    final now = await _stamp();
 
     // The main payer is whoever paid the most, when paidAmounts is given
     // (D27); otherwise fall back to the passed payerPersonId.
@@ -560,8 +564,8 @@ class SplitmateRepository {
 
   // Soft delete: the expense and its participants get deletedAt, nothing is erased.
   Future<void> deleteExpense(String expenseId) {
-    final now = _now();
     return _db.transaction(() async {
+      final now = await _stamp();
       final before = await _snapshot(expenseId);
       await _db.softDeleteExpense(expenseId, now);
       if (before != null) await _addHistory(expenseId, 'deleted', deletedSummary(before), now);
@@ -570,8 +574,8 @@ class SplitmateRepository {
 
   /// Takes back [deleteExpense]: the expense and the shares that delete removed.
   Future<void> restoreExpense(String expenseId) {
-    final now = _now();
     return _db.transaction(() async {
+      final now = await _stamp();
       if (!await _db.restoreExpense(expenseId, now)) return;
       await _addHistory(expenseId, 'restored', 'Delete undone', now);
     });
@@ -582,19 +586,18 @@ class SplitmateRepository {
   Future<void> addComment(String expenseId, String body) async {
     final text = body.trim();
     if (text.isEmpty) throw ArgumentError('comment is empty');
-    final now = _now();
     await _db.insertComment(ExpenseCommentsCompanion.insert(
       id: _uuid.v4(),
       expenseId: expenseId,
       personId: await _currentUserId(),
       body: text,
-      createdAt: now,
-      updatedAt: now,
+      createdAt: _now(),
+      updatedAt: await _stamp(),
     ));
   }
 
-  Future<void> softDeleteComment(String commentId) =>
-      _db.softDeleteComment(commentId, _now());
+  Future<void> softDeleteComment(String commentId) async =>
+      _db.softDeleteComment(commentId, await _stamp());
 
   /// Oldest first.
   Stream<List<ExpenseComment>> commentsStream(String expenseId) {
@@ -641,13 +644,13 @@ class SplitmateRepository {
     );
   }
 
-  Future<void> deleteGroup(String groupId) => _db.softDeleteGroup(groupId, _now());
+  Future<void> deleteGroup(String groupId) async => _db.softDeleteGroup(groupId, await _stamp());
 
-  Future<void> deleteSettlement(String settlementId) =>
-      _db.softDeleteSettlement(settlementId, _now());
+  Future<void> deleteSettlement(String settlementId) async =>
+      _db.softDeleteSettlement(settlementId, await _stamp());
 
-  Future<void> removeMemberFromGroup(String groupId, String personId) =>
-      _db.softRemoveGroupMember(groupId, personId, _now());
+  Future<void> removeMemberFromGroup(String groupId, String personId) async =>
+      _db.softRemoveGroupMember(groupId, personId, await _stamp());
 
   // Phase 6 ---------------------------------------------------------------
 
@@ -656,10 +659,10 @@ class SplitmateRepository {
     required String name,
     required String type,
     required String iconName,
-  }) {
+  }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) throw ArgumentError('Name cannot be empty');
-    return _db.updateGroup(groupId, trimmed, type, iconName, _now());
+    return _db.updateGroup(groupId, trimmed, type, iconName, await _stamp());
   }
 
   // Edits a payment. Who paid whom and the group stay fixed.
@@ -669,7 +672,7 @@ class SplitmateRepository {
     required String paymentMethod,
     String? note,
     required int dateMillis,
-  }) {
+  }) async {
     if (amount <= 0) throw ArgumentError('Amount must be positive');
     final trimmedNote = note?.trim();
     return _db.updateSettlementFields(
@@ -678,7 +681,7 @@ class SplitmateRepository {
       paymentMethod: paymentMethod,
       note: trimmedNote == null || trimmedNote.isEmpty ? null : trimmedNote,
       dateMillis: dateMillis,
-      now: _now(),
+      now: await _stamp(),
     );
   }
 
@@ -808,7 +811,7 @@ class SplitmateRepository {
     });
   }
 
-  Future<void> deletePerson(String personId) => _db.softDeletePerson(personId, _now());
+  Future<void> deletePerson(String personId) async => _db.softDeletePerson(personId, await _stamp());
 
   Future<void> recordSettlement({
     String? groupId,
@@ -820,7 +823,6 @@ class SplitmateRepository {
   }) async {
     if (amount <= 0) throw ArgumentError('Amount must be above 0');
     final trimmedNote = note?.trim();
-    final now = _now();
     await _db.insertSettlement(SettlementsCompanion.insert(
       id: _uuid.v4(),
       groupId: Value(groupId),
@@ -829,9 +831,9 @@ class SplitmateRepository {
       amount: amount,
       paymentMethod: Value(paymentMethod),
       note: Value(trimmedNote?.isEmpty == true ? null : trimmedNote),
-      dateMillis: now,
-      createdAt: now,
-      updatedAt: now,
+      dateMillis: _now(),
+      createdAt: _now(),
+      updatedAt: await _stamp(),
     ));
   }
 
@@ -874,13 +876,13 @@ class SplitmateRepository {
     name = name.trim();
     if (name.isEmpty) throw ArgumentError('Name cannot be empty');
     final groupId = _uuid.v4();
-    final now = _now();
+    final now = await _stamp();
     final inviteCode = AppDatabase.newInviteCode();
 
     await _db.transaction(() async {
       await _db.insertGroup(GroupsCompanion.insert(
         id: groupId, name: name, type: Value(type), iconName: Value(iconName),
-        inviteCode: inviteCode, createdAt: now, updatedAt: now,
+        inviteCode: inviteCode, createdAt: _now(), updatedAt: now,
       ));
       await _db.insertGroupMembers(memberIds
           .map((id) => GroupMembersCompanion.insert(
@@ -890,8 +892,8 @@ class SplitmateRepository {
     return groupId;
   }
 
-  Future<void> toggleGroupDebtSimplification(String groupId, bool simplify) =>
-      _db.updateSimplifyDebts(groupId, simplify, _now());
+  Future<void> toggleGroupDebtSimplification(String groupId, bool simplify) async =>
+      _db.updateSimplifyDebts(groupId, simplify, await _stamp());
 
   Future<String> addPerson(String name) async {
     if (name.trim().isEmpty) throw ArgumentError('Name cannot be empty');
@@ -903,7 +905,7 @@ class SplitmateRepository {
       displayName: name.trim(),
       avatarColorHex: Value(colors.first),
       createdAt: _now(),
-      updatedAt: _now(),
+      updatedAt: await _stamp(),
     ));
     return id;
   }
@@ -928,7 +930,7 @@ class SplitmateRepository {
         isCurrentUser: const Value(true),
         avatarColorHex: const Value('#10B981'),
         createdAt: _now(),
-        updatedAt: _now(),
+        updatedAt: await _stamp(),
       ));
     }
     return _db.newestUpdate();
@@ -955,25 +957,25 @@ class SplitmateRepository {
       avatarColorHex: Value(colors.first),
       phone: Value(normalized),
       createdAt: _now(),
-      updatedAt: _now(),
+      updatedAt: await _stamp(),
     ));
     return id;
   }
 
-  Future<void> renamePerson(String personId, String name) {
+  Future<void> renamePerson(String personId, String name) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
       throw ArgumentError('Name cannot be empty');
     }
-    return _db.updatePersonName(personId, trimmed, _now());
+    return _db.updatePersonName(personId, trimmed, await _stamp());
   }
 
   // Turns a guest into a member (insert or ignore if already a member).
-  Future<void> addMemberToGroup(String groupId, String personId) {
+  Future<void> addMemberToGroup(String groupId, String personId) async {
     return _db.insertGroupMembers(
       [
         GroupMembersCompanion.insert(
-            groupId: groupId, personId: personId, createdAt: _now(), updatedAt: _now()),
+            groupId: groupId, personId: personId, createdAt: _now(), updatedAt: await _stamp()),
       ],
     );
   }

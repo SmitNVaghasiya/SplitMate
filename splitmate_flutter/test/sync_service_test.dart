@@ -39,13 +39,56 @@ class MemPrefs implements SyncPrefs {
 class FakeServer {
   final tables = <String, Map<String, Map<String, dynamic>>>{};
   final profiles = <String, RemoteProfile>{};
+
+  /// When true, pull returns only what the row rules in schema.sql let the account read.
+  bool rls = false;
   int _tick = 0;
 
   /// Strictly increasing server clock, 10 ms apart.
   String stamp() =>
       DateTime.utc(2026, 10, 25, 10).add(Duration(milliseconds: ++_tick * 10)).toIso8601String();
 
+  /// Time passes, more than the 5 s overlap of a pull.
+  void aMinuteLater() => _tick += 6000;
+
   Map<String, Map<String, dynamic>> table(String name) => tables.putIfAbsent(name, () => {});
+
+  /// The can_access_* / can_see_person helpers of schema.sql.
+  bool canRead(String uid, String name, Map<String, dynamic> r) {
+    final mine = {for (final p in table('people').values) if (p['user_id'] == uid) p['id']};
+    bool group(Object? g) =>
+        table('groups')[g]?['owner_id'] == uid ||
+        table('group_members').values.any((m) => m['group_id'] == g && m['deleted_at'] == null && mine.contains(m['person_id']));
+    bool expense(Object? id) {
+      final e = table('expenses')[id];
+      if (e == null) return false;
+      return e['owner_id'] == uid ||
+          (e['group_id'] != null && group(e['group_id'])) ||
+          mine.contains(e['payer_person_id']) ||
+          table('expense_participants').values.any((p) => p['expense_id'] == id && mine.contains(p['person_id']));
+    }
+
+    bool settlement(Map<String, dynamic> x) =>
+        x['owner_id'] == uid ||
+        (x['group_id'] != null && group(x['group_id'])) ||
+        mine.contains(x['from_person_id']) ||
+        mine.contains(x['to_person_id']);
+    return switch (name) {
+      'people' => r['owner_id'] == uid ||
+          r['user_id'] == uid ||
+          table('group_members').values.any((m) => m['person_id'] == r['id'] && group(m['group_id'])) ||
+          table('expense_participants').values.any((p) => p['person_id'] == r['id'] && expense(p['expense_id'])) ||
+          table('expenses').values.any((e) => e['payer_person_id'] == r['id'] && expense(e['id'])) ||
+          table('settlements')
+              .values
+              .any((x) => (x['from_person_id'] == r['id'] || x['to_person_id'] == r['id']) && settlement(x)),
+      'groups' => group(r['id']),
+      'group_members' => group(r['group_id']),
+      'expenses' => expense(r['id']),
+      'settlements' => settlement(r),
+      _ => expense(r['expense_id']),
+    };
+  }
 
   /// Row as stored on the server (null when absent).
   Map<String, dynamic>? row(String table, String key) => this.table(table)[key];
@@ -62,6 +105,9 @@ class FakeRemoteApi implements RemoteApi {
   final failures = <RemoteException>[];
   final pullCursors = <String, List<PullCursor?>>{};
   int upsertCalls = 0;
+
+  /// Table whose next pull fails once.
+  String? failPull;
 
   void _maybeFail() {
     if (failures.isNotEmpty) throw failures.removeAt(0);
@@ -105,6 +151,10 @@ class FakeRemoteApi implements RemoteApi {
     required int limit,
   }) async {
     _maybeFail();
+    if (failPull == table) {
+      failPull = null;
+      throw const RemoteException(RemoteFailure.other, 'cut');
+    }
     pullCursors.putIfAbsent(table, () => []).add(cursor);
     int cmpKey(Map<String, dynamic> r, List<String> key) {
       for (var i = 0; i < key.length; i++) {
@@ -115,6 +165,7 @@ class FakeRemoteApi implements RemoteApi {
     }
 
     final rows = server.table(table).values.where((r) {
+      if (server.rls && !server.canRead(userId!, table, r)) return false;
       if (cursor == null) return true;
       final rt = DateTime.parse(r['updated_at'] as String);
       final ct = DateTime.parse(cursor.updatedAt);
@@ -673,6 +724,151 @@ void main() {
       final b = device('ub');
       await expectLater(b.service.previewInvite('NOPE'), throwsA(isA<RemoteException>()));
     });
+  });
+
+  // Rows can become readable without changing, so they are older than the pull cursor.
+  group('rows that become readable later', () {
+    Future<(Device, Device, Ledger)> aliceAndZed() async {
+      server.rls = true;
+      final a = device('ua', email: 'alice@example.com');
+      final l = await seedLedger(a.db);
+      await a.service.syncNow();
+      server.aMinuteLater();
+      final z = device('uz', email: 'zed@example.com');
+      await z.service.syncNow(); // Zed's own row moves the people cursor past Alice and Bob
+      return (a, z, l);
+    }
+
+    test('someone who signs in and then joins sees the names of the members', () async {
+      final (_, z, l) = await aliceAndZed();
+      await z.service.joinGroup(_code);
+      final names = (await z.db.watchMembersForGroup(l.group).first).map((p) => p.displayName).toSet();
+      expect(names, {'Alice', 'Bob', 'Zed'});
+    });
+
+    test('joining a second, older group downloads its expenses', () async {
+      final (_, z, l) = await aliceAndZed();
+      final repo = SplitmateRepository(z.db);
+      final me = (await z.db.getCurrentUserOnce())!.id;
+      final own = await repo.createGroup(name: 'Flat', type: 'Home', iconName: 'home', memberIds: [me]);
+      await repo.saveExpense(
+          groupId: own, payerPersonId: me, description: 'Rent', amount: 100, splitType: 'EQUAL',
+          category: 'Food', dateMillis: _t0, shares: {me: 100});
+      await z.service.syncNow();
+
+      await z.service.joinGroup(_code);
+
+      expect((await z.db.watchAllGroups().first).map((g) => g.name).toSet(), {'Flat', 'Trip'});
+      expect(await z.db.watchExpensesForGroup(l.group).first, hasLength(1));
+      expect(await z.db.getLiveParticipants(l.expense), hasLength(2));
+    });
+
+    test('being added to a group by a friend downloads it on the next sync, also after a cut connection', () async {
+      final (a, z, l) = await aliceAndZed();
+      final zed = (await z.db.getCurrentUserOnce())!;
+      await SplitmateRepository(z.db)
+          .createGroup(name: 'Flat', type: 'Home', iconName: 'home', memberIds: [zed.id]);
+      await z.service.syncNow();
+      // Alice knows Zed's person (from another group) and adds it to Trip.
+      final now = DateTime.now().millisecondsSinceEpoch;
+      server.table('group_members')['${l.group}|${zed.id}'] = {
+        'group_id': l.group, 'person_id': zed.id, 'owner_id': a.uid, 'created_at': now,
+        'client_updated_at': now, 'deleted_at': null, 'updated_at': server.stamp(),
+      };
+
+      z.api.failPull = 'expenses';
+      await z.service.syncNow();
+      expect(z.service.status.phase, SyncPhase.error);
+      await z.service.syncNow();
+
+      expect((await z.db.watchAllGroups().first).map((g) => g.name).toSet(), {'Flat', 'Trip'});
+      expect(await z.db.watchExpensesForGroup(l.group).first, hasLength(1));
+      expect((await z.db.watchMembersForGroup(l.group).first).map((p) => p.displayName).toSet(), {'Alice', 'Bob', 'Zed'});
+    });
+
+    test('an old contact added to a shared group shows with a name', () async {
+      final (a, z, l) = await aliceAndZed();
+      final repo = SplitmateRepository(a.db);
+      final carol = await repo.addPerson('Carol');
+      await a.service.syncNow();
+      await z.service.joinGroup(_code);
+      server.aMinuteLater();
+      await SplitmateRepository(z.db).renamePerson((await z.db.getCurrentUserOnce())!.id, 'Zed Z');
+      await z.service.syncNow(); // the people cursor is now newer than Carol
+
+      await repo.addMemberToGroup(l.group, carol);
+      await a.service.syncNow();
+      await z.service.syncNow();
+
+      final names = (await z.db.watchMembersForGroup(l.group).first).map((p) => p.displayName);
+      expect(names, contains('Carol'));
+    });
+  });
+
+  // Every phone has its own clock; none of them may lose an edit because of it.
+  group('clocks that disagree', () {
+    const hour = 3600000;
+
+    Future<(Device, Device, Ledger)> aliceAndFastBob() async {
+      final a = device('ua', email: 'alice@example.com');
+      final l = await seedLedger(a.db);
+      await a.service.syncNow();
+      final b = device('ub', email: 'bob@example.com');
+      await b.service.syncNow();
+      // Bob's clock runs an hour fast.
+      await b.setExpense(l.expense, 'From the future', DateTime.now().millisecondsSinceEpoch + hour);
+      await b.service.syncNow();
+      await a.service.syncNow();
+      expect(await a.expenseDescription(l.expense), 'From the future');
+      await a.service.syncNow(); // echoes Bob's row
+      return (a, b, l);
+    }
+
+    test('a new expense still uploads after a friend with a fast clock', () async {
+      final (a, _, l) = await aliceAndFastBob();
+      await SplitmateRepository(a.db).saveExpense(
+          groupId: l.group, payerPersonId: l.me, description: 'Tea', amount: 100, splitType: 'EQUAL',
+          category: 'Food', dateMillis: _t0, shares: {l.me: 50, l.bob: 50});
+      await a.service.syncNow();
+      expect(server.table('expenses').values.map((e) => e['description']), contains('Tea'));
+    });
+
+    test('an edit made after seeing the friend\'s version wins on both phones', () async {
+      final (a, b, l) = await aliceAndFastBob();
+      await SplitmateRepository(a.db).saveExpense(
+          id: l.expense, groupId: l.group, payerPersonId: l.me, description: 'Corrected', amount: 20000,
+          splitType: 'EQUAL', category: 'Food', dateMillis: _t0, shares: {l.me: 10000, l.bob: 10000});
+      await a.service.syncNow();
+      await b.service.syncNow();
+      for (final d in [a, b]) {
+        expect(await d.expenseDescription(l.expense), 'Corrected');
+        expect((await d.db.getLiveParticipants(l.expense)).map((p) => p.shareAmount), [10000, 10000]);
+      }
+    });
+  });
+
+  test('undo of a delete beats an edit made on another phone before the delete', () async {
+    final a = device('ua', email: 'alice@example.com');
+    final l = await seedLedger(a.db);
+    await a.service.syncNow();
+    final b = device('ub', email: 'bob@example.com');
+    await b.service.syncNow();
+    await SplitmateRepository(b.db).saveExpense(
+        id: l.expense, groupId: l.group, payerPersonId: l.me, description: 'Dinner', amount: 30000,
+        splitType: 'EQUAL', category: 'Food', dateMillis: _t0, shares: {l.me: 15000, l.bob: 15000});
+    final repo = SplitmateRepository(a.db);
+    await repo.deleteExpense(l.expense);
+    await b.service.syncNow();
+    await a.service.syncNow();
+    await repo.restoreExpense(l.expense);
+    for (final d in [a, b, a, b]) {
+      await d.service.syncNow();
+    }
+    for (final d in [a, b]) {
+      final amount = (await d.db.getLiveExpense(l.expense))!.amount;
+      final shares = (await d.db.getLiveParticipants(l.expense)).map((p) => p.shareAmount);
+      expect(shares.fold(0, (x, y) => x + y), amount);
+    }
   });
 
   group('offline mode', () {

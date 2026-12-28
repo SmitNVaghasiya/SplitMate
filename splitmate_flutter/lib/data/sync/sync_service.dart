@@ -117,7 +117,10 @@ class SyncService {
   Stream<SyncStatus> get statusStream => _status.stream;
   SyncStatus get status => _status.value;
 
-  int _now() => _clock().millisecondsSinceEpoch;
+  Future<int> _stamp() => _db.nextStamp(_clock().millisecondsSinceEpoch);
+
+  /// Person ids the server did not return; asked for once per app run.
+  final _unreadablePeople = <String>{};
 
   /// Starts watching local writes (3 s debounced sync). Call once after sign-in.
   void start() {
@@ -202,14 +205,50 @@ class SyncService {
     final uid = _api.userId;
     if (uid == null) throw const RemoteException(RemoteFailure.auth, 'signed out');
     await _prepareAccount(uid);
-    await _db.rekeyLegacyIds(_now());
+    await _db.rekeyLegacyIds(await _stamp());
     for (final spec in syncTables) {
       await _push(spec, uid);
       if (spec.name == 'people') await _linkProfile(uid);
     }
+    await _pullAll(uid);
+  }
+
+  /// A pull only asks for rows changed since the last one, but old rows can become
+  /// readable: a group I just joined, or a contact added to a group I'm in.
+  Future<void> _pullAll(String uid) async {
+    final firstPull = _prefs.getString(_pullKey('people')) == null;
+    final before = await _myGroupIds(uid);
+    var joined = false;
     for (final spec in syncTables) {
-      await _pull(spec, uid);
+      try {
+        await _pull(spec, uid);
+      } finally {
+        // In a finally: once my membership is stored, a cut connection must not hide the join.
+        if (spec.name == 'group_members' && !firstPull) {
+          joined = (await _myGroupIds(uid)).difference(before).isNotEmpty;
+          if (joined) await _clearPullCursors();
+        }
+      }
     }
+    if (joined) {
+      for (final spec in syncTables) {
+        await _pull(spec, uid);
+      }
+    }
+    final missing = (await _db.unknownPersonIds()).difference(_unreadablePeople);
+    if (missing.isEmpty) return;
+    await _prefs.remove(_pullKey('people'));
+    await _pull(syncTables.firstWhere((s) => s.name == 'people'), uid);
+    _unreadablePeople.addAll(missing);
+  }
+
+  Future<Set<String>> _myGroupIds(String uid) async {
+    final rows = await _db.customSelect(
+      'SELECT gm.group_id AS id FROM group_members gm JOIN people p ON p.id = gm.person_id '
+      'WHERE p.user_id = ? AND gm.deleted_at IS NULL AND p.deleted_at IS NULL',
+      variables: [Variable.withString(uid)],
+    ).get();
+    return {for (final r in rows) r.read<String>('id')};
   }
 
   // ---- first sign-in on this phone -----------------------------------------
@@ -249,9 +288,9 @@ class SyncService {
 
   /// The local "You" row becomes the server-side identity: userId = uid.
   Future<void> _claimOwnPerson(String uid, String? email) async {
-    final now = _now();
     final name = _nameFromEmail(email);
     await _db.transaction(() async {
+      final now = await _stamp();
       final me = await _db.getCurrentUserOnce();
       if (me == null) {
         await _db.insertPerson(PeopleCompanion.insert(
@@ -362,7 +401,7 @@ class SyncService {
         // (all rows of one save share created_at). Every phone picks the same winner.
         // ponytail: two saves in the same millisecond both survive; add a save id if it ever happens.
         if (spec.name == 'expense_participants') {
-          final now = _now();
+          final now = await _stamp();
           changed += await _db.customUpdate(
             'UPDATE expense_participants SET deleted_at = ?, updated_at = MAX(?, updated_at + 1) '
             'WHERE deleted_at IS NULL AND created_at < (SELECT MAX(n.created_at) FROM expense_participants n '
@@ -390,11 +429,17 @@ class SyncService {
 
   // ---- maintenance ---------------------------------------------------------
 
+  Future<void> _clearPullCursors() async {
+    for (final spec in syncTables) {
+      await _prefs.remove(_pullKey(spec.name));
+    }
+  }
+
   Future<void> _clearCursors() async {
     for (final spec in syncTables) {
       await _prefs.remove(_pushedKey(spec.name));
-      await _prefs.remove(_pullKey(spec.name));
     }
+    await _clearPullCursors();
     await _prefs.remove(_profilePersonKey);
   }
 
@@ -445,11 +490,12 @@ class SyncService {
       await _api.setProfilePerson(claimPersonId);
       await _prefs.setString(_profilePersonKey, claimPersonId);
       // The old empty "You" is replaced by the claimed contact (tombstone, pushed next).
-      await _db.softDeletePerson(me.id, _now());
+      await _db.softDeletePerson(me.id, await _stamp());
       await _db.customStatement('UPDATE people SET is_current_user = 0 WHERE id = ?', [me.id]);
     } else {
       groupId = await _api.joinGroup(code, me.id, me.displayName);
     }
+    await _clearPullCursors(); // also covers joining again a group this phone still has
     await syncNow();
     return groupId;
   }

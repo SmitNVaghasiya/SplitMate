@@ -116,4 +116,21 @@ select allowed('A deletes her own unclaimed contact', 'people',
 select allowed('A tombstones it', 'people',
   '{"id":"pz","display_name":"Zed","avatar_color_hex":"#10B981","created_at":1,"client_updated_at":2,"deleted_at":2}');
 select expect('contact is deleted', $q$select count(*) from public.people where id = 'pz' and deleted_at = 2$q$, 1);
+\echo 'joining works when the creator''s phone clock runs fast'
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select allowed('A pushes a second group', 'groups', :'grp'::jsonb || '{"id":"g2","invite_code":"EEEEFFFFGGGGHHHH"}');
+select allowed('A adds a contact stamped in the future', 'people',
+  '{"id":"pcc","display_name":"Chitra","avatar_color_hex":"#10B981","created_at":1,"client_updated_at":9999999999999}');
+select allowed('A puts her in the group', 'group_members',
+  '{"group_id":"g2","person_id":"pcc","created_at":1,"client_updated_at":9999999999999}');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+select public.join_group('EEEEFFFFGGGGHHHH', 'pcc') \g /dev/null
+select expect('C reads the group she joined', $q$select count(*) from public.groups where id = 'g2'$q$, 1);
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select allowed('A removes C', 'group_members',
+  '{"group_id":"g2","person_id":"pcc","created_at":1,"client_updated_at":99999999999999,"deleted_at":99999999999999}');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+select expect('C no longer reads the group', $q$select count(*) from public.groups where id = 'g2'$q$, 0);
+select public.join_group('EEEEFFFFGGGGHHHH', 'pcc') \g /dev/null
+select expect('C is back in after joining again', $q$select count(*) from public.groups where id = 'g2'$q$, 1);
 \echo 'all database rule checks passed'

@@ -516,15 +516,27 @@ class AppDatabase extends _$AppDatabase {
   }
 
   /// False when there is no deleted expense with this id. Only the shares
-  /// removed together with it come back, not older versions of the split.
+  /// removed together with it come back, not older versions of the split. They come
+  /// back as a new save: sync keeps the newest save's shares, so old ones would lose to
+  /// an edit another phone made before the delete.
   Future<bool> restoreExpense(String expenseId, int now) {
     return transaction(() async {
       final row = await (select(expenses)..where((t) => t.id.equals(expenseId) & t.deletedAt.isNotNull()))
           .getSingleOrNull();
       if (row == null) return false;
-      await (update(expenseParticipants)
+      final removed = await (select(expenseParticipants)
             ..where((t) => t.expenseId.equals(expenseId) & t.deletedAt.equals(row.deletedAt!)))
-          .write(ExpenseParticipantsCompanion(deletedAt: const Value(null), updatedAt: Value(now)));
+          .get();
+      await softDeleteExpenseParticipants(expenseId, now);
+      await insertExpenseParticipants([
+        for (final p in removed)
+          p.toCompanion(false).copyWith(
+                id: Value(const Uuid().v4()),
+                createdAt: Value(now),
+                updatedAt: Value(now),
+                deletedAt: const Value(null),
+              ),
+      ]);
       await (update(expenses)..where((t) => t.id.equals(expenseId)))
           .write(ExpensesCompanion(deletedAt: const Value(null), updatedAt: Value(now)));
       return true;
@@ -611,6 +623,25 @@ class AppDatabase extends _$AppDatabase {
       newest = math.max(newest, r.readNullable<int>('m') ?? 0);
     }
     return newest;
+  }
+
+  /// The time for a write: [now], or just after the newest row when that is later (a friend's
+  /// phone with a fast clock). Sync picks the winner of an edit and what to upload by this
+  /// time, so a write that looked older than what is already here would be lost.
+  Future<int> nextStamp([int? now]) async =>
+      math.max(now ?? DateTime.now().millisecondsSinceEpoch, await newestUpdate() + 1);
+
+  /// People that a live row points at but this phone has never received.
+  Future<Set<String>> unknownPersonIds() async {
+    final rows = await customSelect(
+      'SELECT person_id AS id FROM group_members WHERE deleted_at IS NULL '
+      'UNION SELECT person_id FROM expense_participants WHERE deleted_at IS NULL '
+      'UNION SELECT payer_person_id FROM expenses WHERE deleted_at IS NULL '
+      'UNION SELECT from_person_id FROM settlements WHERE deleted_at IS NULL '
+      'UNION SELECT to_person_id FROM settlements WHERE deleted_at IS NULL '
+      'EXCEPT SELECT id FROM people',
+    ).get();
+    return {for (final r in rows) r.read<String>('id')};
   }
 
   // Full reset (sample data / dev tool): the only HARD delete, on purpose.

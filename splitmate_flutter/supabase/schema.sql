@@ -393,7 +393,9 @@ begin
          where gm.group_id = g.id and gm.person_id = p.id and gm.deleted_at is null) then
       raise exception 'person is not in this group';
     end if;
-    update public.people set user_id = uid, client_updated_at = nowms where id = p.id and user_id is null;
+    -- greatest(): sync_touch skips a write that is not newer, and the row may carry a phone's fast clock.
+    update public.people set user_id = uid, client_updated_at = greatest(nowms, client_updated_at + 1)
+      where id = p.id and user_id is null;
   else
     insert into public.people (id, owner_id, user_id, display_name, created_at, client_updated_at)
     values (p_person_id, uid, uid,
@@ -403,7 +405,8 @@ begin
 
   insert into public.group_members (group_id, person_id, owner_id, created_at, client_updated_at)
   values (g.id, p_person_id, uid, nowms, nowms)
-  on conflict (group_id, person_id) do update set deleted_at = null, client_updated_at = excluded.client_updated_at;
+  on conflict (group_id, person_id) do update set deleted_at = null,
+    client_updated_at = greatest(excluded.client_updated_at, group_members.client_updated_at + 1);
 
   update public.profiles set person_id = p_person_id where id = uid and person_id is null;
   return g.id;
