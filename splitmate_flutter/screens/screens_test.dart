@@ -40,6 +40,7 @@ Future<void> _newExpense(WidgetTester t, _Settle settle) async {
 
 final _shots = <String, _Shot>{
   'groups_first_open': _route(Routes.groups, sample: false),
+  'groups_first_open_large_text': _route(Routes.groups, sample: false, scale: 1.5),
   'groups': _route(Routes.groups),
   'groups_large_text': _route(Routes.groups, scale: 1.5),
   'friends': _route(Routes.friends),
@@ -52,6 +53,13 @@ final _shots = <String, _Shot>{
   'create_group': _route(Routes.createGroup),
   'export': _route(Routes.export()),
   'expense_detail': _Shot((t, e, s) async => appRouter.go(Routes.expenseDetail(e))),
+  'expense_deleted_undo': _Shot((t, e, s) async {
+    appRouter.go(Routes.expenseDetail(e));
+    await s();
+    await t.tap(find.byTooltip('Delete expense'));
+    await s();
+    await t.tap(find.widgetWithText(ElevatedButton, 'Delete'));
+  }),
   'add_expense': _Shot((t, e, s) => _newExpense(t, s)),
   'adjust_split': _Shot((t, e, s) async {
     await _newExpense(t, s);

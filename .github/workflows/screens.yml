@@ -2,7 +2,8 @@ name: Screens
 
 # Takes pictures of the main screens (invented data) and puts the PNGs on the ui-screens branch,
 # in a folder named after the branch and commit. Runs by hand or when the commit message
-# contains [screens].
+# contains [screens]. With [goldens] as well, the reference pictures of test/goldens are redrawn on
+# Windows (where they are compared) and pushed to the same folder, to be checked and committed.
 on:
   push:
     branches: ['fixes-*', 'features-*']
@@ -56,4 +57,46 @@ jobs:
           git add -- "$folder"/*.png
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -qm "screens $folder"
+          git push origin ui-screens
+
+  goldens:
+    needs: screens
+    if: contains(github.event.head_commit.message, '[goldens]')
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Flutter
+        run: |
+          git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$(cygpath -w "$RUNNER_TEMP/flutter/bin")" >> "$GITHUB_PATH"
+
+      - name: Redraw the golden pictures
+        working-directory: splitmate_flutter
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter test test/screenshots_test.dart --update-goldens
+
+      - name: Push the changed PNGs to ui-screens
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          folder="$REF_NAME/$(git rev-parse --short HEAD)/goldens"
+          changed=$(git status --porcelain -- splitmate_flutter/test/goldens | awk '{print $2}')
+          if [ -z "$changed" ]; then echo "No golden picture changed."; exit 0; fi
+          keep="$(mktemp -d)"
+          cp $changed "$keep/"
+          git fetch --depth 1 origin ui-screens
+          git checkout --force -B ui-screens FETCH_HEAD
+          mkdir -p "$folder"
+          cp "$keep"/*.png "$folder/"
+          git add -- "$folder"/*.png
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -qm "goldens $folder"
           git push origin ui-screens
