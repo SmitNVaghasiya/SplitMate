@@ -31,7 +31,7 @@ This is the single source of truth for what SplitMate has, which version it belo
 | Activity (tab) | `/activity` | Feed of expenses and settlements, newest first | done |
 | Account (tab) | `/account` | Profile, preferences, help, about | done (pending device test) |
 | Create Group | `/create-group` | Name, type, icon, members | done |
-| Group Detail | `/group/:groupId` | Group balance, simplify toggle, pairwise balances, members, history; settings icon, "See all" to Balances and History | done (pending device test) |
+| Group Detail | `/group/:groupId` | Group balance, your own balances (tap to settle) with a "Simplified" chip, members, history; settings icon, "All balances" and history "See all" | done (pending device test) |
 | Friend Detail | `/friend/:friendId` | Balance with one person, shared expenses, Settle Up / Add Money | done |
 | Add / Edit Expense | `/add-expense`, `/expense/:id/edit` | Splitwise-style layout: "With you and:" picker, category, amount, paid-by/split sentence, date, note; 5 split types, multiple payers, guests | done |
 | Expense Detail | `/expense/:expenseId` | Full expense, split breakdown, note, edit, delete | done |
@@ -80,7 +80,7 @@ This is the single source of truth for what SplitMate has, which version it belo
 | Remove member | Blocked while member has a non-zero balance (A17) | Group Settings | done (pending device test) |
 | Edit group (name, type, icon) | Group settings page | Group Settings | done (pending device test) |
 | Delete group | Only when settled; soft delete (A17) | Group Settings | done (pending device test) |
-| Simplify debts toggle (SW) | Per-group switch, recalculates balances | Group Detail | done |
+| Simplify debts toggle (SW) | Per-group switch, recalculates balances | Group Settings; Group Detail shows a "Simplified" chip that opens it | done |
 | Group invite share | Removed from V1 (A15). Invite comes in V2 | Group Detail | done (pending device test) |
 | Join group by QR (local copy) | Group settings "Invite via QR / link" shows a QR + share link (`splitmate://join?d=...`); Groups app bar "Join a group" scans or pastes, previews, creates a copy with the same members (matched by phone, then name). Offline: no expenses copied. Signed in: the QR carries the server invite (see V2 Groups) | Group Settings, Groups | done (pending device test) |
 
@@ -123,7 +123,7 @@ This is the single source of truth for what SplitMate has, which version it belo
 |---|---|---|---|
 | Balance engine (equal / exact / %) | Pure Dart, unit tested | domain | done |
 | Per-friend and per-group balances (SW) | | Friends, Groups, Group Detail | done |
-| Pairwise "who owes whom" in group (SW) | | Group Detail | done |
+| Pairwise "who owes whom" in group (SW) | | Balances page (Group Detail shows your own) | done |
 | Balances page (SW) | Per-person totals with expand to detail, Settle up per row, "You get back / You owe in total" row | Balances | done (pending device test) |
 
 ### Settle up

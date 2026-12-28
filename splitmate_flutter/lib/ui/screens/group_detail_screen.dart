@@ -88,28 +88,9 @@ class _GroupDetailBody extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(16, 16, 16, fabClearance),
             children: [
               _BalanceCard(groupData: groupData, userNet: userNet),
-              const SizedBox(height: 16),
-              _SimplifyDebtsCard(groupData: groupData),
               if (groupData.pairwiseDebts.isNotEmpty) ...[
                 const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text('Balances',
-                          style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
-                    ),
-                    TextButton(
-                      onPressed: () => context.push(Routes.groupBalances(groupData.groupId)),
-                      child: const Text('See all'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Column(
-                  children: [
-                    for (final debt in groupData.pairwiseDebts) _PairwiseDebtRow(debt: debt),
-                  ],
-                ),
+                _YourBalances(groupData: groupData),
               ],
               const SizedBox(height: 16),
               Text('Members', style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
@@ -349,58 +330,6 @@ class _BalanceCard extends StatelessWidget {
   }
 }
 
-class _SimplifyDebtsCard extends ConsumerWidget {
-  const _SimplifyDebtsCard({required this.groupData});
-
-  final GroupDetailData groupData;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final text = Theme.of(context).textTheme;
-    final tokens = context.tokens;
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: tokens.surface2,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: tokens.border),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Simplify group debts', style: text.titleSmall!.copyWith(color: tokens.text)),
-                Text('Minimizes the total number of transactions needed',
-                    style: text.bodySmall!.copyWith(color: tokens.text3)),
-              ],
-            ),
-          ),
-          Switch(
-            value: groupData.simplifyDebts,
-            activeThumbColor: tokens.bg,
-            activeTrackColor: tokens.brand,
-            inactiveThumbColor: tokens.text2,
-            inactiveTrackColor: tokens.surface,
-            onChanged: (value) async {
-              // Only a failure produces a snackbar, per the Kotlin ViewModel.
-              final messenger = ScaffoldMessenger.of(context);
-              try {
-                await ref.read(repositoryProvider).toggleGroupDebtSimplification(groupData.groupId, value);
-              } catch (e) {
-                messenger.showSnackBar(const SnackBar(content: Text("Couldn't update simplified debts")));
-              }
-            },
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 // Guests: people added to this group's expenses without joining the group
 // (D12). Shown after Members, only when the group has at least one.
 class _GuestsSection extends StatelessWidget {
@@ -502,58 +431,117 @@ class _GuestRow extends ConsumerWidget {
   }
 }
 
-class _PairwiseDebtRow extends StatelessWidget {
-  const _PairwiseDebtRow({required this.debt});
+// The user's own debts in this group, each one tap from settling up. Debts
+// between other people are on the Balances page.
+class _YourBalances extends StatelessWidget {
+  const _YourBalances({required this.groupData});
 
-  final PairwiseDebt debt;
+  final GroupDetailData groupData;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final tokens = context.tokens;
-    final isDebtorUser = debt.fromPerson.isCurrentUser;
-    final isCreditorUser = debt.toPerson.isCurrentUser;
+    final mine = [
+      for (final d in groupData.pairwiseDebts)
+        if (d.fromPerson.isCurrentUser || d.toPerson.isCurrentUser) d,
+    ];
+    final owedToUser = mine.where((d) => d.toPerson.isCurrentUser).length;
+    final mixed = owedToUser > 0 && owedToUser < mine.length;
+    final title = mine.isEmpty || mixed ? 'Balances' : (owedToUser > 0 ? 'Who owes you' : 'Who you owe');
 
-    final String label;
-    if (isDebtorUser) {
-      label = 'You owe ${debt.toPerson.displayName}';
-    } else if (isCreditorUser) {
-      label = '${debt.fromPerson.displayName} owes you';
-    } else {
-      label = '${debt.fromPerson.displayName} owes ${debt.toPerson.displayName}';
-    }
-
-    final Color badgeColor;
-    if (isCreditorUser) {
-      badgeColor = tokens.pos;
-    } else if (isDebtorUser) {
-      badgeColor = tokens.neg;
-    } else {
-      badgeColor = tokens.text2;
-    }
-
-    return Container(
-      width: double.infinity,
-      constraints: const BoxConstraints(minHeight: 48),
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: tokens.border))),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: text.bodyMedium!.copyWith(color: tokens.text)),
-          ),
-          Text(
-            money(debt.amount),
-            style: text.titleSmall!.copyWith(
-              fontWeight: FontWeight.w700,
-              color: badgeColor,
-              fontFeatures: const [FontFeature.tabularFigures()],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Wraps under the title when the phone is narrow or the text large.
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(title, style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 4,
+              children: [
+                if (groupData.simplifyDebts)
+                  OutlinedButton(
+                    onPressed: () => context.push(Routes.groupSettings(groupData.groupId)),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: tokens.text2,
+                      side: BorderSide(color: tokens.border),
+                      minimumSize: const Size(48, 32),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      // Small to look at, 48dp to touch.
+                      tapTargetSize: MaterialTapTargetSize.padded,
+                    ),
+                    child: const Text('Simplified'),
+                  ),
+                TextButton(
+                  onPressed: () => context.push(Routes.groupBalances(groupData.groupId)),
+                  child: const Text('All balances'),
+                ),
+              ],
             ),
-          ),
-        ],
+          ],
+        ),
+        for (final debt in mine) _DebtRow(groupId: groupData.groupId, debt: debt, showDirection: mixed),
+      ],
+    );
+  }
+}
+
+class _DebtRow extends StatelessWidget {
+  const _DebtRow({required this.groupId, required this.debt, required this.showDirection});
+
+  final String groupId;
+  final PairwiseDebt debt; // the user is on one side of it
+  final bool showDirection; // when the list mixes both, the colour is not enough
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final tokens = context.tokens;
+    final owesUser = debt.toPerson.isCurrentUser;
+    final other = owesUser ? debt.fromPerson : debt.toPerson;
+
+    return InkWell(
+      onTap: () => context.push(Routes.settleUp(
+        friendId: other.id,
+        groupId: groupId,
+        defaultAmount: debt.amount,
+        isFriendOwesUser: owesUser,
+      )),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 56),
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: tokens.border))),
+        child: Row(
+          children: [
+            UserAvatar.person(other, size: 32),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(other.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: text.bodyLarge),
+                  if (showDirection)
+                    Text(owesUser ? 'owes you' : 'you owe', style: text.bodySmall!.copyWith(color: tokens.text3)),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              money(debt.amount),
+              style: text.titleSmall!.copyWith(
+                fontWeight: FontWeight.w700,
+                color: owesUser ? tokens.pos : tokens.neg,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(Icons.chevron_right, color: tokens.text3),
+          ],
+        ),
       ),
     );
   }
