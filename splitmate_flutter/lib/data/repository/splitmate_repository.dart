@@ -568,6 +568,15 @@ class SplitmateRepository {
     });
   }
 
+  /// Takes back [deleteExpense]: the expense and the shares that delete removed.
+  Future<void> restoreExpense(String expenseId) {
+    final now = _now();
+    return _db.transaction(() async {
+      if (!await _db.restoreExpense(expenseId, now)) return;
+      await _addHistory(expenseId, 'restored', 'Delete undone', now);
+    });
+  }
+
   // Comments and history on an expense ------------------------------------
 
   Future<void> addComment(String expenseId, String body) async {

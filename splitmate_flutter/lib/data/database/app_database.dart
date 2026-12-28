@@ -515,6 +515,22 @@ class AppDatabase extends _$AppDatabase {
         .getSingleOrNull();
   }
 
+  /// False when there is no deleted expense with this id. Only the shares
+  /// removed together with it come back, not older versions of the split.
+  Future<bool> restoreExpense(String expenseId, int now) {
+    return transaction(() async {
+      final row = await (select(expenses)..where((t) => t.id.equals(expenseId) & t.deletedAt.isNotNull()))
+          .getSingleOrNull();
+      if (row == null) return false;
+      await (update(expenseParticipants)
+            ..where((t) => t.expenseId.equals(expenseId) & t.deletedAt.equals(row.deletedAt!)))
+          .write(ExpenseParticipantsCompanion(deletedAt: const Value(null), updatedAt: Value(now)));
+      await (update(expenses)..where((t) => t.id.equals(expenseId)))
+          .write(ExpensesCompanion(deletedAt: const Value(null), updatedAt: Value(now)));
+      return true;
+    });
+  }
+
   Future<bool> isExpenseDeleted(String expenseId) async {
     final row = await (select(expenses)..where((t) => t.id.equals(expenseId) & t.deletedAt.isNotNull()))
         .getSingleOrNull();
