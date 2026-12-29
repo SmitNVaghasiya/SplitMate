@@ -11,6 +11,17 @@ GROUP = "Mum's flat, Thane"
 
 
 # ---------------------------------------------------------------- this app's screens
+_swipe = lib.swipe_up
+
+
+def swipe_up(part=0.45):
+    hide_keyboard()  # a swipe over the keyboard types words
+    _swipe(part)
+
+
+lib.swipe_up = swipe_up
+
+
 def words(want, exact=True, timeout=15, scroll=False, required=True):
     """Like find, but plain words instead of a regex, and never a text field that holds them."""
     rx, end, swipes = re.escape(want), time.time() + timeout, 0
@@ -67,9 +78,11 @@ def fill(n, text):
     hide_keyboard()
 
 
-def row_field(name):
-    y = middle(words(name))[1]
-    return min(fields(), key=lambda n: abs(middle(n)[1] - y))
+def order(names, before=''):
+    """The names from top to bottom. The split pages give adb no name beside a field, so fields go by this order."""
+    ns = nodes()
+    y = {n: min(middle(m)[1] for m in lib._match(ns, re.escape(before + n), False, None) if middle(m)[1] > 300) for n in names}
+    return sorted(names, key=y.get)
 
 
 def tab(name):
@@ -82,16 +95,16 @@ def tab(name):
             return
 
 
-def split(kind, values):
-    if kind == 'Equally':
-        return
+def split(kind, values, people):
     pill = next(p for p in ('equally', 'unequally', 'by percentages', 'by shares', 'by adjustment')
                 if words(p, timeout=0, required=False))
     press(pill)
     see('Adjust split')
+    tab('Equally')
+    rows = order(people)
     tab(kind)
     for name, v in values.items():
-        fill(row_field(name), v)
+        fill(field(rows.index(name)), v)
 
 
 def with_person(name):
@@ -116,7 +129,7 @@ def save_form():
     gone('and split')
 
 
-def expense(desc, amount, kind='Equally', values=None, payer=None, paid=None, people=()):
+def expense(desc, amount, kind='Equally', values=None, payer=None, paid=None, people=(), all_of=()):
     open_form(people)
     fill(field(1), desc)
     fill(field(2), amount)
@@ -126,15 +139,16 @@ def expense(desc, amount, kind='Equally', values=None, payer=None, paid=None, pe
         if payer:
             press(f'Paid by {payer}', exact=False)
         else:
+            rows = order(all_of, 'Paid by ')
             press('Multiple people')
             see('Enter paid amounts')
             for name, v in paid.items():
-                fill(row_field(name), v)
+                fill(field(rows.index(name)), v)
             shot('paid by ' + desc)
             bar(-1)
         see('and split')
     if kind != 'Equally':
-        split(kind, values)
+        split(kind, values, all_of)
         shot('split ' + desc)
         bar(-1)
     see('and split')
@@ -174,12 +188,9 @@ def new_group(name, people, kind='Trip'):
         hit = [n for n in lib._match(nodes(), 'Add Person', True, None) if n['clickable'] and n['enabled']]
         tap(max(hit, key=lambda n: middle(n)[1]))
         gone("Enter person's name")
+        hide_keyboard()  # it comes back for the group's name
         words(p, scroll=True)
-    for _ in range(4):
-        if words('Create Group', timeout=0, required=False):
-            break
-        swipe_up()
-    press('Create Group')
+    press('Create Group', scroll=True)
     see('overall in this group')
 
 
@@ -213,7 +224,10 @@ def balances(tab_no):
     for _ in range(25):
         old = len(seen)
         for n in nodes():
-            lines = n['label'].split('\n')
+            # the old version wrote whole amounts without paise: ₹7,907 is now ₹7,907.00
+            lines = re.sub(r'(₹[\d,]*\d)(?![\d,.])', r'\1.00', n['label']).split('\n')
+            if len(lines) > 1 and len(lines[0]) <= 2:
+                lines = lines[1:]  # the letters in the round picture
             if '₹' in n['label'] and n['pkg'] == PKG:
                 key = 'total' if re.match('Overall|You are owed|You owe', lines[0]) else lines[0]
                 seen.setdefault(key, set()).update(lines[1:] if key != 'total' else lines)
@@ -353,7 +367,7 @@ for args in [
 ]:
     with step(f"old: expense {args['desc']}"):
         open_group(GROUP)
-        expense(**args)
+        expense(**args, all_of=['You', ASHA, ZOYA, RAVI])
         open_group(GROUP)
         words(args['desc'], scroll=True)
 with step('old: expense outside a group'):
@@ -370,10 +384,7 @@ with step('old: edit an expense, comment on it'):
         swipe_up()
     tap(field(0))
     type_text("Don't forget, Mum's half")
-    n = field(0)
-    send = [m for m in nodes() if m['clickable'] and m['box'][0] >= n['box'][2] - 20 and abs(middle(m)[1] - middle(n)[1]) < 80]
-    check(send, 'no send button beside the comment field')
-    tap(send[-1])
+    press('Send comment')
     hide_keyboard()
     words("Don't forget, Mum's half", exact=False, scroll=True)
 with step('old: delete an expense'):
@@ -406,6 +417,20 @@ with step('old: theme set to light'):
     time.sleep(1)
 old['small'], _ = copy('typed')
 print('  rows typed in:', counts(old['small']))
+with step('old: the splits are saved as typed'):
+    d = old['small']
+    who = {p['id']: p['display_name'] for p in d['people']}
+    eid = {e['description']: e['id'] for e in alive(d['expenses'])}
+
+    def saved(desc, col='share_amount'):
+        return {who[p['person_id']]: p[col] for p in alive(d['expense_participants']) if p['expense_id'] == eid[desc]}
+    taxi, wifi, rent, gas = (saved(x) for x in ("Chacha's taxi", 'Broadband bill', 'Rent, July', 'Gas cylinder'))
+    print('  ', taxi, wifi, rent, gas, saved('Party snacks', 'paid_amount'))
+    check(taxi[ASHA] == 50001 and taxi['You'] == 33333 and taxi[RAVI] == 16665, f'taxi {taxi}')
+    check(abs(wifi[ASHA] - 50233) <= 1 and abs(wifi[RAVI] - 22492) <= 1 and sum(wifi.values()) == 149950, f'broadband {wifi}')
+    check(abs(rent[ASHA] - 701940) <= 1 and abs(rent[RAVI] - 1052910) <= 1 and sum(rent.values()) == 2456789, f'rent {rent}')
+    check(abs(gas[ASHA] - gas['You'] - 5050) <= 1 and abs(gas[RAVI] - gas['You'] - 2000) <= 1 and sum(gas.values()) == 90325, f'gas {gas}')
+    check(saved('Party snacks', 'paid_amount')[ZOYA] == 50000, 'two payers')
 two_payers = []
 with step('old: 400 more expenses in 8 more groups, straight into the database'):
     two_payers = bulk_into_phone()
@@ -550,17 +575,22 @@ with step('walk 7: Test food without a group, Bob taken out, 45 each'):
     see('Expense Details')
     for who in ('You', 'Test Asha'):
         check('₹45.00' in share(who), f'{who}: {share(who)}')
-    not_see('Test Bob')
+    check(not words('Test Bob', timeout=0, required=False), 'Bob is still in the split')
 with step('walk 8: 33,5 and 66,5 percent, then -20 for Asha gives 35 and 55'):
     open_expense('Test food')
     bar(-2)
     see('Edit expense')
-    split('By percentages', {'You': '33,5', 'Test Asha': '66,5'})
-    see('100% of 100%', re.escape('₹30.15'), re.escape('₹59.85'))
+    split('By percentages', {'You': '33,5', 'Test Asha': '66,5'}, ['You', 'Test Asha'])
+    see('100% of 100%')
     shot('comma percentages')
-    tab('By adjustment')
-    fill(row_field('Test Asha'), '-20')
-    see(re.escape('₹35.00'), re.escape('₹55.00'))
+    bar(-1)
+    see('and split')
+    save_form()
+    see('Expense Details')
+    check('₹59.85' in share('Test Asha') and '₹30.15' in share('You'), f"{share('Test Asha')} / {share('You')}")
+    bar(-2)
+    see('Edit expense')
+    split('By adjustment', {'Test Asha': '-20'}, ['You', 'Test Asha'])
     shot('adjustment')
     bar(-1)
     see('and split')
