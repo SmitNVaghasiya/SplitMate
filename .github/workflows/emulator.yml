@@ -21,9 +21,10 @@ jobs:
   phone:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[emulator]')
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       OUT: ${{ github.workspace }}/emulator-out
+      MINUTES: 34
     steps:
       - uses: actions/checkout@v7
         with:

@@ -5,6 +5,7 @@ from pathlib import Path
 OUT = Path(os.environ.get('OUT', 'emulator-out'))
 OUT.mkdir(parents=True, exist_ok=True)
 results, _shots = [], [0]
+STOP_AT = time.time() + 60 * float(os.environ.get('MINUTES', 12))  # after this every step fails at once, so the report still comes
 
 
 class Fail(Exception):
@@ -25,12 +26,20 @@ def sh(cmd, **kw):
 # ---------------------------------------------------------------- reading the screen
 def nodes():
     """Everything on the screen as dicts: label (text, description and hint), cls, box, checked, enabled..."""
-    for _ in range(6):
+    if time.time() > STOP_AT:
+        raise Fail('out of time')
+    for _ in range(9):
         out = sh('uiautomator dump /sdcard/ui.xml 2>&1', check=False)
         if 'dumped' in out:
             xml = adb('exec-out', 'cat', '/sdcard/ui.xml', binary=True)
             with contextlib.suppress(ET.ParseError):
-                return [_node(n) for n in ET.fromstring(xml).iter('node')]
+                ns = [_node(n) for n in ET.fromstring(xml).iter('node')]
+                slow = next((n for n in ns if "isn't responding" in n['label']), None)
+                if not slow:
+                    return ns
+                print('  the phone says:', slow['label'], flush=True)  # a small runner is slow: press Wait
+                x, y = middle(next(n for n in ns if n['text'] == 'Wait'))
+                sh(f'input tap {x} {y}')
         time.sleep(1)
     raise Fail(f'cannot read the screen: {out.strip()[:200]}')
 
@@ -57,18 +66,24 @@ def _match(ns, want, exact, cls):
     return [n for n in sorted(hit, key=area) if area(n) > 0]
 
 
-def find(want, exact=False, cls=None, timeout=15, scroll=False, required=True):
-    """The smallest element whose words match the regex. An exact line match wins. scroll=True also looks further down."""
-    end, swipes = time.time() + timeout, 0
+def find(want, exact=False, cls=None, timeout=25, scroll=False, required=True):
+    """The smallest element whose words match the regex. An exact line match wins.
+    scroll=True also looks further down, and then back up to the top."""
+    end, begin, move, last = time.time() + timeout, time.time(), swipe_up, None
     while True:
         ns = nodes()
         hit = _match(ns, want, True, cls) or ([] if exact else _match(ns, want, False, cls))
         if hit:
             return hit[0]
-        if scroll and swipes < 12:
-            swipe_up()
-            swipes += 1
-            end = max(end, time.time() + 3)
+        if scroll and time.time() > begin + 4:
+            now = [n['label'] for n in ns]
+            if now == last:  # the end of the list
+                if move is swipe_down:
+                    break
+                move, last = swipe_down, None
+                continue
+            last = now
+            move()
         elif time.time() > end:
             break
         else:
@@ -77,7 +92,7 @@ def find(want, exact=False, cls=None, timeout=15, scroll=False, required=True):
         raise Fail(f'not on the screen: {want!r}')
 
 
-def see(*wants, timeout=15, scroll=False):
+def see(*wants, timeout=25, scroll=False):
     for w in wants:
         find(w, timeout=timeout, scroll=scroll)
 
@@ -198,7 +213,8 @@ def shot(name):
 # ---------------------------------------------------------------- the app
 def install(apk, update=False):
     """update=True installs over the app that is there and keeps its data, like a tap on the APK does."""
-    out = adb('install', *(['-r'] if update else []), apk, timeout=300)
+    # Our APKs hold the app for arm64 only; a small library for x86_64 inside makes the emulator pick the wrong half.
+    out = adb('install', '--abi', 'arm64-v8a', *(['-r'] if update else []), apk, timeout=300)
     check('Success' in out, out[-400:])
 
 
@@ -266,7 +282,7 @@ def lost_rows(before, after):
 @contextlib.contextmanager
 def step(name):
     """One line in the report. A failed step gets a picture and the words on the screen, and the next step still runs."""
-    print(f'>>> {name}', flush=True)
+    print(f'>>> {name} ({(time.time() - STOP_AT) / 60 + float(os.environ.get("MINUTES", 12)):.1f} min)', flush=True)
     try:
         yield
         results.append((name, 'PASS', ''))
@@ -289,7 +305,7 @@ def done(pkg):
     """Crashes, report, exit code. Call it last."""
     log = adb('logcat', '-d', timeout=120)
     (OUT / 'logcat.txt').write_text(log)
-    bad = re.findall(r'^.*(?:FATAL EXCEPTION|ANR in|E flutter\s*:).*$', log, re.M)
+    bad = re.findall(r'^.*(?:FATAL EXCEPTION|ANR in|E flutter\s*:|AndroidRuntime: (?:java|Caused)).*$', log, re.M)
     print(f'===REPORT=== {pkg} {version(pkg)}')
     for name, r, why in results:
         print(f'{r} | {name}' + (f' | {why}' if why else ''))

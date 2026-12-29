@@ -337,6 +337,8 @@ start(PKG, 10)
 with step('old: first start'):
     see('Tab 1 of 4')
     print('  version', version(PKG), '| sample data:', bool(re.search('Goa Trip', screen())))
+if results[-1][1] == 'FAIL':
+    done(PKG)  # nothing below can work
 with step('old: group with three new friends'):
     new_group(GROUP, [ASHA, ZOYA, RAVI], 'Home')
     see('Add expense')
