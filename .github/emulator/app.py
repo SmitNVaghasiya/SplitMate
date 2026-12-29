@@ -11,12 +11,11 @@ GROUP = "Mum's flat, Thane"
 
 
 # ---------------------------------------------------------------- this app's screens
-_swipe = lib.swipe_up
-
-
-def swipe_up(part=0.45):
+def swipe_up(part=0.4):
     hide_keyboard()  # a swipe over the keyboard types words
-    _swipe(part)
+    w, h = size()
+    sh(f'input swipe {w // 2} {int(h * .75)} {w // 2} {int(h * (.75 - part))} 1200')  # slow, so the list doesn't run on
+    time.sleep(0.8)
 
 
 lib.swipe_up = swipe_up
@@ -30,7 +29,7 @@ def words(want, exact=True, timeout=15, scroll=False, required=True):
         hit = lib._match(ns, rx, True, None) or ([] if exact else lib._match(ns, rx, False, None))
         if hit:
             return hit[0]
-        if scroll and swipes < 8:
+        if scroll and swipes < 14:
             swipe_up()
             swipes += 1
         elif time.time() > end:
@@ -504,6 +503,7 @@ with step('update: expenses show their old amounts, comment and history'):
     not_see('Wrong entry')
 
 # ================================================================ the walk
+readable = False
 with step("walk 2: Account has only Export under Data"):
     home(3)
     find('Export', scroll=True)
@@ -531,7 +531,11 @@ with step('walk 4: Test taxi survives back and a turned phone, 30 each'):
     shot('asks before leaving')
     press('Keep editing')
     rotate(True)
-    shot('turned')
+    tap(field(1)) if len(fields()) > 1 else None
+    shot('turned, keyboard open')
+    readable = 'Test taxi' in ' '.join(f['label'] for f in fields())
+    hide_keyboard()
+    shot('turned, keyboard closed')
     check('Test taxi' in ' '.join(f['label'] for f in fields()), 'the text is gone after turning the phone')
     rotate(False)
     check('Test taxi' in ' '.join(f['label'] for f in fields()), 'the text is gone after turning back')
@@ -540,6 +544,8 @@ with step('walk 4: Test taxi survives back and a turned phone, 30 each'):
     open_expense('Test taxi')
     for who in ('You', 'Test Asha', 'Test Bob'):
         check('₹30.00' in share(who), f'{who}: {share(who)}')
+with step('turned phone with the keyboard open: what you type can be read'):
+    check(readable, 'the keyboard and the "With you" line leave no room for the form')
 with step('walk 5: Record pressed twice gives one payment of 10, 20 left'):
     open_friend('Test Asha')
     press('Add Money')
