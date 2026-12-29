@@ -3,6 +3,7 @@ name: Android
 # Every push: analyze and tests. The signed APK is built only by hand (workflow_dispatch) or when
 # the commit message contains [apk]; download it from the run's page, under Artifacts.
 # Install it over the old app: uninstalling deletes the data on the phone.
+# emulator.yml installs a new APK over an old one on an emulator and checks that no data is lost.
 # No pull_request trigger: outside code must never run with the signing secrets.
 on:
   push:
