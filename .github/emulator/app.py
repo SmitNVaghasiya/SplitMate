@@ -72,7 +72,9 @@ def field(i):
 
 
 def fill(n, text):
-    tap(n, wait=0.6)
+    x1, y1, x2, y2 = n['box']
+    # in a row of the split pages adb sees the whole row as the field, the field itself is at the right
+    tap_xy(x2 - 130 if x2 - x1 > 1050 else (x1 + x2) // 2, (y1 + y2) // 2, wait=0.6)
     sh('input keyevent KEYCODE_MOVE_END; input keyevent ' + ' '.join(['KEYCODE_DEL'] * 30))
     type_text(text)
     hide_keyboard()
@@ -171,7 +173,7 @@ def open_friend(name):
 def open_group(name):
     home(0)
     press(name, scroll=True)
-    see('overall in this group')
+    see('Group settings')
 
 
 def new_group(name, people, kind='Trip'):
@@ -191,7 +193,7 @@ def new_group(name, people, kind='Trip'):
         hide_keyboard()  # it comes back for the group's name
         words(p, scroll=True)
     press('Create Group', scroll=True)
-    see('overall in this group')
+    see('Group settings')
 
 
 def share(name):
@@ -647,7 +649,7 @@ internet(True)
 with step('turned screen: group, friend and list stay usable'):
     open_group('Test trip')
     rotate(True)
-    see('overall in this group')
+    find('Group settings')
     shot('group turned')
     home(1)
     see('Overall')
