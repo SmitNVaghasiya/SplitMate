@@ -161,72 +161,79 @@ class _WithYouAndPickerState extends ConsumerState<WithYouAndPicker> {
   Widget build(BuildContext context) {
     final active = widget.focusNode.hasFocus;
     final tokens = context.tokens;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-          child: Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              // Text.rich (not RichText) so the span inherits the theme font.
-              Text.rich(
-                TextSpan(
-                  style: Theme.of(context).textTheme.bodyLarge!.copyWith(color: tokens.text),
-                  children: const [
-                    TextSpan(text: 'With '),
-                    TextSpan(text: 'you', style: TextStyle(fontWeight: FontWeight.bold)),
-                    TextSpan(text: ' and:'),
-                  ],
-                ),
+    // On a turned phone with the keyboard open this line would leave no room for
+    // the form. Offstage keeps the text field, and so its focus node, alive.
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Offstage(
+            offstage: !active && constraints.maxHeight < 200,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  // Text.rich (not RichText) so the span inherits the theme font.
+                  Text.rich(
+                    TextSpan(
+                      style: Theme.of(context).textTheme.bodyLarge!.copyWith(color: tokens.text),
+                      children: const [
+                        TextSpan(text: 'With '),
+                        TextSpan(text: 'you', style: TextStyle(fontWeight: FontWeight.bold)),
+                        TextSpan(text: ' and:'),
+                      ],
+                    ),
+                  ),
+                  // One chip for the whole group (instead of one per member); its
+                  // members stay in _participants internally for split logic but
+                  // are hidden here. Non-member participants are guests.
+                  if (widget.selectedGroup != null)
+                    Chip(
+                      avatar: ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: GroupThumbnail(seed: widget.selectedGroup!.id, type: widget.selectedGroup!.type, size: 24),
+                      ),
+                      label: Text(widget.selectedGroup!.name),
+                      onDeleted: _removeGroup,
+                      backgroundColor: tokens.surface2,
+                      labelStyle: TextStyle(color: tokens.text, fontSize: 13),
+                      deleteIconColor: tokens.text2,
+                    ),
+                  for (final person in widget.participants)
+                    if (widget.guestIds.contains(person.id) || widget.selectedGroup == null)
+                      Chip(
+                        label: Text(widget.guestIds.contains(person.id) ? '${person.displayName} · guest' : person.displayName),
+                        onDeleted: () => _removeParticipant(person.id),
+                        backgroundColor: tokens.surface2,
+                        labelStyle: TextStyle(color: tokens.text, fontSize: 13),
+                        deleteIconColor: tokens.text2,
+                      ),
+                  SizedBox(
+                    width: 180,
+                    child: TextField(
+                      controller: _controller,
+                      focusNode: widget.focusNode,
+                      onChanged: (_) => setState(() {}),
+                      style: TextStyle(color: tokens.text),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        border: InputBorder.none,
+                        hintText: widget.participants.isEmpty ? 'Enter names, emails, or phone...' : 'Add more...',
+                        hintStyle: TextStyle(color: tokens.text3),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              // One chip for the whole group (instead of one per member); its
-              // members stay in _participants internally for split logic but
-              // are hidden here. Non-member participants are guests.
-              if (widget.selectedGroup != null)
-                Chip(
-                  avatar: ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: GroupThumbnail(seed: widget.selectedGroup!.id, type: widget.selectedGroup!.type, size: 24),
-                  ),
-                  label: Text(widget.selectedGroup!.name),
-                  onDeleted: _removeGroup,
-                  backgroundColor: tokens.surface2,
-                  labelStyle: TextStyle(color: tokens.text, fontSize: 13),
-                  deleteIconColor: tokens.text2,
-                ),
-              for (final person in widget.participants)
-                if (widget.guestIds.contains(person.id) || widget.selectedGroup == null)
-                  Chip(
-                    label: Text(widget.guestIds.contains(person.id) ? '${person.displayName} · guest' : person.displayName),
-                    onDeleted: () => _removeParticipant(person.id),
-                    backgroundColor: tokens.surface2,
-                    labelStyle: TextStyle(color: tokens.text, fontSize: 13),
-                    deleteIconColor: tokens.text2,
-                  ),
-              SizedBox(
-                width: 180,
-                child: TextField(
-                  controller: _controller,
-                  focusNode: widget.focusNode,
-                  onChanged: (_) => setState(() {}),
-                  style: TextStyle(color: tokens.text),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    border: InputBorder.none,
-                    hintText: widget.participants.isEmpty ? 'Enter names, emails, or phone...' : 'Add more...',
-                    hintStyle: TextStyle(color: tokens.text3),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
-        Divider(height: 1, color: tokens.border),
-        Expanded(child: active ? _suggestions() : widget.child),
-      ],
+          Divider(height: 1, color: tokens.border),
+          Expanded(child: active ? _suggestions() : widget.child),
+        ],
+      ),
     );
   }
 
