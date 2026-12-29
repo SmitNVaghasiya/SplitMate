@@ -150,4 +150,23 @@ void main() {
     expect(typed(_amount), '1800');
     await stop(tester);
   });
+
+  testWidgets('the field you type in stays in sight on a turned phone with the keyboard open', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(873, 393);
+    tester.view.padding = const FakeViewPadding(top: 24);
+    addTearDown(tester.view.reset);
+    await open(tester);
+    await tester.enterText(find.byKey(_description), 'Beach lunch');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 249);
+    await _pumps(tester);
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(_description).hitTestable(), findsOneWidget);
+
+    tester.view.viewInsets = FakeViewPadding.zero;
+    await _pumps(tester);
+    expect(find.text('Goa').hitTestable(), findsWidgets, reason: 'the "With you" line is back');
+    expect(find.text('Beach lunch'), findsOneWidget);
+    await stop(tester);
+  });
 }
