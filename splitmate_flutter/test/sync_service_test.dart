@@ -12,6 +12,7 @@ import 'package:splitmate_flutter/data/sync/remote_api.dart';
 import 'package:splitmate_flutter/data/sync/sync_mappers.dart';
 import 'package:splitmate_flutter/data/sync/sync_service.dart';
 import 'package:splitmate_flutter/domain/group_invite.dart';
+import 'package:splitmate_flutter/domain/group_request.dart';
 import 'package:splitmate_flutter/providers/auth_providers.dart';
 import 'package:uuid/uuid.dart';
 
@@ -53,12 +54,23 @@ class FakeServer {
 
   Map<String, Map<String, dynamic>> table(String name) => tables.putIfAbsent(name, () => {});
 
+  Iterable<Map<String, dynamic>> _memberships(String uid, Object? g) => table('group_members')
+      .values
+      .where((m) => m['group_id'] == g && table('people')[m['person_id']]?['user_id'] == uid);
+
+  bool _isMember(String uid, Object? g) => _memberships(uid, g).any((m) {
+        final gone = m['deleted_at'] as int?, groupGone = table('groups')[g]?['deleted_at'] as int?;
+        return gone == null || (groupGone != null && gone >= groupGone);
+      });
+
+  /// was_removed of schema.sql.
+  bool wasRemoved(String uid, Object? g) => !_isMember(uid, g) && _memberships(uid, g).isNotEmpty;
+
   /// The can_access_* / can_see_person helpers of schema.sql.
   bool canRead(String uid, String name, Map<String, dynamic> r) {
     final mine = {for (final p in table('people').values) if (p['user_id'] == uid) p['id']};
     bool group(Object? g) =>
-        table('groups')[g]?['owner_id'] == uid ||
-        table('group_members').values.any((m) => m['group_id'] == g && m['deleted_at'] == null && mine.contains(m['person_id']));
+        _isMember(uid, g) || (table('groups')[g]?['owner_id'] == uid && !wasRemoved(uid, g));
     bool expense(Object? id) {
       final e = table('expenses')[id];
       if (e == null) return false;
@@ -83,7 +95,7 @@ class FakeServer {
               .values
               .any((x) => (x['from_person_id'] == r['id'] || x['to_person_id'] == r['id']) && settlement(x)),
       'groups' => group(r['id']),
-      'group_members' => group(r['group_id']),
+      'group_members' => mine.contains(r['person_id']) || group(r['group_id']),
       'expenses' => expense(r['id']),
       'settlements' => settlement(r),
       _ => expense(r['expense_id']),
@@ -105,6 +117,7 @@ class FakeRemoteApi implements RemoteApi {
   final failures = <RemoteException>[];
   final pullCursors = <String, List<PullCursor?>>{};
   int upsertCalls = 0;
+  final uploaded = <String>[]; // table of each upsert call
 
   /// Table whose next pull fails once.
   String? failPull;
@@ -123,13 +136,19 @@ class FakeRemoteApi implements RemoteApi {
   Future<void> upsert(String table, List<Map<String, dynamic>> rows) async {
     _maybeFail();
     upsertCalls++;
+    uploaded.add(table);
     final t = server.table(table);
     if (server.rls) {
       for (final r in rows) {
         // A row of a group I'm not in is refused, and with it the whole call.
         final old = t[_key(table, r)];
         final outside = r['group_id'] != null && !server.canRead(userId!, 'groups', {'id': r['group_id']});
-        if ((old != null && !server.canRead(userId!, table, old)) || (old == null && outside && table != 'group_members')) {
+        final hidden = switch (table) {
+          'expense_participants' || 'expense_comments' || 'expense_history' =>
+            !server.canRead(userId!, 'expenses', {'id': r['expense_id']}),
+          _ => old != null && !server.canRead(userId!, table, old),
+        };
+        if (hidden || (outside && (old != null || table != 'group_members'))) {
           throw const RemoteException(RemoteFailure.refused, 'row-level security');
         }
       }
@@ -228,11 +247,94 @@ class FakeRemoteApi implements RemoteApi {
     return InvitePreview(groupId: g['id'] as String, name: g['name'] as String, unclaimed: unclaimed);
   }
 
+  /// Thrown by every request call: a server without the newest schema.sql.
+  RemoteException? noRequests;
+
   @override
-  Future<String> joinGroup(String code, String personId, String? displayName) async {
+  Future<List<Map<String, dynamic>>> groupRequests() async {
+    _maybeFail();
+    if (noRequests != null) throw noRequests!;
+    return [
+      for (final r in server.table('group_requests').values)
+        if (r['owner_id'] == userId ||
+            (r['status'] == 'pending' && server.canRead(userId!, 'groups', {'id': r['group_id']})))
+          Map.of(r),
+    ];
+  }
+
+  void _request(String id, String group, String kind, String status, [Object? entry, Object? parts]) =>
+      server.table('group_requests').putIfAbsent(id, () => {
+            'id': id, 'group_id': group, 'owner_id': userId, 'kind': kind, 'status': status, 'entry': entry,
+            'parts': parts, 'person_id': server._memberships(userId!, group).first['person_id'],
+          });
+
+  @override
+  Future<Map<String, dynamic>> offerEntry(
+      String groupId, String kind, Map<String, dynamic> entry, List<Map<String, dynamic>> parts) async {
+    _maybeFail();
+    if (noRequests != null) throw noRequests!;
+    if (!server.wasRemoved(userId!, groupId)) throw const RemoteException(RemoteFailure.other, 'not a removed member');
+    final table = kind == 'expense' ? 'expenses' : 'settlements';
+    final id = entry['id'] as String;
+    final theirs = server.row(table, id);
+    if (theirs == null) {
+      if (entry['deleted_at'] != null) return {'status': 'gone'};
+      _request(id, groupId, kind, 'pending', entry, parts);
+      return {'status': 'pending'};
+    }
+    if ((entry['client_updated_at'] as int) <= (theirs['client_updated_at'] as int)) return {'status': 'same'};
+    _request('$id:${entry['client_updated_at']}', groupId, 'change', 'refused', entry);
+    return {
+      'status': 'exists',
+      if (server.canRead(userId!, table, theirs)) ...{
+        'entry': theirs,
+        'parts': [
+          for (final p in server.table('expense_participants').values)
+            if (p['expense_id'] == id) p,
+        ],
+      },
+    };
+  }
+
+  @override
+  Future<String> answerRequest(String id, {required bool accept}) async {
+    _maybeFail();
+    final r = server.row('group_requests', id)!;
+    if (r['status'] != 'pending') return r['status'] as String;
+    r['status'] = accept ? 'added' : 'refused';
+    if (!accept) return 'refused';
+    Map<String, dynamic> taken(Object? row) {
+      final m = Map<String, dynamic>.from(row! as Map);
+      return {...m, 'client_updated_at': (m['client_updated_at'] as int) + 1, 'owner_id': userId, 'updated_at': server.stamp()};
+    }
+
+    switch (r['kind']) {
+      case 'join':
+        final m = server.row('group_members', '${r['group_id']}|${r['person_id']}')!;
+        m
+          ..['deleted_at'] = null
+          ..['client_updated_at'] = (m['client_updated_at'] as int) + 1
+          ..['updated_at'] = server.stamp();
+      case 'expense':
+        server.table('expenses')[id] = taken(r['entry']);
+        for (final p in r['parts'] as List) {
+          server.table('expense_participants')[(p as Map)['id'] as String] = taken(p);
+        }
+      case 'settlement':
+        server.table('settlements')[id] = taken(r['entry']);
+    }
+    return 'added';
+  }
+
+  @override
+  Future<String?> joinGroup(String code, String personId, String? displayName) async {
     _maybeFail();
     final g = _groupByCode(code);
     if (g == null) throw const RemoteException(RemoteFailure.other, 'invalid invite code');
+    if (server.wasRemoved(userId!, g['id'])) {
+      _request('join|${g['id']}|$userId', g['id'] as String, 'join', 'pending');
+      return null;
+    }
     final people = server.table('people');
     final p = people[personId];
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -877,7 +979,171 @@ void main() {
     });
   });
 
-  test('someone removed from a group keeps syncing everything else', () async {
+  group('someone removed from a group', () {
+    /// Alice's Trip with Bob and Zed; Zed's phone is in sync, then Alice removes him.
+    Future<(Device, Device, Ledger, String)> zedIsRemoved() async {
+      server.rls = true;
+      final a = device('ua', email: 'alice@example.com');
+      final l = await seedLedger(a.db);
+      await a.service.syncNow();
+      server.aMinuteLater();
+      final z = device('uz', email: 'zed@example.com');
+      await z.service.syncNow();
+      expect(await z.service.joinGroup(_code), l.group);
+      await a.service.syncNow();
+      final zed = (await z.db.getCurrentUserOnce())!.id;
+      await SplitmateRepository(a.db).removeMemberFromGroup(l.group, zed);
+      await a.service.syncNow();
+      server.aMinuteLater();
+      return (a, z, l, zed);
+    }
+
+    /// An expense [d] pays for, split with [other].
+    Future<void> tea(Device d, String group, String me, String other, {String what = 'Tea', String? id}) =>
+        SplitmateRepository(d.db).saveExpense(
+            id: id, groupId: group, payerPersonId: me, description: what, amount: 100, splitType: 'EQUAL',
+            category: 'Food', dateMillis: _t0, shares: {me: 50, other: 50});
+
+    Future<List<String>> expensesIn(Device d, String group) async =>
+        [for (final e in await d.db.watchExpensesForGroup(group).first) e.description]..sort();
+
+    test('their phone finds out, and the rest keeps syncing', () async {
+      final (_, z, l, zed) = await zedIsRemoved();
+      final own = await SplitmateRepository(z.db)
+          .createGroup(name: 'Flat', type: 'Home', iconName: 'home', memberIds: [zed]);
+      await tea(z, own, zed, l.me);
+      expect(await z.db.watchGroupsIWasRemovedFrom().first, isEmpty);
+      await z.service.syncNow();
+
+      expect(z.service.status.phase, SyncPhase.idle);
+      expect(await z.db.watchGroupsIWasRemovedFrom().first, {l.group});
+      expect(server.table('groups').keys, contains(own));
+      expect(await expensesIn(z, l.group), ['Dinner']); // the old copy stays
+    });
+
+    test('new entries go to the group; accepted ones come back, the others do not', () async {
+      final (a, z, l, zed) = await zedIsRemoved();
+      await tea(z, l.group, zed, l.me);
+      await tea(z, l.group, zed, l.me, what: 'Cake');
+      await SplitmateRepository(z.db)
+          .recordSettlement(groupId: l.group, fromPersonId: zed, toPersonId: l.me, amount: 20);
+      await z.service.syncNow();
+      expect(z.service.status.message, isNull);
+      expect(await expensesIn(z, l.group), ['Dinner']);
+      final sent = await z.service.requestsStream.first;
+      expect(sent.map((r) => (r.mine, r.pending)), everyElement((true, true)));
+
+      await a.service.syncNow();
+      expect(await expensesIn(a, l.group), ['Dinner']);
+      final asked = await a.service.requestsStream.first;
+      expect(asked.map((r) => r.description), unorderedEquals(['Tea', 'Cake', null]));
+      expect(asked.map((r) => r.amount), unorderedEquals([100, 100, 20]));
+      expect(asked.every((r) => !r.mine && r.personId == zed), isTrue);
+
+      await a.service.answerRequests({for (final r in asked) r.id: r.description != 'Cake'});
+      server.aMinuteLater();
+      await z.service.syncNow();
+      for (final d in [a, z]) {
+        expect(await expensesIn(d, l.group), ['Dinner', 'Tea']);
+        expect((await d.db.watchSettlementsForGroup(l.group).first).map((s) => s.amount), [20]);
+        final net = (await SplitmateRepository(d.db).getGroupDetailStream(l.group).first)!
+            .pairwiseDebts
+            .where((x) => x.fromPerson.id == l.me && x.toPerson.id == zed)
+            .map((x) => x.amount);
+        expect(net, [70]); // 50 for the tea, and 20 Zed paid on top
+      }
+      expect((await z.service.requestsStream.first).map((r) => r.status).toSet(),
+          {GroupRequestStatus.added, GroupRequestStatus.refused});
+      expect(await a.service.requestsStream.first, isEmpty);
+    });
+
+    test('a change to an old expense is undone on their phone, not sent', () async {
+      final (a, z, l, zed) = await zedIsRemoved();
+      await tea(z, l.group, zed, l.bob, what: 'Mine now', id: l.expense);
+      await z.service.syncNow();
+      await a.service.syncNow();
+      expect(await expensesIn(a, l.group), ['Dinner']);
+      expect(await expensesIn(z, l.group), isEmpty); // not in it, so not told what it says now
+      final r = (await z.service.requestsStream.first).single;
+      expect((r.kind, r.status, r.description), (GroupRequestKind.change, GroupRequestStatus.refused, 'Mine now'));
+      expect(await a.service.requestsStream.first, isEmpty);
+    });
+
+    test('a full resync does not send the old copy of the group', () async {
+      final (_, z, _, _) = await zedIsRemoved();
+      await z.service.syncNow();
+      z.api.uploaded.clear();
+      await z.service.fullResync();
+      expect(z.api.uploaded.toSet(), {'people'});
+      expect(server.table('group_requests'), isEmpty);
+    });
+
+    test('without the newest database rules nothing is lost or stuck', () async {
+      final (a, z, l, zed) = await zedIsRemoved();
+      z.api.noRequests = const RemoteException(RemoteFailure.other, 'function not found');
+      await tea(z, l.group, zed, l.me);
+      await z.service.syncNow();
+      expect(z.service.status.phase, SyncPhase.idle);
+      expect(z.service.status.message, contains('saved on this phone'));
+      expect(await expensesIn(z, l.group), ['Dinner', 'Tea']);
+
+      z.api.noRequests = null; // the owner ran the new file
+      await z.service.syncNow();
+      await a.service.syncNow();
+      expect(z.service.status.message, isNull);
+      expect((await a.service.requestsStream.first).single.description, 'Tea');
+    });
+
+    test('let back in before the entries were offered: they upload as usual', () async {
+      final (a, z, l, zed) = await zedIsRemoved();
+      z.api.noRequests = const RemoteException(RemoteFailure.other, 'function not found');
+      await tea(z, l.group, zed, l.me);
+      await z.service.syncNow();
+      await SplitmateRepository(a.db).addMemberToGroup(l.group, zed);
+      await a.service.syncNow();
+      await z.service.syncNow();
+      await z.service.syncNow();
+      await a.service.syncNow();
+      expect(await expensesIn(a, l.group), ['Dinner', 'Tea']);
+      expect(await a.db.getLiveParticipants((await a.db.watchExpensesForGroup(l.group).first)
+          .firstWhere((e) => e.description == 'Tea').id), hasLength(2));
+    });
+
+    test('the old invite asks, and a yes brings the group back', () async {
+      final (a, z, l, zed) = await zedIsRemoved();
+      await z.service.syncNow();
+      expect(await z.service.joinGroup(_code), isNull);
+      expect(await z.db.watchGroupsIWasRemovedFrom().first, {l.group});
+      expect((await z.service.requestsStream.first).single.kind, GroupRequestKind.join);
+      await tea(a, l.group, l.me, l.bob, what: 'Meanwhile');
+      await a.service.syncNow();
+      final ask = (await a.service.requestsStream.first).single;
+      expect((ask.kind, ask.personId), (GroupRequestKind.join, zed));
+
+      await a.service.answerRequests({ask.id: true});
+      server.aMinuteLater();
+      await z.service.syncNow();
+      expect(await z.db.watchGroupsIWasRemovedFrom().first, isEmpty);
+      expect(await expensesIn(z, l.group), ['Dinner', 'Meanwhile']);
+    });
+
+    test('a group they took off their phone comes back whole after a yes', () async {
+      final (a, z, l, _) = await zedIsRemoved();
+      await z.service.syncNow();
+      await z.db.forgetGroup(l.group);
+      await z.service.syncNow();
+      expect(await z.db.watchAllGroups().first, isEmpty);
+      await z.service.joinGroup(_code);
+      await a.service.syncNow();
+      await a.service.answerRequests({(await a.service.requestsStream.first).single.id: true});
+      server.aMinuteLater();
+      await z.service.syncNow();
+      expect((await z.db.watchAllGroups().first).single.name, 'Trip');
+      expect(await expensesIn(z, l.group), ['Dinner']);
+    });
+  });
+
+  test('a deleted group leaves every member\'s phone and is not shown as a removal', () async {
     server.rls = true;
     final a = device('ua', email: 'alice@example.com');
     final l = await seedLedger(a.db);
@@ -886,25 +1152,14 @@ void main() {
     final z = device('uz', email: 'zed@example.com');
     await z.service.syncNow();
     await z.service.joinGroup(_code);
+    server.aMinuteLater();
     await a.service.syncNow();
-    final zed = (await z.db.getCurrentUserOnce())!.id;
-    await SplitmateRepository(a.db).removeMemberFromGroup(l.group, zed);
+    await SplitmateRepository(a.db).deleteGroup(l.group);
     await a.service.syncNow();
-
-    // Zed doesn't know: he adds to the old group and to a new one of his own.
-    final repo = SplitmateRepository(z.db);
-    Future<void> tea(String group) => repo.saveExpense(
-        groupId: group, payerPersonId: zed, description: 'Tea', amount: 100, splitType: 'EQUAL',
-        category: 'Food', dateMillis: _t0, shares: {zed: 100});
-    await tea(l.group);
-    final own = await repo.createGroup(name: 'Flat', type: 'Home', iconName: 'home', memberIds: [zed]);
-    await tea(own);
     await z.service.syncNow();
-
-    expect(z.service.status.phase, SyncPhase.idle);
-    expect(z.service.status.message, contains('no longer in'));
-    expect(server.table('groups').keys, contains(own));
-    expect(server.table('expenses').values.where((e) => e['description'] == 'Tea').map((e) => e['group_id']), [own]);
+    expect(await z.db.watchAllGroups().first, isEmpty);
+    expect(await z.db.watchAllExpenses().first, isEmpty);
+    expect(await z.db.watchGroupsIWasRemovedFrom().first, isEmpty);
   });
 
   // Every phone has its own clock; none of them may lose an edit because of it.

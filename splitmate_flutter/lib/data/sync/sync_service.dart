@@ -57,6 +57,8 @@ const _profilePersonKey = 'sync_profile_person';
 const _refusedKey = 'sync_refused';
 const _requestsKey = 'sync_requests';
 String _pushedKey(String table) => 'sync_pushed_$table';
+/// Like the pushed cursor, but a full resync keeps it.
+String _seenKey(String table) => 'sync_seen_$table';
 String _pullKey(String table) => 'sync_pull_$table';
 
 const pushBatchSize = 200;
@@ -351,7 +353,8 @@ class SyncService {
   Future<void> _push(SyncTableSpec spec, String uid) async {
     final since = _prefs.getInt(_pushedKey(spec.name)) ?? 0;
     final rows = await _db
-        .customSelect('SELECT * FROM ${spec.sql} WHERE updated_at >= ? ORDER BY updated_at',
+        .customSelect(
+            'SELECT * FROM ${spec.sql} WHERE updated_at >= ? AND ${await _notRemoved(spec)} ORDER BY updated_at',
             variables: [Variable.withInt(since)])
         .get();
     for (var i = 0; i < rows.length; i += pushBatchSize) {
@@ -373,11 +376,30 @@ class SyncService {
           }
         }
       }
-      await _prefs.setInt(_pushedKey(spec.name), batch.last.read<int>('updated_at'));
+      final last = batch.last.read<int>('updated_at');
+      await _prefs.setInt(_pushedKey(spec.name), last);
+      await _prefs.setInt(_seenKey(spec.name), last);
     }
   }
 
   // ---- removed from a group ------------------------------------------------
+
+  /// SQL that leaves out rows of groups I was removed from: the server refuses them one
+  /// by one, which makes a full resync crawl. Only entries newer than the last push go
+  /// through, to end up in [_settleRefused].
+  Future<String> _notRemoved(SyncTableSpec spec) async {
+    final removedFrom = await _db.watchGroupsIWasRemovedFrom().first;
+    if (removedFrom.isEmpty) return '1';
+    final ids = "(${removedFrom.map((id) => "'$id'").join(', ')})";
+    return switch (spec.name) {
+      'people' => '1',
+      'groups' => 'id NOT IN $ids',
+      'group_members' => 'group_id NOT IN $ids',
+      'expenses' || 'settlements' =>
+        '(group_id IS NULL OR group_id NOT IN $ids OR updated_at > ${_prefs.getInt(_seenKey(spec.name)) ?? 0})',
+      _ => 'expense_id NOT IN (SELECT id FROM expenses WHERE group_id IN $ids)',
+    };
+  }
 
   /// Tables whose refused rows are kept track of, with their kind for offer_entry.
   static const _offered = {'expenses': 'expense', 'settlements': 'settlement'};
@@ -403,10 +425,10 @@ class SyncService {
       final entry = row == null ? null : toRemote(spec, row.data, myUid: uid);
       final parts = [
         if (table == 'expenses')
-          for (final p in await _db.getLiveParticipants(id))
-            toRemote(_parts, (await _db.customSelect('SELECT * FROM expense_participants WHERE id = ?',
-                    variables: [Variable.withString(p.id)]).getSingle())
-                .data),
+          for (final p in await _db.customSelect(
+              'SELECT * FROM expense_participants WHERE expense_id = ? AND deleted_at IS NULL',
+              variables: [Variable.withString(id)]).get())
+            toRemote(_parts, p.data),
       ];
       try {
         if (removedFrom.contains(groupId)) {
@@ -604,6 +626,9 @@ class SyncService {
     await _clearCursors();
     await _prefs.remove(_uidKey);
     await _prefs.remove(_refusedKey);
+    for (final spec in syncTables) {
+      await _prefs.remove(_seenKey(spec.name));
+    }
     await _prefs.remove(sampleMarkerKey);
     await syncNow();
   }
@@ -633,7 +658,7 @@ class SyncService {
     final String? groupId;
     if (claimPersonId != null && claimPersonId != me.id) {
       groupId = await _api.joinGroup(code, claimPersonId, null);
-      if (groupId == null) return null;
+      if (groupId == null) return _asked();
       await _api.setProfilePerson(claimPersonId);
       await _prefs.setString(_profilePersonKey, claimPersonId);
       // The old empty "You" is replaced by the claimed contact (tombstone, pushed next).
@@ -641,11 +666,17 @@ class SyncService {
       await _db.customStatement('UPDATE people SET is_current_user = 0 WHERE id = ?', [me.id]);
     } else {
       groupId = await _api.joinGroup(code, me.id, me.displayName);
-      if (groupId == null) return null;
+      if (groupId == null) return _asked();
     }
     await _running; // a pull still going would write its cursor back
     await _clearPullCursors(); // also covers joining again a group this phone still has
     await syncNow();
     return groupId;
+  }
+
+  /// Joining turned into a request: fetch it, so the group page shows it waits.
+  Future<String?> _asked() async {
+    await syncNow();
+    return null;
   }
 }
