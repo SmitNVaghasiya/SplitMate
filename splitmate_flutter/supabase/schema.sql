@@ -118,6 +118,25 @@ create table if not exists public.expense_history (
   updated_at timestamptz not null default now()
 );
 
+-- What someone removed from a group asks of it (SM-51): to join again, or to add an entry they made
+-- before their phone knew. Written only by the functions below, there is no insert or update policy.
+create table if not exists public.group_requests (
+  id text primary key,                      -- for an entry: the id of the expense or payment
+  group_id text not null,
+  owner_id uuid not null,                   -- the removed account
+  person_id text not null,
+  kind text not null check (kind in ('join', 'expense', 'settlement', 'change')),
+  entry jsonb,                              -- the row as the phone would have uploaded it
+  parts jsonb,                              -- the shares of an expense
+  status text not null default 'pending' check (status in ('pending', 'added', 'refused')),
+  answered_by uuid,
+  created_at timestamptz not null default clock_timestamp()
+);
+create unique index if not exists idx_req_one_join on public.group_requests (group_id, owner_id)
+  where kind = 'join' and status = 'pending';
+create index if not exists idx_req_group on public.group_requests (group_id);
+create index if not exists idx_req_owner on public.group_requests (owner_id);
+
 -- Indexes: pull cursor (updated_at, id) per table + lookup columns used by RLS helpers.
 create index if not exists idx_people_upd    on public.people (updated_at, id);
 create index if not exists idx_people_user   on public.people (user_id) where user_id is not null;
@@ -200,18 +219,32 @@ language sql stable security definer set search_path = public as $$
   select id from public.people where user_id = auth.uid() and deleted_at is null
 $$;
 
+-- Deleting a group also ends every membership in it. Those members keep access, so the delete itself
+-- reaches their phones; someone removed before that does not.
 create or replace function public.is_group_member(gid text) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.group_members gm
                  join public.people p on p.id = gm.person_id
-                 where gm.group_id = gid and gm.deleted_at is null
+                 left join public.groups g on g.id = gm.group_id
+                 where gm.group_id = gid and (gm.deleted_at is null or gm.deleted_at >= g.deleted_at)
                    and p.user_id = auth.uid() and p.deleted_at is null)
 $$;
 
+-- My membership was ended and I am not back in.
+create or replace function public.was_removed(gid text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select not public.is_group_member(gid)
+     and exists (select 1 from public.group_members gm
+                 join public.people p on p.id = gm.person_id
+                 where gm.group_id = gid and p.user_id = auth.uid()) -- also when that person row was deleted
+$$;
+
+-- The creator needs access before the first member row is uploaded, but not after being removed.
 create or replace function public.can_access_group(gid text) returns boolean
 language sql stable security definer set search_path = public as $$
   select public.is_group_member(gid)
-      or exists (select 1 from public.groups g where g.id = gid and g.owner_id = auth.uid())
+      or (exists (select 1 from public.groups g where g.id = gid and g.owner_id = auth.uid())
+          and not public.was_removed(gid))
 $$;
 
 -- Group expense: group members. Non-group expense: creator, payer, or any participant.
@@ -269,7 +302,7 @@ do $$
 declare t text;
 begin
   foreach t in array array['profiles','people','groups','group_members','expenses','expense_participants',
-                           'settlements','expense_comments','expense_history'] loop
+                           'settlements','expense_comments','expense_history','group_requests'] loop
     execute format('alter table public.%I enable row level security', t);
   end loop;
 end $$;
@@ -302,9 +335,10 @@ drop policy if exists groups_update on public.groups;
 create policy groups_update on public.groups for update to authenticated
   using (public.can_access_group(id)) with check (public.can_access_group(id));
 
--- group_members
+-- group_members. Everyone sees their own rows, also after being removed: that is how their phone finds out.
 drop policy if exists gm_select on public.group_members;
-create policy gm_select on public.group_members for select to authenticated using (public.can_access_group(group_id));
+create policy gm_select on public.group_members for select to authenticated
+  using (person_id in (select public.my_person_ids()) or public.can_access_group(group_id));
 drop policy if exists gm_insert on public.group_members;
 create policy gm_insert on public.group_members for insert to authenticated with check (public.can_access_group(group_id));
 drop policy if exists gm_update on public.group_members;
@@ -353,6 +387,11 @@ create policy set_update on public.settlements for update to authenticated
   using (public.can_access_settlement(id))
   with check (group_id is null or public.can_access_group(group_id));
 
+-- group_requests: read only, for the person who asked and for the group.
+drop policy if exists req_select on public.group_requests;
+create policy req_select on public.group_requests for select to authenticated
+  using (owner_id = auth.uid() or public.can_access_group(group_id));
+
 -- ---------- invite RPCs ----------
 -- preview_group: lets a fresh user see the group name and the unclaimed contacts ("which one are you?")
 -- before joining. Knowing the (unguessable, 16 hex chars) invite code is the credential.
@@ -373,7 +412,8 @@ begin
 end $$;
 
 -- join_group: adds the caller to the group. p_person_id is either an unclaimed contact of that group
--- (claim: "I am Bob") or the caller's own local person id (new row is created). Returns group id.
+-- (claim: "I am Bob") or the caller's own local person id (new row is created). Returns the group id, or
+-- null when the caller was removed from the group before: then a request waits for the members.
 create or replace function public.join_group(p_code text, p_person_id text, p_display_name text default null)
 returns text language plpgsql security definer set search_path = public as $$
 declare
@@ -385,6 +425,16 @@ begin
   if uid is null then raise exception 'not signed in'; end if;
   select * into g from public.groups where invite_code = upper(trim(p_code)) and deleted_at is null;
   if not found then raise exception 'invalid invite code'; end if;
+
+  -- Removed people are not added back by the old invite: the group is asked first.
+  if public.was_removed(g.id) then
+    insert into public.group_requests (id, group_id, owner_id, person_id, kind)
+    select gen_random_uuid()::text, g.id, uid, gm.person_id, 'join' from public.group_members gm
+      join public.people mine on mine.id = gm.person_id
+      where gm.group_id = g.id and mine.user_id = uid limit 1
+    on conflict do nothing;
+    return null;
+  end if;
 
   select * into p from public.people where id = p_person_id;
   if found then
@@ -412,5 +462,114 @@ begin
   return g.id;
 end $$;
 
-revoke all on function public.preview_group(text), public.join_group(text, text, text) from public, anon;
-grant execute on function public.preview_group(text), public.join_group(text, text, text) to authenticated;
+-- ---------- removed members ----------
+-- offer_entry: a removed member's phone hands over an expense or payment it could not upload. A new one
+-- waits for the group ('pending'). A change to one the group already has is not taken over; it is noted
+-- as refused, and the group's version comes back (when the caller may know it) to replace the local one.
+-- 'same': the group's version is not older. 'gone': made and deleted before the group ever saw it.
+create or replace function public.offer_entry(p_group text, p_kind text, p_entry jsonb, p_parts jsonb default '[]')
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_id text := p_entry->>'id';
+  v_person text;
+  v_removed_at timestamptz;
+  v_row jsonb;
+  v_group text;
+  v_known boolean;
+begin
+  if auth.uid() is null or not public.was_removed(p_group) then raise exception 'not a removed member'; end if;
+  if v_id is null or p_kind not in ('expense', 'settlement') then raise exception 'bad entry'; end if;
+  select gm.person_id, gm.updated_at into v_person, v_removed_at from public.group_members gm
+    join public.people p on p.id = gm.person_id
+    where gm.group_id = p_group and p.user_id = auth.uid() limit 1;
+
+  if p_kind = 'expense' then
+    select to_jsonb(e), e.group_id, public.can_access_expense(e.id) or e.updated_at <= v_removed_at
+      into v_row, v_group, v_known from public.expenses e where e.id = v_id;
+  else
+    select to_jsonb(s), s.group_id, public.can_access_settlement(s.id) or s.updated_at <= v_removed_at
+      into v_row, v_group, v_known from public.settlements s where s.id = v_id;
+  end if;
+
+  if v_row is null and p_entry->>'deleted_at' is not null then return jsonb_build_object('status', 'gone'); end if;
+  if v_row is null then
+    insert into public.group_requests (id, group_id, owner_id, person_id, kind, entry, parts)
+    values (v_id, p_group, auth.uid(), v_person, p_kind, p_entry, p_parts) on conflict (id) do nothing;
+    return jsonb_build_object('status', 'pending');
+  end if;
+  if v_group is distinct from p_group then raise exception 'bad entry'; end if;
+  if (p_entry->>'client_updated_at')::bigint <= (v_row->>'client_updated_at')::bigint then
+    return jsonb_build_object('status', 'same');
+  end if;
+  -- An entry the group accepted a moment ago is not a change.
+  if not exists (select 1 from public.group_requests where id = v_id and owner_id = auth.uid()) then
+    insert into public.group_requests (id, group_id, owner_id, person_id, kind, entry, status)
+    values (v_id || ':' || (p_entry->>'client_updated_at'), p_group, auth.uid(), v_person, 'change', p_entry, 'refused')
+    on conflict (id) do nothing;
+  end if;
+  if not v_known then return jsonb_build_object('status', 'exists'); end if;
+  return jsonb_build_object('status', 'exists', 'entry', v_row,
+    'parts', coalesce((select jsonb_agg(to_jsonb(ep)) from public.expense_participants ep
+                       where p_kind = 'expense' and ep.expense_id = v_id), '[]'::jsonb));
+end $$;
+
+-- answer_request: any member says yes or no; the first answer counts. Returns the status it now has.
+create or replace function public.answer_request(p_id text, p_accept boolean)
+returns text language plpgsql security definer set search_path = public as $$
+declare
+  r public.group_requests;
+  e public.expenses;
+  s public.settlements;
+  nowms bigint := (extract(epoch from clock_timestamp()) * 1000)::bigint;
+  v_shares bigint; v_paid bigint; v_low bigint;
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  select * into r from public.group_requests where id = p_id for update;
+  if not found or not public.can_access_group(r.group_id)
+     or exists (select 1 from public.groups g where g.id = r.group_id and g.deleted_at is not null) then raise exception 'no such request'; end if;
+  if r.status <> 'pending' then return r.status; end if;
+
+  if p_accept and r.kind = 'join' then
+    update public.group_members set deleted_at = null, client_updated_at = greatest(nowms, client_updated_at + 1)
+      where group_id = r.group_id and person_id = r.person_id;
+
+  elsif p_accept and r.kind = 'expense' then
+    e := jsonb_populate_record(null::public.expenses, r.entry);
+    select sum(x.share_amount), sum(coalesce(x.paid_amount, 0)), min(least(x.share_amount, coalesce(x.paid_amount, 0)))
+      into v_shares, v_paid, v_low from jsonb_populate_recordset(null::public.expense_participants, r.parts) x;
+    if e.amount is null or e.amount <= 0 or v_shares is distinct from e.amount
+       or v_low < 0 or v_paid not in (0, e.amount) then
+      raise exception 'bad entry';
+    end if;
+    insert into public.expenses (id, owner_id, group_id, payer_person_id, description, amount, split_type, category,
+                                 date_millis, note, created_at, client_updated_at)
+    values (r.id, auth.uid(), r.group_id, e.payer_person_id, e.description, e.amount, e.split_type, e.category,
+            e.date_millis, e.note, e.created_at, greatest(nowms, e.client_updated_at + 1));
+    insert into public.expense_participants (id, owner_id, expense_id, person_id, share_amount, percentage, paid_amount,
+                                             split_input, created_at, client_updated_at)
+    select x.id, auth.uid(), r.id, x.person_id, x.share_amount, x.percentage, coalesce(x.paid_amount, 0),
+           x.split_input, nowms, greatest(nowms, x.client_updated_at + 1)
+      from jsonb_populate_recordset(null::public.expense_participants, r.parts) x;
+    insert into public.expense_history (id, owner_id, expense_id, person_id, action, summary, created_at, client_updated_at)
+    select gen_random_uuid()::text, auth.uid(), r.id, me.id, 'accepted', 'Added by ' || p.display_name, nowms, nowms
+      from public.people p, (select id from public.people where id in (select public.my_person_ids()) limit 1) me
+      where p.id = r.person_id;
+
+  elsif p_accept and r.kind = 'settlement' then
+    s := jsonb_populate_record(null::public.settlements, r.entry);
+    if s.amount is null or s.amount <= 0 or s.from_person_id = s.to_person_id then raise exception 'bad entry'; end if;
+    insert into public.settlements (id, owner_id, group_id, from_person_id, to_person_id, amount, payment_method, note,
+                                    date_millis, created_at, client_updated_at)
+    values (r.id, auth.uid(), r.group_id, s.from_person_id, s.to_person_id, s.amount, s.payment_method, s.note,
+            s.date_millis, s.created_at, greatest(nowms, s.client_updated_at + 1));
+  end if;
+
+  update public.group_requests set status = case when p_accept then 'added' else 'refused' end, answered_by = auth.uid()
+    where id = p_id;
+  return case when p_accept then 'added' else 'refused' end;
+end $$;
+
+revoke all on function public.preview_group(text), public.join_group(text, text, text),
+  public.offer_entry(text, text, jsonb, jsonb), public.answer_request(text, boolean) from public, anon;
+grant execute on function public.preview_group(text), public.join_group(text, text, text),
+  public.offer_entry(text, text, jsonb, jsonb), public.answer_request(text, boolean) to authenticated;

@@ -131,6 +131,107 @@ select allowed('A removes C', 'group_members',
   '{"group_id":"g2","person_id":"pcc","created_at":1,"client_updated_at":99999999999999,"deleted_at":99999999999999}');
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
 select expect('C no longer reads the group', $q$select count(*) from public.groups where id = 'g2'$q$, 0);
+
+\echo 'someone removed from a group finds out, and comes back only when the group says yes'
+select expect('C sees her own removal', $q$select count(*) from public.group_members where group_id = 'g2' and deleted_at is not null$q$, 1);
+select expect('and nobody else in the group', $q$select count(*) from public.group_members where group_id = 'g2'$q$, 1);
+select denied('C puts herself back', 'group_members',
+  '{"group_id":"g2","person_id":"pcc","created_at":1,"client_updated_at":999999999999999}');
+select public.join_group('EEEEFFFFGGGGHHHH', 'pcc') is null as asked \gset
 select public.join_group('EEEEFFFFGGGGHHHH', 'pcc') \g /dev/null
-select expect('C is back in after joining again', $q$select count(*) from public.groups where id = 'g2'$q$, 1);
+-- A second person row of the same account changes nothing.
+select allowed('C makes a new person of herself', 'people',
+  '{"id":"pc2","user_id":"00000000-0000-0000-0000-00000000000c","display_name":"C2","avatar_color_hex":"#10B981","created_at":1,"client_updated_at":1}');
+select public.join_group('EEEEFFFFGGGGHHHH', 'pc2') \g /dev/null
+select expect('the old invite only asks', $q$select count(*) from public.groups where id = 'g2'$q$, 0);
+select expect('one request, however often she tries', 'select count(*) from public.group_requests', 1);
+select id as req from public.group_requests \gset
+do $$ begin
+  perform public.answer_request((select id from public.group_requests), true);
+  raise exception 'FAIL: C must not answer her own request';
+exception when raise_exception then
+  if sqlerrm <> 'no such request' then raise; end if;
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select expect('B, in another group, sees no request', 'select count(*) from public.group_requests', 0);
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select expect('A lets her in', format($q$select (public.answer_request(%L, true) = 'added')::int$q$, :'req'), 1);
+select expect('a later no changes nothing', format($q$select (public.answer_request(%L, false) = 'added')::int$q$, :'req'), 1);
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+select expect('C is back in', $q$select count(*) from public.groups where id = 'g2'$q$, 1);
+
+\echo 'entries of a removed member wait for the group'
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select allowed('A adds an expense only she is in', 'expenses', :'exp'::jsonb || '{"id":"e5","group_id":"g2","client_updated_at":1}');
+select allowed('A removes Bob', 'group_members',
+  '{"group_id":"g1","person_id":"pbob","created_at":1,"client_updated_at":99999999999999,"deleted_at":99999999999999}');
+select allowed('A adds an expense after that', 'expenses', :'exp'::jsonb || '{"id":"e6","description":"Secret"}');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select expect('Bob does not see it', $q$select count(*) from public.expenses where id = 'e6'$q$, 0);
+select denied('Bob uploads his expense', 'expenses', :'exp'::jsonb || '{"id":"b1","payer_person_id":"pbob"}');
+\set offer '{"id":"b1","group_id":"g1","payer_person_id":"pbob","description":"Tea","amount":300,"split_type":"EQUAL","category":"Food","date_millis":1,"created_at":1,"client_updated_at":5}'
+\set shares '[{"id":"bx1","expense_id":"e1","person_id":"pbob","share_amount":150,"paid_amount":300,"created_at":1,"client_updated_at":5},{"id":"bx2","expense_id":"b1","person_id":"pa","share_amount":150,"paid_amount":0,"created_at":1,"client_updated_at":5}]'
+select expect('his phone offers it, twice', format($q$select count(*) from (values (1),(2)) v, lateral (select public.offer_entry('g1', 'expense', %L, %L)->>'status' = 'pending' as ok) o where ok$q$, :'offer', :'shares'), 2);
+select expect('and one with wrong shares', format($q$select (public.offer_entry('g1', 'expense', %L, '[]')->>'status' = 'pending')::int$q$, :'offer'::jsonb || '{"id":"b2"}'), 1);
+select expect('and a payment', $q$select (public.offer_entry('g1', 'settlement', '{"id":"b3","from_person_id":"pbob","to_person_id":"pa","amount":50,"payment_method":"Cash","date_millis":1,"created_at":1,"client_updated_at":5}')->>'status' = 'pending')::int$q$, 1);
+select expect('a change to an old expense gives the group''s version back', format($q$select (public.offer_entry('g1', 'expense', %L)->'entry'->>'amount')::int$q$, :'exp'::jsonb || '{"amount":1,"client_updated_at":999}'), 12000);
+select expect('but not of one he may not know', format($q$select (public.offer_entry('g1', 'expense', %L)->'entry' is null)::int$q$, :'exp'::jsonb || '{"id":"e6","client_updated_at":999}'), 1);
+select expect('an old copy he sends again is no change', format($q$select (public.offer_entry('g1', 'expense', %L)->>'status' = 'same')::int$q$, :'exp'), 1);
+select expect('one he made and deleted himself is dropped', $q$select (public.offer_entry('g1', 'expense', '{"id":"b9","deleted_at":5}')->>'status' = 'gone')::int$q$, 1);
+do $$ begin
+  perform public.offer_entry('g1', 'expense', '{"id":"e5"}');
+  raise exception 'FAIL: an entry of another group must be refused';
+exception when raise_exception then
+  if sqlerrm <> 'bad entry' then raise; end if;
+end $$;
+do $$ begin
+  insert into public.group_requests (id, group_id, owner_id, person_id, kind)
+    values ('z', 'g1', '00000000-0000-0000-0000-00000000000b', 'pbob', 'join');
+  raise exception 'FAIL: requests are written by the functions only';
+exception when insufficient_privilege then null;
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+do $$ begin
+  perform public.offer_entry('g1', 'expense', '{"id":"c1"}');
+  raise exception 'FAIL: a stranger must not offer anything';
+exception when raise_exception then
+  if sqlerrm <> 'not a removed member' then raise; end if;
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select expect('A sees three entries to decide', $q$select count(*) from public.group_requests where group_id = 'g1' and status = 'pending'$q$, 3);
+select expect('A accepts the tea', $q$select (public.answer_request('b1', true) = 'added')::int$q$, 1);
+select expect('and the payment', $q$select (public.answer_request('b3', true) = 'added')::int$q$, 1);
+do $$ begin
+  perform public.answer_request('b2', true);
+  raise exception 'FAIL: shares that do not add up must be refused';
+exception when raise_exception then
+  if sqlerrm <> 'bad entry' then raise; end if;
+end $$;
+select expect('and says no to the broken one', $q$select (public.answer_request('b2', false) = 'refused')::int$q$, 1);
+select expect('accepting twice adds it once', $q$select (public.answer_request('b1', true) = 'added')::int + (select count(*) from public.expenses where id = 'b1')::int$q$, 2);
+select expect('with its shares, tied to this expense only', $q$select sum(share_amount) from public.expense_participants where expense_id = 'b1'$q$, 300);
+select expect('the payment is there', $q$select amount from public.settlements where id = 'b3'$q$, 50);
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select expect('Bob sees the accepted expense he is in', $q$select count(*) from public.expenses where id = 'b1'$q$, 1);
+select expect('Bob sees what became of all five', 'select count(*) from public.group_requests', 5);
+
+\echo 'deleting a group reaches the members, not someone removed before'
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select allowed('A deletes the second group', 'groups', :'grp'::jsonb || '{"id":"g2","invite_code":"EEEEFFFFGGGGHHHH","client_updated_at":999999999999999,"deleted_at":999999999999999}');
+select allowed('and its members', 'group_members',
+  '{"group_id":"g2","person_id":"pcc","created_at":1,"client_updated_at":999999999999999,"deleted_at":999999999999999}');
+select allowed('and its expense', 'expenses', :'exp'::jsonb || '{"id":"e5","group_id":"g2","client_updated_at":999999999999999,"deleted_at":999999999999999}');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+select expect('C hears about the group', $q$select count(*) from public.groups where id = 'g2' and deleted_at is not null$q$, 1);
+select expect('and about the expense', $q$select count(*) from public.expenses where id = 'e5' and deleted_at is not null$q$, 1);
+
+\echo 'a creator who was removed is out too'
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select allowed('B makes a group', 'groups', :'grp'::jsonb || '{"id":"g3","invite_code":"JJJJKKKKLLLLMMMM"}');
+select allowed('B adds himself', 'group_members', '{"group_id":"g3","person_id":"pbob","created_at":1,"client_updated_at":1}');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select public.join_group('JJJJKKKKLLLLMMMM', 'pa') \g /dev/null
+select allowed('A removes B', 'group_members', '{"group_id":"g3","person_id":"pbob","created_at":1,"client_updated_at":9,"deleted_at":9}');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select denied('B adds an expense to it', 'expenses', :'exp'::jsonb || '{"id":"e7","group_id":"g3"}');
 \echo 'all database rule checks passed'

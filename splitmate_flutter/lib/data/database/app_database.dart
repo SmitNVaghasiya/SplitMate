@@ -314,6 +314,33 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
+  /// Groups still on this phone that I was removed from: my membership ended, the group did not.
+  Stream<Set<String>> watchGroupsIWasRemovedFrom() => customSelect(
+        'SELECT DISTINCT gm.group_id AS id FROM group_members gm '
+        'JOIN people p ON p.id = gm.person_id JOIN "groups" g ON g.id = gm.group_id '
+        'WHERE p.is_current_user = 1 AND gm.deleted_at IS NOT NULL AND g.deleted_at IS NULL '
+        'AND NOT EXISTS (SELECT 1 FROM group_members x JOIN people q ON q.id = x.person_id '
+        'WHERE x.group_id = gm.group_id AND q.is_current_user = 1 AND x.deleted_at IS NULL)',
+        readsFrom: {groupMembers, people, groups},
+      ).watch().map((rows) => {for (final r in rows) r.read<String>('id')});
+
+  /// Erases a group and everything in it from this phone only: no tombstones, so nothing is
+  /// uploaded, and it comes back whole if I join again.
+  Future<void> forgetGroup(String groupId) => transaction(() async {
+        final ids = await (select(expenses)..where((t) => t.groupId.equals(groupId))).map((e) => e.id).get();
+        await forgetExpenses(ids);
+        await (delete(settlements)..where((t) => t.groupId.equals(groupId))).go();
+        await (delete(groupMembers)..where((t) => t.groupId.equals(groupId))).go();
+        await (delete(groups)..where((t) => t.id.equals(groupId))).go();
+      });
+
+  Future<void> forgetExpenses(List<String> ids) => transaction(() async {
+        await (delete(expenseParticipants)..where((t) => t.expenseId.isIn(ids))).go();
+        await (delete(expenseComments)..where((t) => t.expenseId.isIn(ids))).go();
+        await (delete(expenseHistory)..where((t) => t.expenseId.isIn(ids))).go();
+        await (delete(expenses)..where((t) => t.id.isIn(ids))).go();
+      });
+
   // Group members queries
   Stream<List<PeopleRow>> watchMembersForGroup(String groupId) {
     final query = select(people).join([

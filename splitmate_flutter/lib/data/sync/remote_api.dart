@@ -67,8 +67,20 @@ abstract class RemoteApi {
   Future<void> setProfilePerson(String personId);
   Future<InvitePreview> previewGroup(String code);
 
-  /// Joins (or claims [personId] in) the group; returns the group id.
-  Future<String> joinGroup(String code, String personId, String? displayName);
+  /// Joins (or claims [personId] in) the group; returns the group id. Null: I was
+  /// removed from it before, so the members are asked first.
+  Future<String?> joinGroup(String code, String personId, String? displayName);
+
+  /// Requests to groups I'm in that wait for an answer, and all of my own.
+  Future<List<Map<String, dynamic>>> groupRequests();
+
+  /// Hands an [entry] over to a group I was removed from ([kind]: expense or
+  /// settlement). Answers a status, and the group's version of an entry it already has.
+  Future<Map<String, dynamic>> offerEntry(
+      String groupId, String kind, Map<String, dynamic> entry, List<Map<String, dynamic>> parts);
+
+  /// Yes or no to a request. Returns the status it has now: the first answer counts.
+  Future<String> answerRequest(String id, {required bool accept});
 }
 
 class SupabaseRemoteApi implements RemoteApi {
@@ -190,14 +202,42 @@ class SupabaseRemoteApi implements RemoteApi {
   }
 
   @override
-  Future<String> joinGroup(String code, String personId, String? displayName) {
+  Future<String?> joinGroup(String code, String personId, String? displayName) {
     return _guard(() async {
       final res = await _client.rpc('join_group', params: {
         'p_code': code,
         'p_person_id': personId,
         'p_display_name': displayName,
       });
-      return res as String;
+      return res as String?;
     });
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> groupRequests() {
+    return _guard(() async {
+      final rows = await _client
+          .from('group_requests')
+          .select()
+          .or('status.eq.pending,owner_id.eq.$userId')
+          .order('created_at', ascending: true);
+      return [for (final r in rows) Map<String, dynamic>.from(r)];
+    });
+  }
+
+  @override
+  Future<Map<String, dynamic>> offerEntry(
+      String groupId, String kind, Map<String, dynamic> entry, List<Map<String, dynamic>> parts) {
+    return _guard(() async {
+      final res = await _client.rpc('offer_entry',
+          params: {'p_group': groupId, 'p_kind': kind, 'p_entry': entry, 'p_parts': parts});
+      return Map<String, dynamic>.from(res as Map);
+    });
+  }
+
+  @override
+  Future<String> answerRequest(String id, {required bool accept}) {
+    return _guard(() async =>
+        await _client.rpc('answer_request', params: {'p_id': id, 'p_accept': accept}) as String);
   }
 }

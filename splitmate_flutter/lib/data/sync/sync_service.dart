@@ -7,6 +7,7 @@
 // tombstones (deletedAt). Pushes are idempotent, so every cursor can safely lag.
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
@@ -14,6 +15,7 @@ import 'package:rxdart/rxdart.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../domain/group_request.dart';
 import '../database/app_database.dart';
 import 'remote_api.dart';
 import 'sync_mappers.dart';
@@ -52,6 +54,8 @@ const sampleMarkerKey = 'sample_data_marker';
 const _uidKey = 'sync_uid';
 const _lastAtKey = 'sync_last_at';
 const _profilePersonKey = 'sync_profile_person';
+const _refusedKey = 'sync_refused';
+const _requestsKey = 'sync_requests';
 String _pushedKey(String table) => 'sync_pushed_$table';
 String _pullKey(String table) => 'sync_pull_$table';
 
@@ -97,6 +101,7 @@ class SyncService {
       SyncPhase.idle,
       lastSyncedAt: last == null ? null : DateTime.fromMillisecondsSinceEpoch(last),
     ));
+    _requests = BehaviorSubject.seeded(_readRequests());
   }
 
   final AppDatabase _db;
@@ -113,6 +118,11 @@ class SyncService {
   bool _again = false;
   bool _applying = false;
   bool _disposed = false;
+
+  late final BehaviorSubject<List<GroupRequest>> _requests;
+
+  /// As of the last sync; kept on the phone, so they also show offline.
+  Stream<List<GroupRequest>> get requestsStream => _requests.stream;
 
   Stream<SyncStatus> get statusStream => _status.stream;
   SyncStatus get status => _status.value;
@@ -136,6 +146,7 @@ class SyncService {
     _debounceTimer?.cancel();
     _updates?.cancel();
     _status.close();
+    _requests.close();
   }
 
   /// Push then pull. Concurrent calls share one run; a call made while running
@@ -168,7 +179,7 @@ class SyncService {
         final at = _clock();
         await _prefs.setInt(_lastAtKey, at.millisecondsSinceEpoch);
         _emit(SyncStatus(SyncPhase.idle,
-            message: _refusedRows == 0 ? null : 'Some changes to a group you are no longer in were not uploaded.',
+            message: _refused.isEmpty ? null : "Some changes couldn't be uploaded. They are saved on this phone.",
             lastSyncedAt: at));
         return;
       } on _NeedsErase catch (e) {
@@ -203,11 +214,7 @@ class SyncService {
     }
   }
 
-  /// Rows the server did not accept in the current run.
-  int _refusedRows = 0;
-
   Future<void> _once() async {
-    _refusedRows = 0;
     final uid = _api.userId;
     if (uid == null) throw const RemoteException(RemoteFailure.auth, 'signed out');
     await _prepareAccount(uid);
@@ -217,6 +224,8 @@ class SyncService {
       if (spec.name == 'people') await _linkProfile(uid);
     }
     await _pullAll(uid);
+    await _settleRefused(uid);
+    await _fetchRequests();
   }
 
   /// A pull only asks for rows changed since the last one, but old rows can become
@@ -352,18 +361,128 @@ class SyncService {
         await _api.upsert(spec.name, remote);
       } on RemoteException catch (e) {
         if (e.kind != RemoteFailure.refused) rethrow;
-        // One refused row refuses the whole batch: send them one by one and leave
-        // the refused ones on this phone. "Full resync" tries them again.
+        // One refused row refuses the whole batch: send them one by one. A refused
+        // expense or payment is remembered for _settleRefused; the rest depends on
+        // those, or is an old copy of something the server has.
         for (final row in remote) {
           try {
             await _api.upsert(spec.name, [row]);
           } on RemoteException catch (e) {
             if (e.kind != RemoteFailure.refused) rethrow;
-            _refusedRows++;
+            if (_offered.containsKey(spec.name)) await _setRefused({..._refused, '${spec.name}|${row['id']}'});
           }
         }
       }
       await _prefs.setInt(_pushedKey(spec.name), batch.last.read<int>('updated_at'));
+    }
+  }
+
+  // ---- removed from a group ------------------------------------------------
+
+  /// Tables whose refused rows are kept track of, with their kind for offer_entry.
+  static const _offered = {'expenses': 'expense', 'settlements': 'settlement'};
+
+  /// Refused rows, as "table|id".
+  Set<String> get _refused => {
+        for (final v in jsonDecode(_prefs.getString(_refusedKey) ?? '[]') as List) v as String,
+      };
+  Future<void> _setRefused(Set<String> v) => _prefs.setString(_refusedKey, jsonEncode([...v]));
+
+  /// The server refuses what I add to a group I was removed from. Those entries go to
+  /// the group as requests, and leave this phone until someone there accepts them.
+  Future<void> _settleRefused(String uid) async {
+    if (_refused.isEmpty) return;
+    final removedFrom = await _db.watchGroupsIWasRemovedFrom().first;
+    for (final ref in _refused) {
+      final [table, id] = ref.split('|');
+      final spec = syncTables.firstWhere((s) => s.name == table);
+      final row = await _db
+          .customSelect('SELECT * FROM $table WHERE id = ?', variables: [Variable.withString(id)])
+          .getSingleOrNull();
+      final groupId = row?.data['group_id'] as String?;
+      final entry = row == null ? null : toRemote(spec, row.data, myUid: uid);
+      final parts = [
+        if (table == 'expenses')
+          for (final p in await _db.getLiveParticipants(id))
+            toRemote(_parts, (await _db.customSelect('SELECT * FROM expense_participants WHERE id = ?',
+                    variables: [Variable.withString(p.id)]).getSingle())
+                .data),
+      ];
+      try {
+        if (removedFrom.contains(groupId)) {
+          final answer = await _api.offerEntry(groupId!, _offered[table]!, entry!, parts);
+          if (answer['status'] != 'same') await _replaceLocal(spec, id, answer);
+        } else if (entry != null && await _isLiveGroup(groupId)) {
+          // Refused for a reason that may have passed, like being back in the group.
+          await _api.upsert(table, [entry]);
+          if (parts.isNotEmpty) await _api.upsert(_parts.name, parts);
+        }
+      } on RemoteException catch (e) {
+        if (e.retryable || e.kind == RemoteFailure.auth) rethrow;
+        continue; // stays on the phone, tried again with the next sync
+      }
+      await _setRefused(_refused.difference({ref}));
+    }
+  }
+
+  static final _parts = syncTables.firstWhere((s) => s.name == 'expense_participants');
+
+  Future<bool> _isLiveGroup(String? id) async =>
+      id == null || await _db.watchGroupById(id).first != null;
+
+  /// Swaps the local entry for the group's version, or takes it off this phone.
+  Future<void> _replaceLocal(SyncTableSpec spec, String id, Map<String, dynamic> answer) async {
+    Future<void> insert(SyncTableSpec s, Object? row) => _db.customStatement(
+          'INSERT OR REPLACE INTO ${s.sql} (${s.columns.join(', ')}) VALUES (${List.filled(s.columns.length, '?').join(', ')})',
+          fromRemote(s, Map<String, dynamic>.from(row! as Map)),
+        );
+    _applying = true;
+    try {
+      await _db.transaction(() async {
+        final theirs = answer['entry'];
+        if (spec.name == 'settlements') {
+          await _db.customStatement('DELETE FROM settlements WHERE id = ?', [id]);
+        } else if (theirs == null) {
+          await _db.forgetExpenses([id]);
+        } else {
+          await _db.customStatement('DELETE FROM expense_participants WHERE expense_id = ?', [id]);
+        }
+        if (theirs == null) return;
+        await insert(spec, theirs);
+        for (final p in answer['parts'] as List? ?? const []) {
+          await insert(_parts, p);
+        }
+      });
+      _db.notifyUpdates({TableUpdate(spec.name), TableUpdate(_parts.name)});
+    } finally {
+      await Future<void>.delayed(Duration.zero);
+      _applying = false;
+    }
+  }
+
+  List<GroupRequest> _readRequests() => [
+        for (final r in jsonDecode(_prefs.getString(_requestsKey) ?? '[]') as List)
+          GroupRequest.fromRemote(Map<String, dynamic>.from(r as Map), myUid: _api.userId),
+      ];
+
+  Future<void> _fetchRequests() async {
+    try {
+      await _prefs.setString(_requestsKey, jsonEncode(await _api.groupRequests()));
+    } on RemoteException catch (e) {
+      if (e.retryable || e.kind == RemoteFailure.auth) rethrow;
+      return; // a server that has not run the newest schema.sql yet
+    }
+    if (!_disposed) _requests.add(_readRequests());
+  }
+
+  /// Answers requests of removed people ([answers]: id -> yes or no), then syncs.
+  Future<void> answerRequests(Map<String, bool> answers) async {
+    try {
+      for (final MapEntry(key: id, value: accept) in answers.entries) {
+        await _api.answerRequest(id, accept: accept);
+      }
+    } finally {
+      await syncNow();
     }
   }
 
@@ -464,6 +583,8 @@ class SyncService {
     }
     await _clearPullCursors();
     await _prefs.remove(_profilePersonKey);
+    await _prefs.remove(_requestsKey);
+    if (!_disposed) _requests.add(const []);
   }
 
   /// Account tile "Full resync": push everything again, pull everything again.
@@ -482,6 +603,7 @@ class SyncService {
     await _db.clearDatabase();
     await _clearCursors();
     await _prefs.remove(_uidKey);
+    await _prefs.remove(_refusedKey);
     await _prefs.remove(sampleMarkerKey);
     await syncNow();
   }
@@ -496,8 +618,9 @@ class SyncService {
 
   /// Joins the group behind [code]. With [claimPersonId] the caller becomes that
   /// existing contact (only valid when [canClaimContact]); otherwise the caller's
-  /// own person is added. Returns the group id once it is pulled onto this phone.
-  Future<String> joinGroup(String code, {String? claimPersonId}) async {
+  /// own person is added. Returns the group id once it is pulled onto this phone, or
+  /// null when I was removed from the group before: then its members are asked first.
+  Future<String?> joinGroup(String code, {String? claimPersonId}) async {
     // The account (own person, profile link) must exist before the RPC.
     if (_prefs.getString(_uidKey) != _api.userId) {
       await syncNow();
@@ -507,9 +630,10 @@ class SyncService {
     }
     final me = await _db.getCurrentUserOnce();
     if (me == null) throw const RemoteException(RemoteFailure.other, 'no local person');
-    final String groupId;
+    final String? groupId;
     if (claimPersonId != null && claimPersonId != me.id) {
       groupId = await _api.joinGroup(code, claimPersonId, null);
+      if (groupId == null) return null;
       await _api.setProfilePerson(claimPersonId);
       await _prefs.setString(_profilePersonKey, claimPersonId);
       // The old empty "You" is replaced by the claimed contact (tombstone, pushed next).
@@ -517,6 +641,7 @@ class SyncService {
       await _db.customStatement('UPDATE people SET is_current_user = 0 WHERE id = ?', [me.id]);
     } else {
       groupId = await _api.joinGroup(code, me.id, me.displayName);
+      if (groupId == null) return null;
     }
     await _running; // a pull still going would write its cursor back
     await _clearPullCursors(); // also covers joining again a group this phone still has
