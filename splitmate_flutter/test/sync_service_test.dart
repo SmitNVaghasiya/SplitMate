@@ -13,6 +13,7 @@ import 'package:splitmate_flutter/data/sync/sync_mappers.dart';
 import 'package:splitmate_flutter/data/sync/sync_service.dart';
 import 'package:splitmate_flutter/domain/group_invite.dart';
 import 'package:splitmate_flutter/domain/group_request.dart';
+import 'package:splitmate_flutter/ui/format.dart';
 import 'package:splitmate_flutter/providers/auth_providers.dart';
 import 'package:uuid/uuid.dart';
 
@@ -119,6 +120,9 @@ class FakeRemoteApi implements RemoteApi {
   int upsertCalls = 0;
   final uploaded = <String>[]; // table of each upsert call
 
+  /// Table that cannot be uploaded: no connection.
+  String? failOn;
+
   /// Table whose next pull fails once.
   String? failPull;
 
@@ -135,6 +139,7 @@ class FakeRemoteApi implements RemoteApi {
   @override
   Future<void> upsert(String table, List<Map<String, dynamic>> rows) async {
     _maybeFail();
+    if (table == failOn) throw const RemoteException(RemoteFailure.network);
     upsertCalls++;
     uploaded.add(table);
     final t = server.table(table);
@@ -976,6 +981,113 @@ void main() {
 
       final names = (await z.db.watchMembersForGroup(l.group).first).map((p) => p.displayName);
       expect(names, contains('Carol'));
+    });
+  });
+
+  group('settling up and leaving', () {
+    /// Alice and Zed in Trip, both phones in sync; Zed owes Alice 50.
+    Future<(Device, Device, Ledger, String)> zedOwes() async {
+      server.rls = true;
+      final a = device('ua', email: 'alice@example.com');
+      final l = await seedLedger(a.db);
+      await a.service.syncNow();
+      final z = device('uz', email: 'zed@example.com');
+      await z.service.syncNow();
+      await z.service.joinGroup(_code);
+      await a.service.syncNow();
+      final zed = (await z.db.getCurrentUserOnce())!.id;
+      await SplitmateRepository(a.db).saveExpense(
+          groupId: l.group, payerPersonId: l.me, description: 'Tea', amount: 100, splitType: 'EQUAL',
+          category: 'Food', dateMillis: _t0, shares: {l.me: 50, zed: 50});
+      await a.service.syncNow();
+      server.aMinuteLater();
+      await z.service.syncNow();
+      return (a, z, l, zed);
+    }
+
+    Future<void> pay(Device d, Ledger l, String zed, int amount) => SplitmateRepository(d.db)
+        .recordSettlement(groupId: l.group, fromPersonId: zed, toPersonId: l.me, amount: amount);
+
+    Future<void> leave(Device d, Ledger l, String zed) async {
+      await d.prefs.setString(leftGroupsKey, '["${l.group}"]');
+      expect(await SplitmateRepository(d.db).removeMemberIfSettled(l.group, zed), isTrue);
+    }
+
+    test('the others hear about a payment once, the payer does not', () async {
+      final (a, z, l, zed) = await zedOwes();
+      final toldAlice = <List<String>>[], toldZed = <List<String>>[];
+      a.service.paymentsStream.listen(toldAlice.add);
+      z.service.paymentsStream.listen(toldZed.add);
+      await pay(z, l, zed, 20);
+      await z.service.syncNow();
+      await a.service.syncNow();
+      await a.service.syncNow(); // the last rows are pulled again: not news
+      await z.service.syncNow();
+      expect(toldAlice, hasLength(1));
+      expect(toldZed, isEmpty);
+      final news = (await SplitmateRepository(a.db).paymentNews(toldAlice.single)).single;
+      expect(paymentNewsText(news), 'Zed paid you ₹0.20 in Trip.');
+      expect(news.payerDone, isFalse);
+
+      server.aMinuteLater();
+      await pay(z, l, zed, 30);
+      await z.service.syncNow();
+      await a.service.syncNow();
+      final done = (await SplitmateRepository(a.db).paymentNews(toldAlice.last)).single;
+      expect(paymentNewsText(done), 'Zed paid you ₹0.30 in Trip. Zed owes nothing more there.');
+    });
+
+    test('old payments are no news on a new phone or for a new member', () async {
+      final (_, z, l, zed) = await zedOwes();
+      await pay(z, l, zed, 20);
+      await z.service.syncNow();
+      final a2 = device('ua'), c = device('uc', email: 'cat@example.com');
+      await c.service.syncNow();
+      final told = <List<String>>[];
+      a2.service.paymentsStream.listen(told.add);
+      c.service.paymentsStream.listen(told.add);
+      await a2.service.syncNow();
+      await c.service.joinGroup(_code);
+      expect(await a2.db.watchSettlementsForGroup(l.group).first, hasLength(1));
+      expect(await c.db.watchSettlementsForGroup(l.group).first, hasLength(1));
+      expect(told, isEmpty);
+    });
+
+    test('settle up and leave without internet: the payment arrives first, as a normal one', () async {
+      final (a, z, l, zed) = await zedOwes();
+      await SplitmateRepository(z.db).saveExpense(
+          groupId: l.group, payerPersonId: zed, description: 'Cake', amount: 100, splitType: 'EQUAL',
+          category: 'Food', dateMillis: _t0, shares: {l.me: 50, zed: 50});
+      await pay(z, l, zed, 20);
+      await SplitmateRepository(z.db)
+          .recordSettlement(groupId: l.group, fromPersonId: l.me, toPersonId: zed, amount: 20);
+      await leave(z, l, zed);
+      await z.service.syncNow();
+      expect(z.service.status.message, isNull);
+      expect(server.table('group_requests'), isEmpty);
+      await a.service.syncNow();
+      final detail = (await SplitmateRepository(a.db).getGroupDetailStream(l.group).first)!;
+      expect(detail.members.map((m) => m.id), isNot(contains(zed)));
+      expect(detail.expenses.map((e) => e.description), containsAll(['Tea', 'Cake']));
+      expect(detail.pairwiseDebts.where((d) => d.fromPerson.id == zed || d.toPerson.id == zed), isEmpty);
+
+      z.api.uploaded.clear();
+      await z.service.fullResync();
+      expect(z.api.uploaded.toSet(), {'people'}, reason: 'left for good: nothing of it is sent again');
+    });
+
+    test('a cut connection while leaving: the next sync finishes it', () async {
+      final (a, z, l, zed) = await zedOwes();
+      await pay(z, l, zed, 50);
+      await leave(z, l, zed);
+      z.api.failOn = 'settlements';
+      await z.service.syncNow();
+      expect(z.service.status.phase, SyncPhase.offline);
+      z.api.failOn = null;
+      await z.service.syncNow();
+      await a.service.syncNow();
+      expect((await a.db.watchMembersForGroup(l.group).first).map((m) => m.id), isNot(contains(zed)));
+      expect(await a.db.watchSettlementsForGroup(l.group).first, hasLength(1));
     });
   });
 

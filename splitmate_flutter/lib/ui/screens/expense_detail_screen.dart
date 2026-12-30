@@ -8,6 +8,7 @@ import '../../domain/clock.dart';
 import '../../domain/comment_models.dart';
 import '../../domain/models.dart';
 import '../../providers/comments_providers.dart';
+import '../../providers/group_request_providers.dart';
 import '../../providers/providers.dart';
 import '../router.dart';
 import '../theme/tokens.dart';
@@ -73,6 +74,8 @@ class _ExpenseDetailScreenState extends ConsumerState<ExpenseDetailScreen> {
   Widget _buildDetail(BuildContext context, Expense expense) {
     final textTheme = Theme.of(context).textTheme;
     final tokens = context.tokens;
+    // In a group I was removed from, everything can only be read.
+    final canChange = !(ref.watch(removedGroupsProvider).value?.contains(expense.groupId) ?? false);
 
     return Scaffold(
       backgroundColor: tokens.bg,
@@ -100,16 +103,18 @@ class _ExpenseDetailScreenState extends ConsumerState<ExpenseDetailScreen> {
                             style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: tokens.text),
                           ),
                         ),
-                        IconButton(
-                          onPressed: () => context.push(Routes.editExpense(expense.id)),
-                          icon: Icon(Icons.edit, color: tokens.brand),
-                          tooltip: 'Edit expense',
-                        ),
-                        IconButton(
-                          onPressed: () => setState(() => _showDeleteDialog = true),
-                          icon: Icon(Icons.delete, color: tokens.danger),
-                          tooltip: 'Delete expense',
-                        ),
+                        if (canChange) ...[
+                          IconButton(
+                            onPressed: () => context.push(Routes.editExpense(expense.id)),
+                            icon: Icon(Icons.edit, color: tokens.brand),
+                            tooltip: 'Edit expense',
+                          ),
+                          IconButton(
+                            onPressed: () => setState(() => _showDeleteDialog = true),
+                            icon: Icon(Icons.delete, color: tokens.danger),
+                            tooltip: 'Delete expense',
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -139,7 +144,7 @@ class _ExpenseDetailScreenState extends ConsumerState<ExpenseDetailScreen> {
                     ],
                   ),
                 ),
-                _CommentInput(expenseId: expense.id),
+                if (canChange) _CommentInput(expenseId: expense.id),
               ],
             ),
             if (_showDeleteDialog) _deleteDialog(context, expense),
@@ -463,6 +468,7 @@ class _HistorySection extends ConsumerWidget {
       'created' => (Icons.add_circle_outline, 'Created'),
       'deleted' => (Icons.delete_outline, 'Deleted'),
       'restored' => (Icons.restore, 'Restored'),
+      'accepted' => (Icons.check_circle_outline, 'Accepted'),
       _ => (Icons.edit_outlined, 'Edited'),
     };
     final who = h.isCurrentUser ? 'you' : h.authorName;

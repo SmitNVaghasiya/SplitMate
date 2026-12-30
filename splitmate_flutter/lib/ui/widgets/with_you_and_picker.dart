@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/contacts_service.dart';
 import '../../domain/models.dart';
+import '../../providers/group_request_providers.dart';
 import '../../providers/providers.dart';
 import '../theme/tokens.dart';
 import 'group_widgets.dart';
@@ -250,7 +251,8 @@ class _WithYouAndPickerState extends ConsumerState<WithYouAndPicker> {
     final allFriends = friendsAsync.value ?? const <FriendBalance>[];
     final query = _controller.text.trim();
 
-    final filteredGroups = allGroups.where((g) => _matches(g.name)).toList();
+    final removedFrom = ref.watch(removedGroupsProvider).value ?? const <String>{};
+    final filteredGroups = allGroups.where((g) => !removedFrom.contains(g.id) && _matches(g.name)).toList();
     final selectedIds = widget.participants.map((p) => p.id).toSet();
     final existingPhones = allFriends
         .map((f) => f.person.phone)

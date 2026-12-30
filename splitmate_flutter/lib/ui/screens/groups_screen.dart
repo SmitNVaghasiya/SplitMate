@@ -11,6 +11,7 @@ import '../../domain/balance_engine.dart';
 import '../../domain/clock.dart';
 import '../../domain/models.dart';
 import '../../providers/getting_started_provider.dart';
+import '../../providers/group_request_providers.dart';
 import '../../providers/providers.dart';
 import '../router.dart';
 import '../theme/tokens.dart';
@@ -43,6 +44,8 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
   @override
   Widget build(BuildContext context) {
     final groupsAsync = ref.watch(groupsProvider);
+    final removedFrom = ref.watch(removedGroupsProvider).value ?? const <String>{};
+    final left = ref.watch(leftGroupsProvider);
     final nonGroupAsync = ref.watch(nonGroupSummaryProvider);
     final text = Theme.of(context).textTheme;
     final tokens = context.tokens;
@@ -205,12 +208,18 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
                         for (final group in active)
                           GroupRow(
                             group: group,
+                            removed: removedFrom.contains(group.id),
+                            left: left.contains(group.id),
+                            requests: ref.watch(groupRequestsProvider(group.id)).length,
                             onTap: () =>
                                 context.push(Routes.groupDetail(group.id)),
                           ),
                         for (final group in settledRecent)
                           GroupRow(
                             group: group,
+                            removed: removedFrom.contains(group.id),
+                            left: left.contains(group.id),
+                            requests: ref.watch(groupRequestsProvider(group.id)).length,
                             onTap: () =>
                                 context.push(Routes.groupDetail(group.id)),
                           ),

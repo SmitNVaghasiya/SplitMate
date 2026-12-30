@@ -164,6 +164,7 @@ class _ServerJoinViewState extends ConsumerState<_ServerJoinView> {
   Future<({InvitePreview preview, bool canClaim})>? _load;
   String? _claimId; // null = join as a new person
   bool _busy = false;
+  bool _asked = false; // I was removed before, so the members decide
   String? _error;
 
   static String _message(Object e, {required String fallback}) {
@@ -191,6 +192,10 @@ class _ServerJoinViewState extends ConsumerState<_ServerJoinView> {
     try {
       final groupId = await ref.read(syncServiceProvider)!.joinGroup(widget.code, claimPersonId: _claimId);
       if (!mounted) return;
+      if (groupId == null) {
+        setState(() => _asked = true);
+        return;
+      }
       context.go(Routes.groupDetail(groupId));
       messenger.showSnackBar(const SnackBar(content: Text('You joined the group')));
     } catch (e) {
@@ -239,6 +244,15 @@ class _ServerJoinViewState extends ConsumerState<_ServerJoinView> {
           );
         }
         final (:preview, :canClaim) = snap.data!;
+        if (_asked) {
+          return EmptyView(
+            icon: Icons.hourglass_empty,
+            title: 'We asked the group',
+            message: "You were in ${preview.name} before, so a member has to let you back in. "
+                "It shows up here once they do.",
+            action: FilledButton(onPressed: () => context.go(Routes.groups), child: const Text('OK')),
+          );
+        }
         final choices = canClaim ? preview.unclaimed : const <({String id, String name})>[];
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),

@@ -1,5 +1,8 @@
 # Idea: sync that cannot get stuck (SM-51)
 
+**Built 2026-12-30** (A38), except point 4. Point 3 changed: the code stays, but someone who was
+removed can only ask to join.
+
 **Problem, and who has it.** One row the server refuses stops the whole sync run, every time, from
 then on. It happens to someone removed from a group. Separately, an expense and its shares are
 uploaded one after the other, so a cut connection leaves them out of step for the others.

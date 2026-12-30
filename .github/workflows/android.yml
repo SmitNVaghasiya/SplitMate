@@ -72,6 +72,14 @@ jobs:
 
       - run: flutter test test/screenshots_test.dart --file-reporter "json:$(cygpath -m "$RUNNER_TEMP")/layout.json"
 
+      # An intended change: look at these, then copy the _testImage files over test/goldens.
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: changed-pictures
+          path: splitmate_flutter/test/failures/
+          retention-days: 3
+
       - name: Test times
         if: always()
         run: python ../.github/test_times.py "$(cygpath -m "$RUNNER_TEMP")/layout.json"

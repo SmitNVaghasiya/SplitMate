@@ -378,7 +378,10 @@ void main() {
     app.shows('₹66.66', 2);
 
     await app.tapTip('Group settings');
-    app.shows('Settle ₹33.33 first to remove', 2);
+    app.shows('Asha owes you ₹33.33');
+    app.shows('Chirag owes you ₹33.33');
+    app.shows('Asha owes you ₹33.33\nChirag owes you ₹33.33');
+    app.shows('Settle up', 2);
     expect(find.byTooltip('Remove Chirag'), findsNothing);
     await app.back();
     for (var i = 0; i < 2; i++) {

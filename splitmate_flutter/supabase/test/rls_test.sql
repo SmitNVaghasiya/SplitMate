@@ -234,4 +234,12 @@ select public.join_group('JJJJKKKKLLLLMMMM', 'pa') \g /dev/null
 select allowed('A removes B', 'group_members', '{"group_id":"g3","person_id":"pbob","created_at":1,"client_updated_at":9,"deleted_at":9}');
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
 select denied('B adds an expense to it', 'expenses', :'exp'::jsonb || '{"id":"e7","group_id":"g3"}');
+
+\echo 'leaving by myself'
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select allowed('A leaves', 'group_members', '{"group_id":"g3","person_id":"pa","created_at":1,"client_updated_at":999999999999999,"deleted_at":999999999999999}');
+select expect('and still sees that he did', $q$select count(*) from public.group_members where group_id = 'g3' and person_id = 'pa' and deleted_at is not null$q$, 1);
+select denied('A adds an expense afterwards', 'expenses', :'exp'::jsonb || '{"id":"e8","group_id":"g3"}');
+select public.join_group('JJJJKKKKLLLLMMMM', 'pa') is null as asked \gset
+select expect('A has to ask to come back', format('select (%L)::boolean::int', :'asked'), 1);
 \echo 'all database rule checks passed'

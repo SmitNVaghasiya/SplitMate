@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
 
+import '../domain/models.dart';
 import 'theme/tokens.dart';
 
 // ponytail: global; main.dart keys the app on currencySymbolProvider so a change rebuilds everything.
@@ -31,6 +32,24 @@ String formatCurrency(int paise) {
 
 /// "₹1,234.50". Sign is dropped: color and wording carry the direction.
 String money(int paise) => '$currencySymbol${formatCurrency(paise.abs())}';
+
+/// "You owe Asha ₹500.00", "Ravi owes you ₹300.00", "Ravi owes Asha ₹300.00".
+String debtText(PairwiseDebt d) {
+  final to = d.toPerson.isCurrentUser ? 'you' : d.toPerson.displayName;
+  return d.fromPerson.isCurrentUser
+      ? 'You owe $to ${money(d.amount)}'
+      : '${d.fromPerson.displayName} owes $to ${money(d.amount)}';
+}
+
+/// "Bob paid you ₹500.00 in Goa. Bob owes nothing more there."
+String paymentNewsText(PaymentNews n) {
+  final p = n.payment;
+  final from = p.fromPerson.isCurrentUser ? 'You' : p.fromPerson.displayName;
+  final to = p.toPerson.isCurrentUser ? 'you' : p.toPerson.displayName;
+  final group = p.groupName;
+  return '$from paid $to ${money(p.amount)}${group == null ? '' : ' in $group'}.'
+      '${n.groupSettled ? ' Everyone in $group is settled up.' : n.payerDone ? ' $from ${from == 'You' ? 'owe' : 'owes'} nothing more there.' : ''}';
+}
 
 /// Typed rupees text → paise, without floating point: "12.5" → 1250,
 /// "12" → 1200, "12." → 1200, ",5" → 50. Extra decimals are cut off (the input

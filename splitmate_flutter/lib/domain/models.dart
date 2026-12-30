@@ -170,6 +170,16 @@ class PairwiseDebt {
   final int amount;
 }
 
+/// A payment someone else recorded, and what it changed in its group.
+class PaymentNews {
+  const PaymentNews(
+      {required this.payment, required this.payerDone, required this.groupSettled});
+
+  final Settlement payment;
+  final bool payerDone; // owes nothing more in the group
+  final bool groupSettled;
+}
+
 class GroupDebtBreakdown {
   const GroupDebtBreakdown({
     required this.groupId,

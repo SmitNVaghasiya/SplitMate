@@ -269,9 +269,12 @@ class _ThumbnailPainter extends CustomPainter {
 // Row bodies (D3, D4).
 // ---------------------------------------------------------------------------
 class GroupRow extends StatelessWidget {
-  const GroupRow({super.key, required this.group, required this.onTap});
+  const GroupRow({super.key, required this.group, required this.onTap, this.removed = false, this.left = false, this.requests = 0});
 
   final Group group;
+  final bool removed; // I am not in it any more
+  final bool left; // because I left
+  final int requests; // waiting for an answer from its members
   final VoidCallback onTap;
 
   @override
@@ -281,6 +284,13 @@ class GroupRow extends StatelessWidget {
       title: group.name,
       netBalance: group.userNetBalance,
       userDebts: group.userDebts,
+      note: removed
+          ? (left ? 'You left this group' : 'You were removed from this group')
+          : requests == 0
+              ? null
+              : requests == 1
+                  ? '1 request waits for an answer'
+                  : '$requests requests wait for an answer',
       onTap: onTap,
     );
   }
@@ -311,8 +321,10 @@ class _ThumbnailRow extends StatelessWidget {
     required this.netBalance,
     required this.userDebts,
     required this.onTap,
+    this.note,
   });
 
+  final String? note;
   final Widget thumbnail;
   final String title;
   final int netBalance;
@@ -362,6 +374,7 @@ class _ThumbnailRow extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(statusLabel, style: text.bodyMedium!.copyWith(color: statusColor)),
+                  if (note != null) Text(note!, style: text.bodySmall!.copyWith(color: tokens.text2)),
                   if (shown.isNotEmpty) ...[
                     const SizedBox(height: 4),
                     for (final debt in shown) _DebtLine(debt: debt),

@@ -53,7 +53,7 @@ This is the single source of truth for what SplitMate has, which version it belo
 | Download-app QR | V2 | QR on Account page that opens Play Store / App Store / website | todo |
 | Comments (on expense) | V2 | Comment thread under Expense Detail, plus edit history (schema v4) | done (pending device test) |
 | Notification settings | V2 | Toggle push notification types | todo |
-| Group settings | V2 | Rename, change icon/type, members, delete group (built). Leave group not built | partial |
+| Group settings | V2 | Rename, change icon/type, members, leave, delete group | done (pending device test) |
 | Recurring expenses | V3 | View/edit/stop recurring series | todo |
 | Export | V3 | Export group or all data (CSV, PDF) | done (pending device test) |
 | Advanced search | V3 | Filter by date, amount, category, person | todo |
@@ -77,7 +77,7 @@ This is the single source of truth for what SplitMate has, which version it belo
 | Group balance and expense history (SW) | History list, tap to open expense | Group Detail | done |
 | Group members view | Horizontal avatar row | Group Detail | done |
 | Add member to existing group | Group settings page | Group Settings | done (pending device test) |
-| Remove member | Blocked while member has a non-zero balance (A17) | Group Settings | done (pending device test) |
+| Remove member | Blocked while member has a non-zero balance (A17); the row says who pays whom. The removed person is told, and what they added offline goes to the group to accept (A38) | Group Settings | done (pending device test) |
 | Edit group (name, type, icon) | Group settings page | Group Settings | done (pending device test) |
 | Delete group | Only when settled; soft delete (A17) | Group Settings | done (pending device test) |
 | Simplify debts toggle (SW) | Per-group switch, recalculates balances | Group Settings; Group Detail shows a "Simplified" chip that opens it | done |
@@ -187,10 +187,11 @@ This is the single source of truth for what SplitMate has, which version it belo
 | Friends | Invite friend via WhatsApp / SMS (SW) | Native share with app link | todo |
 | Groups | Shared groups across phones (SW) | Signed-in QR/link carries the server invite code; joiner picks "which one are you?" (claims an unclaimed contact) or joins as new. Offline keeps the local-copy QR | done (pending 2-account test) |
 | Groups | Group invite link (SW) | Share link in the QR screen works; WhatsApp / SMS invite not built | partial |
-| Groups | Group settings: leave / delete (SW) | Delete built (only when settled, A17). Leave group not built | partial |
+| Groups | Group settings: leave / delete (SW) | Both only when settled (A17, A39) | done (pending device test) |
 | Account | Download-app QR code | Opens Play Store / App Store / website | todo |
 | Expenses | Comments on expenses (SW) | Thread under Expense Detail, plus edit history | done (pending device test) |
-| Notifications | Push notifications (SW) | New expense, settlement, comment | todo |
+| Notifications | Payment someone else recorded | One sentence inside the app when a sync brings it (A40) | done (pending device test) |
+| Notifications | Push notifications (SW) | New expense, settlement, comment, also with the app closed | todo |
 | Reminders | Manual "remind" to a friend (SW) | Friend page shares a short text through the share sheet (WhatsApp, SMS, ...); push reminders not built | partial (pending device test) |
 
 ## V3 features (power)

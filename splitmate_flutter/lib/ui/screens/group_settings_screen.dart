@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../domain/models.dart';
+import '../../providers/group_request_providers.dart';
 import '../../providers/group_settings_providers.dart';
 import '../../providers/providers.dart';
 import '../router.dart';
@@ -129,6 +130,62 @@ class _GroupSettingsScreenState extends ConsumerState<GroupSettingsScreen> {
     }
   }
 
+  Future<void> _settle(PairwiseDebt d) {
+    final owesUser = d.toPerson.isCurrentUser;
+    return context.push(Routes.settleUp(
+      friendId: (owesUser ? d.fromPerson : d.toPerson).id,
+      groupId: widget.groupId,
+      defaultAmount: d.amount,
+      isFriendOwesUser: owesUser,
+    ));
+  }
+
+  Future<void> _leaveGroup(GroupDetailData d) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final debts = [for (final p in d.pairwiseDebts) if (p.fromPerson.isCurrentUser || p.toPerson.isCurrentUser) p];
+    if (debts.isNotEmpty) {
+      final chosen = await showModalBottomSheet<PairwiseDebt>(
+        context: context,
+        isScrollControlled: true,
+        builder: (_) => _SettleFirstSheet(groupName: d.groupName, debts: debts),
+      );
+      if (chosen != null && mounted) await _settle(chosen);
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Leave "${d.groupName}"?'),
+        content: const Text("You can still look at it, but you can't add anything. "
+            'To come back, a member has to let you in.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: ctx.tokens.danger),
+            child: const Text('Leave'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final left = ref.read(leftGroupsProvider.notifier);
+    final before = ref.read(leftGroupsProvider);
+    final me = d.members.firstWhere((m) => m.isCurrentUser).id;
+    var done = false;
+    try {
+      // Noted first: a removal that is not in this list reads as "you were removed".
+      await left.set({...before, widget.groupId});
+      done = await ref.read(repositoryProvider).removeMemberIfSettled(widget.groupId, me);
+      messenger.showSnackBar(SnackBar(
+          content: Text(done ? 'You left ${d.groupName}' : 'You still have a balance. Settle up first.')));
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text("Couldn't leave the group. Try again.")));
+    }
+    if (!done) return left.set(before);
+    if (mounted) context.go(Routes.groups);
+  }
+
   Future<void> _deleteGroup(String name) async {
     final messenger = ScaffoldMessenger.of(context);
     final ok = await showDialog<bool>(
@@ -202,7 +259,6 @@ class _GroupSettingsScreenState extends ConsumerState<GroupSettingsScreen> {
   Widget _buildForm(BuildContext context, GroupDetailData d) {
     final tokens = context.tokens;
     final text = Theme.of(context).textTheme;
-    final balances = openBalancesByPerson(d);
     final settled = d.pairwiseDebts.isEmpty;
     final canSave = !_busy && _nameController.text.trim().isNotEmpty && _dirty(d);
     final nameEmpty = _nameController.text.trim().isEmpty;
@@ -321,11 +377,12 @@ class _GroupSettingsScreenState extends ConsumerState<GroupSettingsScreen> {
               for (final m in d.members)
                 _MemberRow(
                   person: m,
-                  owed: balances[m.id],
+                  debts: openDebtsOf(d, m.id),
+                  onSettle: _settle,
                   onRemove: () => _removeMember(m),
                 ),
               for (final g in d.guests.where((g) => !d.members.any((m) => m.id == g.id)))
-                _MemberRow(person: g, owed: balances[g.id], guest: true),
+                _MemberRow(person: g, debts: openDebtsOf(d, g.id), onSettle: _settle, guest: true),
               InkWell(
                 onTap: () => context.push(Routes.groupAddMember(widget.groupId)),
                 child: ConstrainedBox(
@@ -402,6 +459,22 @@ class _GroupSettingsScreenState extends ConsumerState<GroupSettingsScreen> {
               Text('Danger zone',
                   style: text.titleSmall!.copyWith(color: tokens.danger, fontWeight: FontWeight.w700)),
               const SizedBox(height: 10),
+              if (d.members.length > 1 && d.members.any((m) => m.isCurrentUser)) ...[
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: OutlinedButton.icon(
+                    onPressed: () => _leaveGroup(d),
+                    icon: const Icon(Icons.logout),
+                    label: const Text('Leave group'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: tokens.danger,
+                      side: BorderSide(color: tokens.danger),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
               SizedBox(
                 width: double.infinity,
                 height: 48,
@@ -453,11 +526,51 @@ class _Card extends StatelessWidget {
   }
 }
 
+/// Shown when I want to leave with an open balance; pops with the debt to settle.
+class _SettleFirstSheet extends StatelessWidget {
+  const _SettleFirstSheet({required this.groupName, required this.debts});
+
+  final String groupName;
+  final List<PairwiseDebt> debts;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Settle up before you leave $groupName', style: text.titleMedium),
+            const SizedBox(height: 8),
+            for (final d in debts)
+              Row(
+                children: [
+                  Expanded(child: Text(debtText(d), style: text.bodyLarge)),
+                  const SizedBox(width: 8),
+                  TextButton(
+                    onPressed: () => Navigator.pop(context, d),
+                    style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                    child: const Text('Settle up'),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _MemberRow extends StatelessWidget {
-  const _MemberRow({required this.person, required this.owed, this.onRemove, this.guest = false});
+  const _MemberRow(
+      {required this.person, required this.debts, required this.onSettle, this.onRemove, this.guest = false});
 
   final Person person;
-  final int? owed; // open balance in paise, null when settled
+  final List<PairwiseDebt> debts; // open ones; the person stays in the group until they are paid
+  final ValueChanged<PairwiseDebt> onSettle;
   final VoidCallback? onRemove;
   final bool guest;
 
@@ -465,10 +578,13 @@ class _MemberRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final text = Theme.of(context).textTheme;
-    final blocked = owed != null;
+    final blocked = debts.isNotEmpty;
+    final withMe = person.isCurrentUser
+        ? null
+        : debts.where((d) => d.fromPerson.isCurrentUser || d.toPerson.isCurrentUser).firstOrNull;
     final name = person.isCurrentUser ? 'You' : person.displayName;
     final subtitle = blocked
-        ? 'Settle ${money(owed!)} first to remove'
+        ? debts.map(debtText).join('\n')
         : guest
             ? 'Guest'
             : person.isCurrentUser
@@ -491,13 +607,16 @@ class _MemberRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: text.bodyMedium!.copyWith(color: tokens.text)),
                 if (subtitle != null)
-                  Text(subtitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: text.bodySmall!.copyWith(color: blocked ? tokens.danger : tokens.text2)),
+                  Text(subtitle, style: text.bodySmall!.copyWith(color: tokens.text2)),
               ],
             ),
           ),
+          if (withMe != null)
+            TextButton(
+              onPressed: () => onSettle(withMe),
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              child: const Text('Settle up'),
+            ),
           if (onRemove != null && !person.isCurrentUser && !blocked)
             IconButton(
               tooltip: 'Remove ${person.displayName}',

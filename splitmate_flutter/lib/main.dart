@@ -8,8 +8,10 @@ import 'data/sync/supabase_config.dart';
 import 'data/sync/sync_service.dart' show sampleMarkerKey;
 import 'providers/auth_providers.dart';
 import 'providers/getting_started_provider.dart';
+import 'providers/group_request_providers.dart';
 import 'providers/providers.dart';
 import 'providers/settings_providers.dart';
+import 'ui/format.dart';
 import 'ui/router.dart';
 import 'ui/theme/theme.dart';
 
@@ -47,6 +49,8 @@ class SplitMateApp extends ConsumerStatefulWidget {
 }
 
 class _SplitMateAppState extends ConsumerState<SplitMateApp> with WidgetsBindingObserver {
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
+
   @override
   void initState() {
     super.initState();
@@ -54,6 +58,34 @@ class _SplitMateAppState extends ConsumerState<SplitMateApp> with WidgetsBinding
     // Riverpod pauses a stream while the page watching it is covered, and Add expense reads the
     // members of a group once: without this it can open with a group from before the last change.
     ref.listenManual(groupsProvider, (_, _) {});
+    ref.listenManual(removedGroupsProvider, (before, now) {
+      final left = ref.read(leftGroupsProvider);
+      if (before?.value == null) return; // known since an earlier start
+      final back = left.intersection(before!.value!).difference({...?now.value});
+      if (back.isNotEmpty) ref.read(leftGroupsProvider.notifier).set(left.difference(back));
+      for (final id in {...?now.value}.difference(before.value!).difference(left)) {
+        final name = ref.read(groupsProvider).value?.where((g) => g.id == id).firstOrNull?.name ?? 'a group';
+        _messenger.currentState?.showSnackBar(SnackBar(
+          content: Text('You were removed from $name'),
+          persist: false,
+          action: SnackBarAction(label: 'View', onPressed: () => appRouter.push(Routes.groupDetail(id))),
+        ));
+      }
+    });
+    ref.listenManual(paymentNewsProvider, (_, now) {
+      final news = now.value ?? const [];
+      if (news.isEmpty) return;
+      _messenger.currentState?.showSnackBar(SnackBar(
+        content: Text([
+          for (final n in news.take(3)) paymentNewsText(n),
+          if (news.length > 3) 'And ${news.length - 3} more.',
+        ].join('\n')),
+        duration: const Duration(seconds: 10),
+        persist: false,
+        showCloseIcon: true,
+        action: SnackBarAction(label: 'View', onPressed: () => appRouter.go(Routes.activity)),
+      ));
+    });
   }
 
   @override
@@ -82,6 +114,7 @@ class _SplitMateAppState extends ConsumerState<SplitMateApp> with WidgetsBinding
       darkTheme: darkTheme,
       themeMode: ref.watch(themeModeProvider),
       routerConfig: appRouter,
+      scaffoldMessengerKey: _messenger,
     );
   }
 }

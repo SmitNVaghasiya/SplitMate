@@ -646,6 +646,14 @@ class SplitmateRepository {
     );
   }
 
+  Stream<Set<String>> get groupsIWasRemovedFrom => _db.watchGroupsIWasRemovedFrom();
+
+  /// Takes a group I was removed from off this phone; the group itself does not change.
+  Future<void> forgetGroup(String groupId) => _db.forgetGroup(groupId);
+
+  Stream<Map<String, String>> get personNamesStream =>
+      _db.watchPeopleWithDeleted().map((people) => {for (final p in people) p.id: p.displayName});
+
   Future<void> deleteGroup(String groupId) async => _db.softDeleteGroup(groupId, await _stamp());
 
   Future<void> deleteSettlement(String settlementId) async =>
@@ -769,6 +777,36 @@ class SplitmateRepository {
       peopleMap: {for (final p in l.people) p.id: _toPerson(p)},
       simplify: simplify,
     );
+  }
+
+  /// What to tell about payments someone else recorded, newest first.
+  Future<List<PaymentNews>> paymentNews(List<String> ids) async {
+    final l = await _ledger();
+    final people = {for (final p in l.people) p.id: _toPerson(p)};
+    Person person(String id) => people[id] ?? Person(id: id, displayName: 'Someone');
+    return [
+      for (final s in l.settlements.where((s) => ids.contains(s.id)).toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt)))
+        () {
+          final group = l.groups.where((g) => g.id == s.groupId).firstOrNull;
+          final debts = group == null ? null : _bucketDebts(l, group.id, simplify: group.simplifyDebts);
+          return PaymentNews(
+            payment: Settlement(
+              id: s.id,
+              groupId: s.groupId,
+              groupName: group?.name,
+              fromPerson: person(s.fromPersonId),
+              toPerson: person(s.toPersonId),
+              amount: s.amount,
+              paymentMethod: s.paymentMethod,
+              note: s.note,
+              dateMillis: s.dateMillis,
+            ),
+            payerDone: debts != null && !debts.any((d) => d.fromPerson.id == s.fromPersonId),
+            groupSettled: debts != null && debts.isEmpty,
+          );
+        }(),
+    ];
   }
 
   // Deletes the group only when it is settled. Returns false when blocked.
@@ -990,6 +1028,8 @@ class SplitmateRepository {
       ],
     );
   }
+
+  Future<void> rejoinGroup(String groupId) async => addMemberToGroup(groupId, await _currentUserId());
 
   // Totals for the "Non-group expenses" row (Groups tab) and the Non-group page header.
   Stream<NonGroupSummary> get nonGroupSummaryStream {

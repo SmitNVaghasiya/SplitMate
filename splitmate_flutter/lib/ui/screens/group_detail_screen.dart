@@ -5,8 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../domain/models.dart';
+import '../../providers/group_request_providers.dart';
 import '../../providers/providers.dart';
 import '../theme/tokens.dart';
+import '../widgets/group_requests.dart';
 import '../widgets/shared_widgets.dart';
 import '../router.dart';
 
@@ -18,11 +20,12 @@ class GroupDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final detailAsync = ref.watch(groupDetailProvider(groupId));
+    final removed = ref.watch(removedGroupsProvider).value?.contains(groupId) ?? false;
 
     final tokens = context.tokens;
     return Scaffold(
       backgroundColor: tokens.bg,
-      floatingActionButton: AddExpenseFab(groupId: groupId),
+      floatingActionButton: removed ? null : AddExpenseFab(groupId: groupId),
       body: SafeArea(
         child: detailAsync.when(
           loading: () => const LoadingView(),
@@ -34,7 +37,7 @@ class GroupDetailScreen extends ConsumerWidget {
             if (groupData == null) {
               return _GroupGone();
             }
-            return _GroupDetailBody(groupData: groupData);
+            return _GroupDetailBody(groupData: groupData, removed: removed);
           },
         ),
       ),
@@ -69,9 +72,10 @@ class _GroupGoneState extends State<_GroupGone> {
 }
 
 class _GroupDetailBody extends ConsumerWidget {
-  const _GroupDetailBody({required this.groupData});
+  const _GroupDetailBody({required this.groupData, required this.removed});
 
   final GroupDetailData groupData;
+  final bool removed; // I can look, not change anything
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -82,15 +86,16 @@ class _GroupDetailBody extends ConsumerWidget {
 
     return Column(
       children: [
-        _TopBar(groupData: groupData),
+        _TopBar(groupData: groupData, removed: removed),
         Expanded(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, fabClearance),
             children: [
-              _BalanceCard(groupData: groupData, userNet: userNet),
+              GroupRequestsSection(groupData: groupData, removed: removed),
+              _BalanceCard(groupData: groupData, userNet: userNet, removed: removed),
               if (groupData.pairwiseDebts.isNotEmpty) ...[
                 const SizedBox(height: 16),
-                _YourBalances(groupData: groupData),
+                _YourBalances(groupData: groupData, removed: removed),
               ],
               const SizedBox(height: 16),
               Text('Members', style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700)),
@@ -120,7 +125,7 @@ class _GroupDetailBody extends ConsumerWidget {
                   },
                 ),
               ),
-              if (groupData.guests.isNotEmpty) _GuestsSection(groupData: groupData),
+              if (groupData.guests.isNotEmpty && !removed) _GuestsSection(groupData: groupData),
               Padding(
                 padding: const EdgeInsets.only(top: 24, bottom: 0),
                 child: Row(
@@ -155,7 +160,7 @@ class _GroupDetailBody extends ConsumerWidget {
                 for (final settlement in groupData.settlements) ...[
                   InkWell(
                     borderRadius: BorderRadius.circular(12),
-                    onTap: () => context.push(Routes.editSettlement(settlement.id)),
+                    onTap: removed ? null : () => context.push(Routes.editSettlement(settlement.id)),
                     child: SettlementRowItem(settlement: settlement),
                   ),
                   const SizedBox(height: 8),
@@ -170,9 +175,10 @@ class _GroupDetailBody extends ConsumerWidget {
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.groupData});
+  const _TopBar({required this.groupData, required this.removed});
 
   final GroupDetailData groupData;
+  final bool removed;
 
   @override
   Widget build(BuildContext context) {
@@ -218,11 +224,12 @@ class _TopBar extends StatelessWidget {
                 ],
               ),
             ),
-            IconButton(
-              icon: Icon(Icons.settings_outlined, color: tokens.text),
-              tooltip: 'Group settings',
-              onPressed: () => context.push(Routes.groupSettings(groupData.groupId)),
-            ),
+            if (!removed)
+              IconButton(
+                icon: Icon(Icons.settings_outlined, color: tokens.text),
+                tooltip: 'Group settings',
+                onPressed: () => context.push(Routes.groupSettings(groupData.groupId)),
+              ),
           ],
         ),
       ),
@@ -231,10 +238,11 @@ class _TopBar extends StatelessWidget {
 }
 
 class _BalanceCard extends StatelessWidget {
-  const _BalanceCard({required this.groupData, required this.userNet});
+  const _BalanceCard({required this.groupData, required this.userNet, required this.removed});
 
   final GroupDetailData groupData;
   final int userNet;
+  final bool removed;
 
   @override
   Widget build(BuildContext context) {
@@ -294,39 +302,41 @@ class _BalanceCard extends StatelessWidget {
             ),
             Text('overall in this group', style: text.bodySmall!.copyWith(color: tokens.text3)),
           ],
-          const SizedBox(height: 16),
-          // The "Add Expense" action lives in the AddExpenseFab on this
-          // screen's Scaffold (Phase C); only Settle Up stays here.
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: targetPerson == null
-                  ? null
-                  : () => context.push(Routes.settleUp(
-                        friendId: targetPerson.id,
-                        groupId: groupData.groupId,
-                        defaultAmount: defaultAmount,
-                        isFriendOwesUser: isFriendOwes,
-                      )),
-              style: FilledButton.styleFrom(
-                backgroundColor: tokens.brand,
-                foregroundColor: tokens.onBrand,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.payment, size: 18, color: tokens.onBrand),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text('Settle Up',
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontWeight: FontWeight.w600, color: tokens.onBrand)),
-                  ),
-                ],
+          if (!removed) ...[
+            const SizedBox(height: 16),
+            // The "Add Expense" action lives in the AddExpenseFab on this
+            // screen's Scaffold (Phase C); only Settle Up stays here.
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: targetPerson == null
+                    ? null
+                    : () => context.push(Routes.settleUp(
+                          friendId: targetPerson.id,
+                          groupId: groupData.groupId,
+                          defaultAmount: defaultAmount,
+                          isFriendOwesUser: isFriendOwes,
+                        )),
+                style: FilledButton.styleFrom(
+                  backgroundColor: tokens.brand,
+                  foregroundColor: tokens.onBrand,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.payment, size: 18, color: tokens.onBrand),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text('Settle Up',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontWeight: FontWeight.w600, color: tokens.onBrand)),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -437,9 +447,10 @@ class _GuestRow extends ConsumerWidget {
 // The user's own debts in this group, each one tap from settling up. Debts
 // between other people are on the Balances page.
 class _YourBalances extends StatelessWidget {
-  const _YourBalances({required this.groupData});
+  const _YourBalances({required this.groupData, required this.removed});
 
   final GroupDetailData groupData;
+  final bool removed;
 
   @override
   Widget build(BuildContext context) {
@@ -466,7 +477,7 @@ class _YourBalances extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 4,
               children: [
-                if (groupData.simplifyDebts)
+                if (groupData.simplifyDebts && !removed)
                   OutlinedButton(
                     onPressed: () => context.push(Routes.groupSettings(groupData.groupId)),
                     style: OutlinedButton.styleFrom(
@@ -479,26 +490,30 @@ class _YourBalances extends StatelessWidget {
                     ),
                     child: const Text('Simplified'),
                   ),
-                TextButton(
-                  onPressed: () => context.push(Routes.groupBalances(groupData.groupId)),
-                  child: const Text('All balances'),
-                ),
+                if (!removed)
+                  TextButton(
+                    onPressed: () => context.push(Routes.groupBalances(groupData.groupId)),
+                    child: const Text('All balances'),
+                  ),
               ],
             ),
           ],
         ),
-        for (final debt in mine) _DebtRow(groupId: groupData.groupId, debt: debt, showDirection: mixed),
+        for (final debt in mine)
+          _DebtRow(groupId: groupData.groupId, debt: debt, showDirection: mixed, canSettle: !removed),
       ],
     );
   }
 }
 
 class _DebtRow extends StatelessWidget {
-  const _DebtRow({required this.groupId, required this.debt, required this.showDirection});
+  const _DebtRow(
+      {required this.groupId, required this.debt, required this.showDirection, required this.canSettle});
 
   final String groupId;
   final PairwiseDebt debt; // the user is on one side of it
   final bool showDirection; // when the list mixes both, the colour is not enough
+  final bool canSettle;
 
   @override
   Widget build(BuildContext context) {
@@ -508,12 +523,14 @@ class _DebtRow extends StatelessWidget {
     final other = owesUser ? debt.fromPerson : debt.toPerson;
 
     return InkWell(
-      onTap: () => context.push(Routes.settleUp(
-        friendId: other.id,
-        groupId: groupId,
-        defaultAmount: debt.amount,
-        isFriendOwesUser: owesUser,
-      )),
+      onTap: !canSettle
+          ? null
+          : () => context.push(Routes.settleUp(
+                friendId: other.id,
+                groupId: groupId,
+                defaultAmount: debt.amount,
+                isFriendOwesUser: owesUser,
+              )),
       child: Container(
         constraints: const BoxConstraints(minHeight: 56),
         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -541,8 +558,10 @@ class _DebtRow extends StatelessWidget {
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
-            const SizedBox(width: 4),
-            Icon(Icons.chevron_right, color: tokens.text3),
+            if (canSettle) ...[
+              const SizedBox(width: 4),
+              Icon(Icons.chevron_right, color: tokens.text3),
+            ],
           ],
         ),
       ),

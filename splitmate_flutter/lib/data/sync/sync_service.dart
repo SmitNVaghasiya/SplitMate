@@ -56,6 +56,13 @@ const _lastAtKey = 'sync_last_at';
 const _profilePersonKey = 'sync_profile_person';
 const _refusedKey = 'sync_refused';
 const _requestsKey = 'sync_requests';
+
+/// Groups I left myself on this phone, as a JSON list. Written by the app when I leave.
+const leftGroupsKey = 'left_groups';
+Set<String> readLeftGroups(String? json) => {for (final id in jsonDecode(json ?? '[]') as List) id as String};
+
+/// Leavings the server knows about, as "group id|time".
+const _leftSentKey = 'sync_left_sent';
 String _pushedKey(String table) => 'sync_pushed_$table';
 /// Like the pushed cursor, but a full resync keeps it.
 String _seenKey(String table) => 'sync_seen_$table';
@@ -126,6 +133,13 @@ class SyncService {
   /// As of the last sync; kept on the phone, so they also show offline.
   Stream<List<GroupRequest>> get requestsStream => _requests.stream;
 
+  final _payments = BehaviorSubject<List<String>>();
+  final _newPayments = <String>[];
+  bool _paymentsAreNews = false;
+
+  /// Ids of payments other people recorded, once per sync that brought some.
+  Stream<List<String>> get paymentsStream => _payments.stream;
+
   Stream<SyncStatus> get statusStream => _status.stream;
   SyncStatus get status => _status.value;
 
@@ -149,6 +163,7 @@ class SyncService {
     _updates?.cancel();
     _status.close();
     _requests.close();
+    _payments.close();
   }
 
   /// Push then pull. Concurrent calls share one run; a call made while running
@@ -221,11 +236,18 @@ class SyncService {
     if (uid == null) throw const RemoteException(RemoteFailure.auth, 'signed out');
     await _prepareAccount(uid);
     await _db.rekeyLegacyIds(await _stamp());
+    final leaving = await _leaving();
     for (final spec in syncTables) {
-      await _push(spec, uid);
+      await _push(spec, uid, {for (final r in leaving) r.read<String>('group_id')});
       if (spec.name == 'people') await _linkProfile(uid);
     }
-    await _pullAll(uid);
+    if (leaving.isNotEmpty) await _pushLeaving(leaving, uid);
+    try {
+      await _pullAll(uid);
+    } finally {
+      if (_newPayments.isNotEmpty && !_disposed) _payments.add([..._newPayments]);
+      _newPayments.clear();
+    }
     await _settleRefused(uid);
     await _fetchRequests();
   }
@@ -236,6 +258,8 @@ class SyncService {
     final firstPull = _prefs.getString(_pullKey('group_members')) == null;
     final before = await _myMemberships(uid);
     var joined = false;
+    // Not on a first download, nor when a group I joined comes in: those are old.
+    _paymentsAreNews = !firstPull;
     for (final spec in syncTables) {
       try {
         await _pull(spec, uid);
@@ -243,7 +267,10 @@ class SyncService {
         // In a finally: once my membership is stored, a cut connection must not hide the join.
         if (spec.name == 'group_members' && !firstPull) {
           joined = (await _myMemberships(uid)).difference(before).isNotEmpty;
-          if (joined) await _clearPullCursors();
+          if (joined) {
+            _paymentsAreNews = false;
+            await _clearPullCursors();
+          }
         }
       }
     }
@@ -350,11 +377,11 @@ class SyncService {
 
   // ---- push ----------------------------------------------------------------
 
-  Future<void> _push(SyncTableSpec spec, String uid) async {
+  Future<void> _push(SyncTableSpec spec, String uid, Set<String> leaving) async {
     final since = _prefs.getInt(_pushedKey(spec.name)) ?? 0;
     final rows = await _db
         .customSelect(
-            'SELECT * FROM ${spec.sql} WHERE updated_at >= ? AND ${await _notRemoved(spec)} ORDER BY updated_at',
+            'SELECT * FROM ${spec.sql} WHERE updated_at >= ? AND ${await _notRemoved(spec, leaving)} ORDER BY updated_at',
             variables: [Variable.withInt(since)])
         .get();
     for (var i = 0; i < rows.length; i += pushBatchSize) {
@@ -386,19 +413,48 @@ class SyncService {
 
   /// SQL that leaves out rows of groups I was removed from: the server refuses them one
   /// by one, which makes a full resync crawl. Only entries newer than the last push go
-  /// through, to end up in [_settleRefused].
-  Future<String> _notRemoved(SyncTableSpec spec) async {
-    final removedFrom = await _db.watchGroupsIWasRemovedFrom().first;
-    if (removedFrom.isEmpty) return '1';
-    final ids = "(${removedFrom.map((id) => "'$id'").join(', ')})";
+  /// through, to end up in [_settleRefused]. Of a group I am [leaving] the server still
+  /// takes everything; only my own membership waits for [_pushLeaving].
+  Future<String> _notRemoved(SyncTableSpec spec, Set<String> leaving) async {
+    String list(Iterable<String> ids) => "(${ids.map((id) => "'$id'").join(', ')})";
+    final gone = list((await _db.watchGroupsIWasRemovedFrom().first).difference(leaving));
     return switch (spec.name) {
       'people' => '1',
-      'groups' => 'id NOT IN $ids',
-      'group_members' => 'group_id NOT IN $ids',
+      'groups' => 'id NOT IN $gone',
+      'group_members' => 'group_id NOT IN $gone AND NOT (group_id IN ${list(leaving)} '
+          'AND person_id IN (SELECT id FROM people WHERE is_current_user = 1))',
       'expenses' || 'settlements' =>
-        '(group_id IS NULL OR group_id NOT IN $ids OR updated_at > ${_prefs.getInt(_seenKey(spec.name)) ?? 0})',
-      _ => 'expense_id NOT IN (SELECT id FROM expenses WHERE group_id IN $ids)',
+        '(group_id IS NULL OR group_id NOT IN $gone OR updated_at > ${_prefs.getInt(_seenKey(spec.name)) ?? 0})',
+      _ => 'expense_id NOT IN (SELECT id FROM expenses WHERE group_id IN $gone)',
     };
+  }
+
+  /// My membership rows of groups I left on this phone that the server does not know about.
+  Future<List<QueryRow>> _leaving() async {
+    final left = readLeftGroups(_prefs.getString(leftGroupsKey));
+    if (left.isEmpty) return const [];
+    final sent = readLeftGroups(_prefs.getString(_leftSentKey));
+    final rows = await _db
+        .customSelect('SELECT gm.* FROM group_members gm JOIN people p ON p.id = gm.person_id '
+            'WHERE p.is_current_user = 1 AND gm.deleted_at IS NOT NULL')
+        .get();
+    return [for (final r in rows) if (left.contains(r.data['group_id']) && !sent.contains(_leftRef(r))) r];
+  }
+
+  static String _leftRef(QueryRow r) => '${r.data['group_id']}|${r.data['updated_at']}';
+
+  /// Last of all pushes: once I am out, the server refuses the payment I settled up with.
+  Future<void> _pushLeaving(List<QueryRow> leaving, String uid) async {
+    final spec = syncTables.firstWhere((s) => s.name == 'group_members');
+    for (final r in leaving) {
+      try {
+        await _api.upsert(spec.name, [toRemote(spec, r.data, myUid: uid)]);
+      } on RemoteException catch (e) {
+        if (e.kind != RemoteFailure.refused) rethrow; // refused: someone removed me first
+      }
+      await _prefs.setString(
+          _leftSentKey, jsonEncode([...readLeftGroups(_prefs.getString(_leftSentKey)), _leftRef(r)]));
+    }
   }
 
   /// Tables whose refused rows are kept track of, with their kind for offer_entry.
@@ -522,6 +578,7 @@ class SyncService {
       final rows = await _api.pull(spec.name,
           keyColumns: spec.keyColumns, cursor: cursor, limit: pullPageSize);
       if (rows.isEmpty) break;
+      if (spec.name == 'settlements' && _paymentsAreNews) await _noteNewPayments(rows, uid);
       await _apply(spec, rows, uid);
       final last = rows.last;
       final lastTs = _norm('${last['updated_at']}');
@@ -531,6 +588,15 @@ class SyncService {
       }
       if (rows.length < pullPageSize) break;
       cursor = PullCursor(lastTs, remoteKey(spec, last));
+    }
+  }
+
+  Future<void> _noteNewPayments(List<Map<String, dynamic>> rows, String uid) async {
+    final known = {for (final r in await _db.customSelect('SELECT id FROM settlements').get()) r.data['id']};
+    for (final r in rows) {
+      if (r['deleted_at'] == null && r['owner_id'] != uid && !known.contains(r['id'])) {
+        _newPayments.add(r['id'] as String);
+      }
     }
   }
 
@@ -626,6 +692,8 @@ class SyncService {
     await _clearCursors();
     await _prefs.remove(_uidKey);
     await _prefs.remove(_refusedKey);
+    await _prefs.remove(leftGroupsKey);
+    await _prefs.remove(_leftSentKey);
     for (final spec in syncTables) {
       await _prefs.remove(_seenKey(spec.name));
     }
