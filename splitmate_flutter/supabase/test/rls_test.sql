@@ -198,6 +198,22 @@ exception when raise_exception then
   if sqlerrm <> 'not a removed member' then raise; end if;
 end $$;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+\echo 'someone removed cannot change what the group has'
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select expect('Bob is in the dinner', $q$select count(*) from public.expense_participants where expense_id = 'e1' and person_id = 'pbob'$q$, 1);
+select denied('Bob deletes his share of it', 'expense_participants', (select to_jsonb(ep) - 'owner_id' - 'updated_at' || '{"client_updated_at":999999999999999,"deleted_at":5}' from public.expense_participants ep where expense_id = 'e1' and person_id = 'pbob'));
+select denied('Bob comments on it', 'expense_comments', '{"id":"bc","expense_id":"e1","person_id":"pa","body":"x","created_at":1,"client_updated_at":1}');
+select denied('Bob takes it out of the group', 'expenses', :'exp'::jsonb || '{"group_id":null,"client_updated_at":999999999999999}');
+select expect('his phone gets the group''s version back', format($q$select (public.offer_entry('', 'expense', %L)->'entry'->>'group_id' = 'g1')::int$q$, :'exp'::jsonb || '{"group_id":null,"client_updated_at":998}'), 1);
+select expect('he offers a payment by a stranger', $q$select (public.offer_entry('g1', 'settlement', '{"id":"b4","from_person_id":"pcc","to_person_id":"pbob","amount":777,"payment_method":"Cash","date_millis":1,"created_at":1,"client_updated_at":5}')->>'status' = 'pending')::int$q$, 1);
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+do $$ begin
+  perform public.answer_request('b4', true);
+  raise exception 'FAIL: a debt for someone the group does not know';
+exception when raise_exception then
+  if sqlerrm <> 'bad entry' then raise; end if;
+end $$;
+select public.answer_request('b4', false) \g /dev/null
 select expect('A sees three entries to decide', $q$select count(*) from public.group_requests where group_id = 'g1' and status = 'pending'$q$, 3);
 select expect('A accepts the tea', $q$select (public.answer_request('b1', true) = 'added')::int$q$, 1);
 select expect('and the payment', $q$select (public.answer_request('b3', true) = 'added')::int$q$, 1);
@@ -213,7 +229,7 @@ select expect('with its shares, tied to this expense only', $q$select sum(share_
 select expect('the payment is there', $q$select amount from public.settlements where id = 'b3'$q$, 50);
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
 select expect('Bob sees the accepted expense he is in', $q$select count(*) from public.expenses where id = 'b1'$q$, 1);
-select expect('Bob sees what became of all five', 'select count(*) from public.group_requests', 5);
+select expect('Bob sees what became of all seven', 'select count(*) from public.group_requests', 7);
 
 \echo 'deleting a group reaches the members, not someone removed before'
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';

@@ -16,18 +16,32 @@ import 'settings_providers.dart';
 final removedGroupsProvider =
     StreamProvider<Set<String>>((ref) => ref.watch(repositoryProvider).groupsIWasRemovedFrom);
 
-/// Groups I left myself, on this phone: nobody removed me, so the messages differ.
-class LeftGroupsNotifier extends Notifier<Set<String>> {
+/// A set of group ids kept in the settings of this phone.
+class GroupIdsNotifier extends Notifier<Set<String>> {
+  GroupIdsNotifier(this._key);
+
+  final String _key;
+
   @override
-  Set<String> build() => readLeftGroups(ref.watch(sharedPreferencesProvider)?.getString(leftGroupsKey));
+  Set<String> build() => readLeftGroups(ref.watch(sharedPreferencesProvider)?.getString(_key));
 
   Future<void> set(Set<String> ids) async {
-    await ref.read(sharedPreferencesProvider)?.setString(leftGroupsKey, jsonEncode([...ids]));
+    await ref.read(sharedPreferencesProvider)?.setString(_key, jsonEncode([...ids]));
     state = ids;
   }
 }
 
-final leftGroupsProvider = NotifierProvider<LeftGroupsNotifier, Set<String>>(LeftGroupsNotifier.new);
+/// Groups I left myself, on this phone: nobody removed me, so the messages differ.
+final leftGroupsProvider =
+    NotifierProvider<GroupIdsNotifier, Set<String>>(() => GroupIdsNotifier(leftGroupsKey));
+
+/// Groups I am no longer in and took off my list. Nothing is deleted.
+final hiddenGroupsProvider =
+    NotifierProvider<GroupIdsNotifier, Set<String>>(() => GroupIdsNotifier('hidden_groups'));
+
+/// The balances with a friend that I can still settle: not those in a group I am no longer in.
+List<GroupDebtBreakdown> settleable(List<GroupDebtBreakdown> all, Set<String>? removedFrom) =>
+    [for (final b in all) if (!(removedFrom?.contains(b.groupId) ?? false)) b];
 
 /// Payments other people recorded, as they arrive with a sync.
 final paymentNewsProvider = StreamProvider<List<PaymentNews>>((ref) {

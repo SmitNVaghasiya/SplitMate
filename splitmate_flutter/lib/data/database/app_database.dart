@@ -324,16 +324,7 @@ class AppDatabase extends _$AppDatabase {
         readsFrom: {groupMembers, people, groups},
       ).watch().map((rows) => {for (final r in rows) r.read<String>('id')});
 
-  /// Erases a group and everything in it from this phone only: no tombstones, so nothing is
-  /// uploaded, and it comes back whole if I join again.
-  Future<void> forgetGroup(String groupId) => transaction(() async {
-        final ids = await (select(expenses)..where((t) => t.groupId.equals(groupId))).map((e) => e.id).get();
-        await forgetExpenses(ids);
-        await (delete(settlements)..where((t) => t.groupId.equals(groupId))).go();
-        await (delete(groupMembers)..where((t) => t.groupId.equals(groupId))).go();
-        await (delete(groups)..where((t) => t.id.equals(groupId))).go();
-      });
-
+  /// Erases expenses from this phone only: no tombstones, so nothing is uploaded.
   Future<void> forgetExpenses(List<String> ids) => transaction(() async {
         await (delete(expenseParticipants)..where((t) => t.expenseId.isIn(ids))).go();
         await (delete(expenseComments)..where((t) => t.expenseId.isIn(ids))).go();

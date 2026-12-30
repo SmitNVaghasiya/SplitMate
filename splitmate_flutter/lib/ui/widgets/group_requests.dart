@@ -23,6 +23,16 @@ String _title(GroupRequest r) => switch (r.kind) {
       _ => r.description ?? '',
     };
 
+/// "Bob paid you", or "Paid by Bob, your share ₹50.00".
+String _who(GroupRequest r, Map<String, String> names, String? me) {
+  String name(String? id) => id == me ? 'you' : names[id] ?? 'someone new';
+  String capital(String s) => s[0].toUpperCase() + s.substring(1);
+  if (r.kind == GroupRequestKind.settlement) return '${capital(name(r.fromPersonId))} paid ${name(r.toPersonId)}';
+  final payers = r.payerIds.length == 1 ? name(r.payerIds.single) : '${r.payerIds.length} people';
+  final share = r.shares[me] ?? 0;
+  return 'Paid by $payers, ${share == 0 ? 'you have no share' : 'your share ${money(share)}'}';
+}
+
 class GroupRequestsSection extends ConsumerWidget {
   const GroupRequestsSection({super.key, required this.groupData, required this.removed});
 
@@ -82,14 +92,21 @@ class _Card extends StatelessWidget {
   }
 }
 
-/// Sends the answers; says what happened.
-Future<void> _answer(BuildContext context, WidgetRef ref, Map<String, bool> answers, String success) => runAction(
-      context,
-      () => ref.read(syncServiceProvider)!.answerRequests(answers),
-      success: success,
-      failure: "Couldn't send your answer. Check your internet connection.",
-      popOnSuccess: false,
-    );
+/// Sends the answers; says what happened to them, [success] when all went as chosen.
+Future<void> _answer(BuildContext context, WidgetRef ref, Map<String, bool> answers, String success) async {
+  final messenger = ScaffoldMessenger.of(context);
+  void say(String text) => messenger.showSnackBar(SnackBar(content: Text(text)));
+  try {
+    final result = await ref.read(syncServiceProvider)!.answerRequests(answers);
+    say(result.failed > 0
+        ? "Couldn't add ${_entries(result.failed)}: something in it is wrong. You can choose Don't add."
+        : result.tooLate > 0
+            ? 'Someone in the group already answered. Their answer counts.'
+            : success);
+  } catch (_) {
+    say("Couldn't send your answer. Check your internet connection.");
+  }
+}
 
 class _Buttons extends StatelessWidget {
   const _Buttons({required this.no, required this.onNo, required this.yes, required this.onYes});
@@ -168,6 +185,8 @@ class _EntriesCardState extends ConsumerState<_EntriesCard> {
     final tokens = context.tokens;
     final entries = widget.entries;
     final left = entries.length - _ticked.length;
+    final names = ref.watch(personNamesProvider).value ?? const {};
+    final me = ref.watch(currentUserProvider)?.id;
     return _Card(children: [
       Text('${widget.who} added ${_entries(entries.length)} after being removed', style: text.titleSmall),
       const SizedBox(height: 4),
@@ -183,6 +202,7 @@ class _EntriesCardState extends ConsumerState<_EntriesCard> {
           contentPadding: EdgeInsets.zero,
           controlAffinity: ListTileControlAffinity.leading,
           title: Text(_title(e), maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text(_who(e, names, me), style: text.bodySmall!.copyWith(color: tokens.text2)),
           secondary: Text(money(e.amount),
               style: text.titleSmall!.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
         ),
@@ -270,9 +290,9 @@ class _RemovedCard extends ConsumerWidget {
                 child: const Text('Join again'),
               ),
             TextButton(
-              onPressed: () => _forget(context, ref),
-              style: TextButton.styleFrom(foregroundColor: tokens.danger, minimumSize: const Size(48, 48)),
-              child: const Text('Remove from my phone'),
+              onPressed: () => _hide(context, ref),
+              style: TextButton.styleFrom(foregroundColor: tokens.text2, minimumSize: const Size(48, 48)),
+              child: const Text('Remove from my list'),
             ),
           ],
         ),
@@ -288,37 +308,23 @@ class _RemovedCard extends ConsumerWidget {
         popOnSuccess: false,
       );
 
-  Future<void> _forget(BuildContext context, WidgetRef ref) async {
+  void _hide(BuildContext context, WidgetRef ref) {
     final messenger = ScaffoldMessenger.of(context);
     final mine = groupData.pairwiseDebts.any((d) => d.fromPerson.isCurrentUser || d.toPerson.isCurrentUser);
     if (mine) {
       messenger.showSnackBar(const SnackBar(
-          content: Text('You still have a balance here. Settle it with the group first.')));
+          content: Text('You still have a balance here. Someone in the group can record the payment.')));
       return;
     }
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Remove "${groupData.groupName}" from your phone?'),
-        content: const Text('Your copy of its expenses goes away. The group itself does not change.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: ctx.tokens.danger),
-            child: const Text('Remove'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !context.mounted) return;
-    final repo = ref.read(repositoryProvider);
+    final hidden = ref.read(hiddenGroupsProvider.notifier);
+    final before = ref.read(hiddenGroupsProvider);
+    hidden.set({...before, groupData.groupId});
     context.canPop() ? context.pop() : context.go(Routes.groups);
-    try {
-      await repo.forgetGroup(groupData.groupId);
-      messenger.showSnackBar(const SnackBar(content: Text('Group removed from your phone')));
-    } catch (_) {
-      messenger.showSnackBar(const SnackBar(content: Text("Couldn't remove the group. Try again.")));
-    }
+    messenger.showSnackBar(SnackBar(
+      content: Text('${groupData.groupName} is off your list'),
+      duration: const Duration(seconds: 8),
+      persist: false,
+      action: SnackBarAction(label: 'Undo', onPressed: () => hidden.set(before)),
+    ));
   }
 }

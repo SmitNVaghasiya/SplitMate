@@ -120,6 +120,12 @@ class FakeRemoteApi implements RemoteApi {
   int upsertCalls = 0;
   final uploaded = <String>[]; // table of each upsert call
 
+  /// Requests the server finds something wrong with.
+  final wrongEntries = <String>{};
+
+  /// Called before each upload, with the table.
+  Future<void> Function(String table)? onUpsert;
+
   /// Table that cannot be uploaded: no connection.
   String? failOn;
 
@@ -139,18 +145,24 @@ class FakeRemoteApi implements RemoteApi {
   @override
   Future<void> upsert(String table, List<Map<String, dynamic>> rows) async {
     _maybeFail();
+    await onUpsert?.call(table);
     if (table == failOn) throw const RemoteException(RemoteFailure.network);
     upsertCalls++;
     uploaded.add(table);
     final t = server.table(table);
     if (server.rls) {
+      // can_write_expense: an entry of a group is changed by its members only.
+      bool outOf(Map<String, dynamic>? entry) =>
+          entry?['group_id'] != null && !server.canRead(userId!, 'groups', {'id': entry!['group_id']});
       for (final r in rows) {
         // A row of a group I'm not in is refused, and with it the whole call.
         final old = t[_key(table, r)];
         final outside = r['group_id'] != null && !server.canRead(userId!, 'groups', {'id': r['group_id']});
         final hidden = switch (table) {
           'expense_participants' || 'expense_comments' || 'expense_history' =>
-            !server.canRead(userId!, 'expenses', {'id': r['expense_id']}),
+            !server.canRead(userId!, 'expenses', {'id': r['expense_id']}) ||
+                outOf(server.row('expenses', r['expense_id'] as String)),
+          'expenses' || 'settlements' => outOf(old),
           _ => old != null && !server.canRead(userId!, table, old),
         };
         if (hidden || (outside && (old != null || table != 'group_members'))) {
@@ -278,10 +290,11 @@ class FakeRemoteApi implements RemoteApi {
       String groupId, String kind, Map<String, dynamic> entry, List<Map<String, dynamic>> parts) async {
     _maybeFail();
     if (noRequests != null) throw noRequests!;
-    if (!server.wasRemoved(userId!, groupId)) throw const RemoteException(RemoteFailure.other, 'not a removed member');
     final table = kind == 'expense' ? 'expenses' : 'settlements';
     final id = entry['id'] as String;
     final theirs = server.row(table, id);
+    groupId = theirs?['group_id'] as String? ?? groupId;
+    if (!server.wasRemoved(userId!, groupId)) throw const RemoteException(RemoteFailure.other, 'not a removed member');
     if (theirs == null) {
       if (entry['deleted_at'] != null) return {'status': 'gone'};
       _request(id, groupId, kind, 'pending', entry, parts);
@@ -305,6 +318,7 @@ class FakeRemoteApi implements RemoteApi {
   Future<String> answerRequest(String id, {required bool accept}) async {
     _maybeFail();
     final r = server.row('group_requests', id)!;
+    if (accept && wrongEntries.contains(id)) throw const RemoteException(RemoteFailure.other, 'bad entry');
     if (r['status'] != 'pending') return r['status'] as String;
     r['status'] = accept ? 'added' : 'refused';
     if (!accept) return 'refused';
@@ -1076,6 +1090,34 @@ void main() {
       expect(z.api.uploaded.toSet(), {'people'}, reason: 'left for good: nothing of it is sent again');
     });
 
+    test('leaving while a sync runs: nothing is sent without its split', () async {
+      final (a, z, l, zed) = await zedOwes();
+      await pay(z, l, zed, 50);
+      await SplitmateRepository(z.db).saveExpense(
+          groupId: l.group, payerPersonId: zed, description: 'Cake', amount: 100, splitType: 'EQUAL',
+          category: 'Food', dateMillis: _t0, shares: {l.me: 50, zed: 50});
+      await SplitmateRepository(z.db)
+          .recordSettlement(groupId: l.group, fromPersonId: l.me, toPersonId: zed, amount: 50);
+      final own = await SplitmateRepository(z.db)
+          .createGroup(name: 'Flat', type: 'Home', iconName: 'home', memberIds: [zed, l.me]);
+      await SplitmateRepository(z.db).saveExpense(
+          groupId: own, payerPersonId: zed, description: 'Rent', amount: 100, splitType: 'EQUAL',
+          category: 'Home', dateMillis: _t0, shares: {l.me: 50, zed: 50});
+      z.api.onUpsert = (table) async {
+        if (table != 'expenses') return;
+        z.api.onUpsert = null;
+        await leave(z, l, zed);
+      };
+      await z.service.syncNow();
+      await z.service.syncNow();
+      await a.service.syncNow();
+      final detail = (await SplitmateRepository(a.db).getGroupDetailStream(l.group).first)!;
+      expect(detail.members.map((m) => m.id), isNot(contains(zed)));
+      expect(detail.expenses.map((e) => e.description), containsAll(['Tea', 'Cake']));
+      expect(detail.pairwiseDebts.where((d) => d.fromPerson.id == zed || d.toPerson.id == zed), isEmpty);
+      expect(server.table('group_requests'), isEmpty);
+    });
+
     test('a cut connection while leaving: the next sync finishes it', () async {
       final (a, z, l, zed) = await zedOwes();
       await pay(z, l, zed, 50);
@@ -1239,19 +1281,70 @@ void main() {
       expect(await expensesIn(z, l.group), ['Dinner', 'Meanwhile']);
     });
 
-    test('a group they took off their phone comes back whole after a yes', () async {
-      final (a, z, l, _) = await zedIsRemoved();
+    /// Zed and Alice share Tea, Zed paid his 50 back, then he is removed.
+    Future<(Device, Device, Ledger, String, String)> zedSharedTea() async {
+      server.rls = true;
+      final a = device('ua', email: 'alice@example.com');
+      final l = await seedLedger(a.db);
+      await a.service.syncNow();
+      final z = device('uz', email: 'zed@example.com');
       await z.service.syncNow();
-      await z.db.forgetGroup(l.group);
-      await z.service.syncNow();
-      expect(await z.db.watchAllGroups().first, isEmpty);
       await z.service.joinGroup(_code);
       await a.service.syncNow();
-      await a.service.answerRequests({(await a.service.requestsStream.first).single.id: true});
+      final zed = (await z.db.getCurrentUserOnce())!.id;
+      await tea(a, l.group, l.me, zed);
+      await SplitmateRepository(a.db)
+          .recordSettlement(groupId: l.group, fromPersonId: zed, toPersonId: l.me, amount: 50);
+      await a.service.syncNow();
       server.aMinuteLater();
       await z.service.syncNow();
-      expect((await z.db.watchAllGroups().first).single.name, 'Trip');
-      expect(await expensesIn(z, l.group), ['Dinner']);
+      expect(await SplitmateRepository(a.db).removeMemberIfSettled(l.group, zed), isTrue);
+      await a.service.syncNow();
+      server.aMinuteLater();
+      final id = (await a.db.watchExpensesForGroup(l.group).first).firstWhere((e) => e.description == 'Tea').id;
+      return (a, z, l, zed, id);
+    }
+
+    Future<void> nothingChanged(Device a, Device z, Ledger l, String zed) async {
+      server.aMinuteLater();
+      await a.service.syncNow();
+      expect(z.service.status.message, isNull);
+      for (final d in [a, z]) {
+        expect(await expensesIn(d, l.group), contains('Tea'));
+        final detail = (await SplitmateRepository(d.db).getGroupDetailStream(l.group).first)!;
+        expect(detail.pairwiseDebts.where((x) => x.fromPerson.id == zed || x.toPerson.id == zed), isEmpty);
+      }
+    }
+
+    test('deleting an old expense they shared changes nobody\'s balance', () async {
+      final (a, z, l, zed, id) = await zedSharedTea();
+      await SplitmateRepository(z.db).deleteExpense(id);
+      await z.service.syncNow();
+      await nothingChanged(a, z, l, zed);
+    });
+
+    test('an old expense cannot be moved out of the group', () async {
+      final (a, z, l, zed, id) = await zedSharedTea();
+      await SplitmateRepository(z.db).saveExpense(
+          id: id, groupId: null, payerPersonId: l.me, description: 'Tea', amount: 100, splitType: 'EQUAL',
+          category: 'Food', dateMillis: _t0, shares: {l.me: 50, zed: 50});
+      await z.service.syncNow();
+      await nothingChanged(a, z, l, zed);
+    });
+
+    test('answers: someone else was first, or the entry is wrong; the rest still counts', () async {
+      final (a, z, l, zed) = await zedIsRemoved();
+      for (final what in ['Tea', 'Cake', 'Bus']) {
+        await tea(z, l.group, zed, l.me, what: what);
+      }
+      await z.service.syncNow();
+      await a.service.syncNow();
+      final ids = {for (final r in await a.service.requestsStream.first) r.description: r.id};
+      a.api.wrongEntries.add(ids['Tea']!);
+      server.row('group_requests', ids['Cake']!)!['status'] = 'refused';
+      final result = await a.service.answerRequests({for (final id in ids.values) id: true});
+      expect((result.tooLate, result.failed), (1, 1));
+      expect(await expensesIn(a, l.group), ['Bus', 'Dinner']);
     });
   });
 

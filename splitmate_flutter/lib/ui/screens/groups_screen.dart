@@ -46,6 +46,7 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
     final groupsAsync = ref.watch(groupsProvider);
     final removedFrom = ref.watch(removedGroupsProvider).value ?? const <String>{};
     final left = ref.watch(leftGroupsProvider);
+    final hidden = ref.watch(hiddenGroupsProvider).intersection(removedFrom);
     final nonGroupAsync = ref.watch(nonGroupSummaryProvider);
     final text = Theme.of(context).textTheme;
     final tokens = context.tokens;
@@ -88,7 +89,12 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
           message: "Couldn't load your groups.",
           onRetry: () => ref.invalidate(groupsProvider),
         ),
-        data: (allGroups) {
+        data: (groups) {
+          // Back in the list when a balance turns up, or the totals would not add up.
+          final allGroups = [
+            for (final g in groups)
+              if (!hidden.contains(g.id) || openBalances(g.userNetBalance, g.userDebts).isNotEmpty) g,
+          ];
           final nonGroupSummary =
               nonGroupAsync.asData?.value ?? NonGroupSummary.empty;
 

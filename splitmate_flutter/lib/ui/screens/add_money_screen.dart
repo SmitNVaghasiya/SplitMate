@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../domain/models.dart';
+import '../../providers/group_request_providers.dart';
 import '../../providers/providers.dart';
 import '../theme/tokens.dart';
 import '../widgets/shared_widgets.dart';
@@ -66,7 +67,7 @@ class _AddMoneyScreenState extends ConsumerState<AddMoneyScreen> {
                       ?.groupBreakdowns;
 
                   return _buildBody(context, friend.id, friend.displayName, currentUser.id,
-                      friends.hasValue ? balances ?? const [] : null);
+                      friends.hasValue ? settleable(balances ?? const [], ref.watch(removedGroupsProvider).value) : null);
                 },
               ),
             ),

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/repository/splitmate_repository.dart';
+import 'group_request_providers.dart';
 import 'providers.dart';
 import 'settings_providers.dart';
 
@@ -72,8 +73,9 @@ final gettingStartedProvider = Provider<GettingStarted?>((ref) {
   final groups = ref.watch(groupsProvider).value;
   final feed = ref.watch(activityFeedProvider).value;
   if (groups == null || feed == null) return null;
+  final removedFrom = ref.watch(removedGroupsProvider).value ?? const <String>{};
   return GettingStarted(
-    group: groups.where((g) => g.members.length > 1).firstOrNull,
+    group: groups.where((g) => g.members.length > 1 && !removedFrom.contains(g.id)).firstOrNull,
     hasExpense: feed.any((item) => item is ExpenseActivityItem),
     invited: flags.invited,
   );

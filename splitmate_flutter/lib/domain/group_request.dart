@@ -23,6 +23,10 @@ class GroupRequest {
     this.description,
     this.amount = 0,
     this.deleted = false,
+    this.fromPersonId,
+    this.toPersonId,
+    this.payerIds = const [],
+    this.shares = const {},
   });
 
   final String id;
@@ -38,12 +42,18 @@ class GroupRequest {
   final String? description; // expenses only
   final int amount; // paise
   final bool deleted; // a change that deletes the entry
+  final String? fromPersonId, toPersonId; // payments only
+  final List<String> payerIds; // expenses only
+  final Map<String, int> shares; // person id -> paise, expenses only
 
   bool get pending => status == GroupRequestStatus.pending;
 
   /// Row of the server's group_requests table.
   static GroupRequest fromRemote(Map<String, dynamic> r, {required String? myUid}) {
     final entry = r['entry'] as Map? ?? const {};
+    final parts = [for (final p in r['parts'] as List? ?? const []) p as Map];
+    final paid = [for (final p in parts) if ((p['paid_amount'] as num? ?? 0) > 0) p['person_id'] as String];
+    final payer = entry['payer_person_id'] as String?;
     return GroupRequest(
       id: r['id'] as String,
       groupId: r['group_id'] as String,
@@ -54,6 +64,10 @@ class GroupRequest {
       description: entry['description'] as String?,
       amount: (entry['amount'] as num?)?.toInt() ?? 0,
       deleted: entry['deleted_at'] != null,
+      fromPersonId: entry['from_person_id'] as String?,
+      toPersonId: entry['to_person_id'] as String?,
+      payerIds: paid.isEmpty ? [?payer] : paid,
+      shares: {for (final p in parts) p['person_id'] as String: (p['share_amount'] as num).toInt()},
     );
   }
 }

@@ -238,7 +238,7 @@ class SyncService {
     await _db.rekeyLegacyIds(await _stamp());
     final leaving = await _leaving();
     for (final spec in syncTables) {
-      await _push(spec, uid, {for (final r in leaving) r.read<String>('group_id')});
+      await _push(spec, uid);
       if (spec.name == 'people') await _linkProfile(uid);
     }
     if (leaving.isNotEmpty) await _pushLeaving(leaving, uid);
@@ -377,11 +377,11 @@ class SyncService {
 
   // ---- push ----------------------------------------------------------------
 
-  Future<void> _push(SyncTableSpec spec, String uid, Set<String> leaving) async {
+  Future<void> _push(SyncTableSpec spec, String uid) async {
     final since = _prefs.getInt(_pushedKey(spec.name)) ?? 0;
     final rows = await _db
         .customSelect(
-            'SELECT * FROM ${spec.sql} WHERE updated_at >= ? AND ${await _notRemoved(spec, leaving)} ORDER BY updated_at',
+            'SELECT * FROM ${spec.sql} WHERE updated_at >= ? AND ${await _notRemoved(spec)} ORDER BY updated_at',
             variables: [Variable.withInt(since)])
         .get();
     for (var i = 0; i < rows.length; i += pushBatchSize) {
@@ -413,16 +413,20 @@ class SyncService {
 
   /// SQL that leaves out rows of groups I was removed from: the server refuses them one
   /// by one, which makes a full resync crawl. Only entries newer than the last push go
-  /// through, to end up in [_settleRefused]. Of a group I am [leaving] the server still
-  /// takes everything; only my own membership waits for [_pushLeaving].
-  Future<String> _notRemoved(SyncTableSpec spec, Set<String> leaving) async {
+  /// through, to end up in [_settleRefused]. Of a group I am leaving the server still takes
+  /// everything; only my own membership waits for [_pushLeaving]. Read again for every
+  /// table: I can leave while a sync runs.
+  Future<String> _notRemoved(SyncTableSpec spec) async {
     String list(Iterable<String> ids) => "(${ids.map((id) => "'$id'").join(', ')})";
-    final gone = list((await _db.watchGroupsIWasRemovedFrom().first).difference(leaving));
+    final removedFrom = await _db.watchGroupsIWasRemovedFrom().first;
+    final leaving = {for (final r in await _leaving()) r.read<String>('group_id')};
+    final gone = list(removedFrom.difference(leaving));
     return switch (spec.name) {
       'people' => '1',
       'groups' => 'id NOT IN $gone',
-      'group_members' => 'group_id NOT IN $gone AND NOT (group_id IN ${list(leaving)} '
-          'AND person_id IN (SELECT id FROM people WHERE is_current_user = 1))',
+      'group_members' => 'group_id NOT IN $gone AND NOT (deleted_at IS NOT NULL '
+          'AND person_id IN (SELECT id FROM people WHERE is_current_user = 1) '
+          'AND group_id IN (SELECT id FROM "groups" WHERE deleted_at IS NULL))',
       'expenses' || 'settlements' =>
         '(group_id IS NULL OR group_id NOT IN $gone OR updated_at > ${_prefs.getInt(_seenKey(spec.name)) ?? 0})',
       _ => 'expense_id NOT IN (SELECT id FROM expenses WHERE group_id IN $gone)',
@@ -491,9 +495,15 @@ class SyncService {
           final answer = await _api.offerEntry(groupId!, _offered[table]!, entry!, parts);
           if (answer['status'] != 'same') await _replaceLocal(spec, id, answer);
         } else if (entry != null && await _isLiveGroup(groupId)) {
-          // Refused for a reason that may have passed, like being back in the group.
-          await _api.upsert(table, [entry]);
-          if (parts.isNotEmpty) await _api.upsert(_parts.name, parts);
+          try {
+            // Refused for a reason that may have passed, like being back in the group.
+            await _api.upsert(table, [entry]);
+            if (parts.isNotEmpty) await _api.upsert(_parts.name, parts);
+          } on RemoteException catch (e) {
+            if (e.kind != RemoteFailure.refused) rethrow;
+            // I moved it out of a group I was removed from: the group keeps it.
+            await _replaceLocal(spec, id, await _api.offerEntry(groupId ?? '', _offered[table]!, entry, parts));
+          }
         }
       } on RemoteException catch (e) {
         if (e.retryable || e.kind == RemoteFailure.auth) rethrow;
@@ -553,15 +563,24 @@ class SyncService {
     if (!_disposed) _requests.add(_readRequests());
   }
 
-  /// Answers requests of removed people ([answers]: id -> yes or no), then syncs.
-  Future<void> answerRequests(Map<String, bool> answers) async {
+  /// Answers requests of removed people ([answers]: id -> yes or no), then syncs. Counts
+  /// those someone else had answered the other way, and those the server found wrong.
+  Future<({int tooLate, int failed})> answerRequests(Map<String, bool> answers) async {
+    var tooLate = 0, failed = 0;
     try {
       for (final MapEntry(key: id, value: accept) in answers.entries) {
-        await _api.answerRequest(id, accept: accept);
+        try {
+          final status = await _api.answerRequest(id, accept: accept);
+          if (status != (accept ? 'added' : 'refused')) tooLate++;
+        } on RemoteException catch (e) {
+          if (e.kind != RemoteFailure.other) rethrow;
+          failed++;
+        }
       }
     } finally {
       await syncNow();
     }
+    return (tooLate: tooLate, failed: failed);
   }
 
   // ---- pull ----------------------------------------------------------------

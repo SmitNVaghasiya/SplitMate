@@ -648,9 +648,6 @@ class SplitmateRepository {
 
   Stream<Set<String>> get groupsIWasRemovedFrom => _db.watchGroupsIWasRemovedFrom();
 
-  /// Takes a group I was removed from off this phone; the group itself does not change.
-  Future<void> forgetGroup(String groupId) => _db.forgetGroup(groupId);
-
   Stream<Map<String, String>> get personNamesStream =>
       _db.watchPeopleWithDeleted().map((people) => {for (final p in people) p.id: p.displayName});
 
@@ -808,6 +805,10 @@ class SplitmateRepository {
         }(),
     ];
   }
+
+  /// True when someone else in the group has an account, so could let me back in.
+  Future<bool> othersHaveAccounts(String groupId) async =>
+      (await _db.watchMembersForGroup(groupId).first).any((p) => !p.isCurrentUser && p.userId != null);
 
   // Deletes the group only when it is settled. Returns false when blocked.
   Future<bool> deleteGroupIfSettled(String groupId) {

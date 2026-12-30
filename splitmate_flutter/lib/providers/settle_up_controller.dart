@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/models.dart';
 import '../ui/format.dart';
+import 'group_request_providers.dart';
 import 'providers.dart';
 
 typedef SettleUpArgs = ({String friendId, String? groupId, int defaultAmount, bool friendOwesUser});
@@ -136,12 +137,13 @@ class SettleUpController extends Notifier<SettleUpState> {
         for (final f in ref.read(friendsProvider).value ?? const <FriendBalance>[]) {
           if (f.person.id == args.friendId) balance = f;
         }
-        final net = balance?.netBalance ?? 0;
+        final open = settleable(balance?.groupBreakdowns ?? const [], ref.read(removedGroupsProvider).value);
+        final net = open.fold<int>(0, (sum, b) => sum + b.net);
         if ((friendPays ? net : -net) < args.defaultAmount) return _changed();
         await repo.settleUpWithFriend(
           friendId: args.friendId,
           currentUserId: user.id,
-          breakdowns: balance?.groupBreakdowns ?? const [],
+          breakdowns: open,
           amount: s.amount,
           friendOwesUser: friendPays,
           paymentMethod: s.paymentMethod,

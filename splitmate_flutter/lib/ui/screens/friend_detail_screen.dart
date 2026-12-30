@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../domain/models.dart';
+import '../../providers/group_request_providers.dart';
 import '../../providers/providers.dart';
 import '../router.dart';
 import '../theme/tokens.dart';
@@ -44,13 +45,13 @@ class FriendDetailScreen extends ConsumerWidget {
   }
 }
 
-class _FriendDetailBody extends StatelessWidget {
+class _FriendDetailBody extends ConsumerWidget {
   const _FriendDetailBody({required this.friendBalance});
 
   final FriendBalance? friendBalance;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final friendBalance = this.friendBalance;
     final tokens = context.tokens;
     if (friendBalance == null) {
@@ -65,6 +66,8 @@ class _FriendDetailBody extends StatelessWidget {
     final person = friendBalance.person;
     final net = friendBalance.netBalance;
     final isFriendOwes = net > 0;
+    final canSettle = settleable(friendBalance.groupBreakdowns, ref.watch(removedGroupsProvider).value);
+    final settleNet = canSettle.fold<int>(0, (sum, b) => sum + b.net);
     final text = Theme.of(context).textTheme;
 
     final balanceText = balanceSentence(net, person.displayName);
@@ -129,11 +132,13 @@ class _FriendDetailBody extends StatelessWidget {
                     children: [
                       Expanded(
                         child: FilledButton(
-                          onPressed: () => context.push(Routes.settleUp(
-                            friendId: person.id,
-                            defaultAmount: net.abs(),
-                            isFriendOwesUser: isFriendOwes,
-                          )),
+                          onPressed: settleNet == 0 && net != 0
+                              ? null
+                              : () => context.push(Routes.settleUp(
+                                    friendId: person.id,
+                                    defaultAmount: settleNet.abs(),
+                                    isFriendOwesUser: settleNet > 0,
+                                  )),
                           style: FilledButton.styleFrom(
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                           ),
@@ -154,6 +159,14 @@ class _FriendDetailBody extends StatelessWidget {
                       ),
                     ],
                   ),
+                  if (canSettle.length < friendBalance.groupBreakdowns.length) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Part of this is in a group you are no longer in. Someone there can record the payment.',
+                      style: text.bodySmall!.copyWith(color: tokens.text2),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
                   if (isFriendOwes) ...[
                     const SizedBox(height: 8),
                     _RemindButton(name: person.displayName, amount: net),

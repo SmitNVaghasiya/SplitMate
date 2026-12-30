@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../domain/models.dart';
+import '../../providers/auth_providers.dart';
 import '../../providers/group_request_providers.dart';
 import '../../providers/group_settings_providers.dart';
 import '../../providers/providers.dart';
@@ -152,6 +153,15 @@ class _GroupSettingsScreenState extends ConsumerState<GroupSettingsScreen> {
       if (chosen != null && mounted) await _settle(chosen);
       return;
     }
+    if (ref.read(syncServiceProvider) != null &&
+        !await ref.read(repositoryProvider).othersHaveAccounts(widget.groupId)) {
+      messenger.showSnackBar(SnackBar(
+          content: Text('Nobody else in ${d.groupName} uses SplitMate yet, so nobody could let you back in. '
+              'You can delete the group instead.')));
+      return;
+    }
+    if (!mounted) return;
+    final router = GoRouter.of(context); // this page closes itself once I am out
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -183,7 +193,7 @@ class _GroupSettingsScreenState extends ConsumerState<GroupSettingsScreen> {
       messenger.showSnackBar(const SnackBar(content: Text("Couldn't leave the group. Try again.")));
     }
     if (!done) return left.set(before);
-    if (mounted) context.go(Routes.groups);
+    router.go(Routes.groups);
   }
 
   Future<void> _deleteGroup(String name) async {

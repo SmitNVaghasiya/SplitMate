@@ -28,6 +28,7 @@ class _FakeSync implements SyncService {
 
   List<GroupRequest> requests;
   final answers = <Map<String, bool>>[];
+  var result = (tooLate: 0, failed: 0);
   bool offline = false;
   final payments = StreamController<List<String>>();
 
@@ -40,9 +41,10 @@ class _FakeSync implements SyncService {
   @override
   Future<void> syncNow() async {}
   @override
-  Future<void> answerRequests(Map<String, bool> a) async {
+  Future<({int tooLate, int failed})> answerRequests(Map<String, bool> a) async {
     if (offline) throw TimeoutException('no internet');
     answers.add(a);
+    return result;
   }
 
   @override
@@ -90,6 +92,7 @@ class _App {
     List<GroupRequest> Function(String goa, String bob, String me) requests, {
     bool iAmRemoved = false,
     bool settled = false,
+    bool bobHasAccount = false,
   }) async {
     final prefs = await mockPrefs();
     await t.runAsync(() async {
@@ -110,6 +113,7 @@ class _App {
           shares: {me: 10000, bob: 10000, asha: 10000},
         );
       }
+      if (bobHasAccount) await db.customStatement("UPDATE people SET user_id = 'ub' WHERE id = ?", [bob]);
       if (iAmRemoved) await removeMe();
       await Future<void>.delayed(const Duration(milliseconds: 20));
     });
@@ -158,6 +162,7 @@ class _App {
 GroupRequest _entry(String id, String group, String person, String what, int amount,
         {bool mine = false,
         GroupRequestKind kind = GroupRequestKind.expense,
+        String? to,
         GroupRequestStatus status = GroupRequestStatus.pending}) =>
     GroupRequest(
         id: id,
@@ -167,6 +172,10 @@ GroupRequest _entry(String id, String group, String person, String what, int amo
         kind: kind,
         status: status,
         description: kind == GroupRequestKind.settlement ? null : what,
+        fromPersonId: person,
+        toPersonId: to,
+        payerIds: [person],
+        shares: {?to: amount ~/ 2},
         amount: amount);
 
 GroupRequest _join(String group, String person) => GroupRequest(
@@ -241,22 +250,38 @@ void main() {
       expect(find.text('You were removed from Goa'), findsNothing, reason: 'the message goes away by itself');
     });
 
-    _test('cannot take the group off the phone while owing money', (a) async {
+    _test('cannot take the group off the list while owing money', (a) async {
       await a.start((g, b, m) => const [], iAmRemoved: true);
       await a.open(Routes.groupDetail(a.goa));
-      await a.tapText('Remove from my phone');
-      expect(find.text('You still have a balance here. Settle it with the group first.'), findsOneWidget);
-      expect(find.byType(AlertDialog), findsNothing);
+      await a.tapText('Remove from my list');
+      expect(find.text('You still have a balance here. Someone in the group can record the payment.'), findsOneWidget);
     });
 
-    _test('can take a settled group off the phone', (a) async {
+    _test('can take a settled group off the list, and undo it', (a) async {
       await a.start((g, b, m) => const [], iAmRemoved: true, settled: true);
       await a.open(Routes.groupDetail(a.goa));
-      await a.tapText('Remove from my phone');
-      await a.tapText('Remove');
+      await a.tapText('Remove from my list');
       expect(find.text('Goa'), findsNothing);
-      final left = await a.t.runAsync(() => a.db.customSelect('SELECT 1 FROM "groups"').get());
-      expect(left, isEmpty);
+      await a.tapText('Undo');
+      expect(find.text('Goa'), findsOneWidget);
+    });
+
+    _test('a page that changes the group closes when the news arrives', (a) async {
+      await a.start((g, b, m) => const []);
+      await a.open(Routes.groupSettings(a.goa));
+      expect(find.text('Save changes'), findsOneWidget);
+      await a.t.runAsync(a.removeMe);
+      await a.settle();
+      expect(find.text('Save changes'), findsNothing);
+      expect(find.text('You are no longer in this group'), findsOneWidget);
+    });
+
+    _test('the friend page does not settle inside that group', (a) async {
+      await a.start((g, b, m) => const [], iAmRemoved: true);
+      await a.open(Routes.friendDetail(a.bob));
+      expect(find.textContaining('a group you are no longer in'), findsOneWidget);
+      final button = a.t.widget<FilledButton>(find.widgetWithText(FilledButton, 'Settle Up'));
+      expect(button.onPressed, isNull);
     });
 
     _test('asks to come back with the old invite', (a) async {
@@ -271,7 +296,7 @@ void main() {
 
   group('leaving', () {
     _test('owing money: settle up first, then leave', (a) async {
-      await a.start((g, b, m) => const []);
+      await a.start((g, b, m) => const [], bobHasAccount: true);
       await a.open(Routes.groupSettings(a.goa));
       await a.tapText('Leave group');
       expect(find.text('Settle up before you leave Goa'), findsOneWidget);
@@ -294,13 +319,23 @@ void main() {
     });
 
     _test('stays after "Cancel"', (a) async {
-      await a.start((g, b, m) => const [], settled: true);
+      await a.start((g, b, m) => const [], settled: true, bobHasAccount: true);
       await a.open(Routes.groupSettings(a.goa));
       await a.tapText('Leave group');
       await a.tapText('Cancel');
       appRouter.go(Routes.groups);
       await a.settle();
       expect(find.text('You left this group'), findsNothing);
+    });
+  });
+
+  group('leaving a group nobody else can open', () {
+    _test('is not offered: nobody could let me back in', (a) async {
+      await a.start((g, b, m) => const [], settled: true);
+      await a.open(Routes.groupSettings(a.goa));
+      await a.tapText('Leave group');
+      expect(find.textContaining('nobody could let you back in'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
     });
   });
 
@@ -329,13 +364,16 @@ void main() {
   group('the members', () {
     _test('add only the ticked entries; the others are refused', (a) async {
       await a.start((g, b, m) => [
-            _entry('1', g, b, 'Taxi', 40000),
+            _entry('1', g, b, 'Taxi', 40000, to: m),
             _entry('2', g, b, 'A very long lunch at the beach with everyone', 20000),
-            _entry('3', g, b, '', 10000, kind: GroupRequestKind.settlement),
+            _entry('3', g, b, '', 10000, to: m, kind: GroupRequestKind.settlement),
           ]);
       expect(find.text('3 requests wait for an answer'), findsOneWidget);
       await a.open(Routes.groupDetail(a.goa));
       expect(find.text('Bob added 3 entries after being removed'), findsOneWidget);
+      expect(find.text('Paid by Bob, your share ₹200.00'), findsOneWidget);
+      expect(find.text('Paid by Bob, you have no share'), findsOneWidget);
+      expect(find.text('Bob paid you'), findsOneWidget);
       await a.tapText('Payment');
       expect(find.text("1 entry won't be added."), findsOneWidget);
       await a.tapText('Add selected');
@@ -352,6 +390,14 @@ void main() {
       expect(a.sync.answers, [
         {'1': false}
       ]);
+    });
+
+    _test('are told when someone else was faster', (a) async {
+      await a.start((g, b, m) => [_join(g, 'someone')]);
+      a.sync.result = (tooLate: 1, failed: 0);
+      await a.open(Routes.groupDetail(a.goa));
+      await a.tapText('Let in');
+      expect(find.text('Someone in the group already answered. Their answer counts.'), findsOneWidget);
     });
 
     _test('let someone in again', (a) async {

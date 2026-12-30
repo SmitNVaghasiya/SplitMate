@@ -260,6 +260,13 @@ language sql stable security definer set search_path = public as $$
                  where ep.expense_id = e.id and ep.person_id in (select public.my_person_ids()))))
 $$;
 
+-- Changing one: inside a group only its members, so not someone removed who still sees the expense.
+create or replace function public.can_write_expense(eid text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.can_access_expense(eid) and exists (
+    select 1 from public.expenses e where e.id = eid and (e.group_id is null or public.can_access_group(e.group_id)))
+$$;
+
 create or replace function public.can_access_settlement(sid text) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (
@@ -354,7 +361,7 @@ create policy exp_insert on public.expenses for insert to authenticated
   with check (owner_id = auth.uid() and (group_id is null or public.can_access_group(group_id)));
 drop policy if exists exp_update on public.expenses;
 create policy exp_update on public.expenses for update to authenticated
-  using (public.can_access_expense(id))
+  using (public.can_write_expense(id))
   with check (group_id is null or public.can_access_group(group_id));
 
 -- expense_participants, expense_comments, expense_history: follow the parent expense
@@ -367,11 +374,11 @@ begin
                     using (public.can_access_expense(expense_id))', t);
     execute format('drop policy if exists %1$s_insert on public.%1$I', t);
     execute format('create policy %1$s_insert on public.%1$I for insert to authenticated
-                    with check (public.can_access_expense(expense_id))', t);
+                    with check (public.can_write_expense(expense_id))', t);
     execute format('drop policy if exists %1$s_update on public.%1$I', t);
     execute format('create policy %1$s_update on public.%1$I for update to authenticated
-                    using (public.can_access_expense(expense_id))
-                    with check (public.can_access_expense(expense_id))', t);
+                    using (public.can_write_expense(expense_id))
+                    with check (public.can_write_expense(expense_id))', t);
   end loop;
 end $$;
 
@@ -384,7 +391,7 @@ create policy set_insert on public.settlements for insert to authenticated
   with check (owner_id = auth.uid() and (group_id is null or public.can_access_group(group_id)));
 drop policy if exists set_update on public.settlements;
 create policy set_update on public.settlements for update to authenticated
-  using (public.can_access_settlement(id))
+  using (public.can_access_settlement(id) and (group_id is null or public.can_access_group(group_id)))
   with check (group_id is null or public.can_access_group(group_id));
 
 -- group_requests: read only, for the person who asked and for the group.
@@ -466,6 +473,7 @@ end $$;
 -- offer_entry: a removed member's phone hands over an expense or payment it could not upload. A new one
 -- waits for the group ('pending'). A change to one the group already has is not taken over; it is noted
 -- as refused, and the group's version comes back (when the caller may know it) to replace the local one.
+-- p_group is where the caller's phone has it; for an entry the group has, its real group counts.
 -- 'same': the group's version is not older. 'gone': made and deleted before the group ever saw it.
 create or replace function public.offer_entry(p_group text, p_kind text, p_entry jsonb, p_parts jsonb default '[]')
 returns jsonb language plpgsql security definer set search_path = public as $$
@@ -477,34 +485,40 @@ declare
   v_group text;
   v_known boolean;
 begin
-  if auth.uid() is null or not public.was_removed(p_group) then raise exception 'not a removed member'; end if;
   if v_id is null or p_kind not in ('expense', 'settlement') then raise exception 'bad entry'; end if;
+  if p_kind = 'expense' then
+    select e.group_id into v_group from public.expenses e where e.id = v_id;
+  else
+    select s.group_id into v_group from public.settlements s where s.id = v_id;
+  end if;
+  if found and (v_group is null or not public.was_removed(v_group)) then raise exception 'bad entry'; end if;
+  v_group := coalesce(v_group, p_group);
+  if auth.uid() is null or not public.was_removed(v_group) then raise exception 'not a removed member'; end if;
   select gm.person_id, gm.updated_at into v_person, v_removed_at from public.group_members gm
     join public.people p on p.id = gm.person_id
-    where gm.group_id = p_group and p.user_id = auth.uid() limit 1;
+    where gm.group_id = v_group and p.user_id = auth.uid() limit 1;
 
   if p_kind = 'expense' then
-    select to_jsonb(e), e.group_id, public.can_access_expense(e.id) or e.updated_at <= v_removed_at
-      into v_row, v_group, v_known from public.expenses e where e.id = v_id;
+    select to_jsonb(e), public.can_access_expense(e.id) or e.updated_at <= v_removed_at
+      into v_row, v_known from public.expenses e where e.id = v_id;
   else
-    select to_jsonb(s), s.group_id, public.can_access_settlement(s.id) or s.updated_at <= v_removed_at
-      into v_row, v_group, v_known from public.settlements s where s.id = v_id;
+    select to_jsonb(s), public.can_access_settlement(s.id) or s.updated_at <= v_removed_at
+      into v_row, v_known from public.settlements s where s.id = v_id;
   end if;
 
   if v_row is null and p_entry->>'deleted_at' is not null then return jsonb_build_object('status', 'gone'); end if;
   if v_row is null then
     insert into public.group_requests (id, group_id, owner_id, person_id, kind, entry, parts)
-    values (v_id, p_group, auth.uid(), v_person, p_kind, p_entry, p_parts) on conflict (id) do nothing;
+    values (v_id, v_group, auth.uid(), v_person, p_kind, p_entry, p_parts) on conflict (id) do nothing;
     return jsonb_build_object('status', 'pending');
   end if;
-  if v_group is distinct from p_group then raise exception 'bad entry'; end if;
   if (p_entry->>'client_updated_at')::bigint <= (v_row->>'client_updated_at')::bigint then
     return jsonb_build_object('status', 'same');
   end if;
   -- An entry the group accepted a moment ago is not a change.
   if not exists (select 1 from public.group_requests where id = v_id and owner_id = auth.uid()) then
     insert into public.group_requests (id, group_id, owner_id, person_id, kind, entry, status)
-    values (v_id || ':' || (p_entry->>'client_updated_at'), p_group, auth.uid(), v_person, 'change', p_entry, 'refused')
+    values (v_id || ':' || (p_entry->>'client_updated_at'), v_group, auth.uid(), v_person, 'change', p_entry, 'refused')
     on conflict (id) do nothing;
   end if;
   if not v_known then return jsonb_build_object('status', 'exists'); end if;
@@ -528,6 +542,18 @@ begin
   if not found or not public.can_access_group(r.group_id)
      or exists (select 1 from public.groups g where g.id = r.group_id and g.deleted_at is not null) then raise exception 'no such request'; end if;
   if r.status <> 'pending' then return r.status; end if;
+  -- Only people the group knows, or a contact the sender made: nobody else can be given a debt.
+  if p_accept and r.kind <> 'join' and exists (
+    select 1 from (
+      select r.entry->>k as id from unnest(array['payer_person_id', 'from_person_id', 'to_person_id']) k
+      union select x->>'person_id' from jsonb_array_elements(coalesce(r.parts, '[]'::jsonb)) x) who
+    where who.id is not null
+      and not exists (select 1 from public.group_members gm where gm.group_id = r.group_id and gm.person_id = who.id)
+      and not exists (select 1 from public.people p where p.id = who.id and p.owner_id = r.owner_id)
+      and not exists (select 1 from public.expense_participants ep join public.expenses e2 on e2.id = ep.expense_id
+                      where e2.group_id = r.group_id and ep.person_id = who.id)) then
+    raise exception 'bad entry';
+  end if;
 
   if p_accept and r.kind = 'join' then
     update public.group_members set deleted_at = null, client_updated_at = greatest(nowms, client_updated_at + 1)

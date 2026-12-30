@@ -3,9 +3,11 @@
 // top-level route so the bottom nav is hidden on focused workflows.
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../domain/group_invite.dart' show inviteHost, inviteScheme;
+import '../providers/group_request_providers.dart';
 import 'screens/account_currency_screen.dart';
 import 'screens/account_screen.dart';
 import 'screens/account_theme_screen.dart';
@@ -132,19 +134,31 @@ final appRouter = GoRouter(
       routes: [
         GoRoute(
           path: 'settings',
-          builder: (_, state) => GroupSettingsScreen(groupId: state.pathParameters['groupId']!),
+          builder: (_, state) => _MembersOnly(
+            groupId: state.pathParameters['groupId']!,
+            child: GroupSettingsScreen(groupId: state.pathParameters['groupId']!),
+          ),
         ),
         GoRoute(
           path: 'add-member',
-          builder: (_, state) => GroupAddMemberScreen(groupId: state.pathParameters['groupId']!),
+          builder: (_, state) => _MembersOnly(
+            groupId: state.pathParameters['groupId']!,
+            child: GroupAddMemberScreen(groupId: state.pathParameters['groupId']!),
+          ),
         ),
         GoRoute(
           path: 'invite',
-          builder: (_, state) => GroupInviteScreen(groupId: state.pathParameters['groupId']!),
+          builder: (_, state) => _MembersOnly(
+            groupId: state.pathParameters['groupId']!,
+            child: GroupInviteScreen(groupId: state.pathParameters['groupId']!),
+          ),
         ),
         GoRoute(
           path: 'balances',
-          builder: (_, state) => BalancesScreen(groupId: state.pathParameters['groupId']!),
+          builder: (_, state) => _MembersOnly(
+            groupId: state.pathParameters['groupId']!,
+            child: BalancesScreen(groupId: state.pathParameters['groupId']!),
+          ),
         ),
       ],
     ),
@@ -192,11 +206,14 @@ final appRouter = GoRouter(
       path: '/settle-up/:friendId',
       builder: (_, state) {
         final query = state.uri.queryParameters;
-        return SettleUpScreen(
-          friendId: state.pathParameters['friendId']!,
+        return _MembersOnly(
           groupId: query['groupId'],
-          defaultAmount: int.tryParse(query['amount'] ?? '') ?? 0,
-          isFriendOwesUser: query['owes'] == '1',
+          child: SettleUpScreen(
+            friendId: state.pathParameters['friendId']!,
+            groupId: query['groupId'],
+            defaultAmount: int.tryParse(query['amount'] ?? '') ?? 0,
+            isFriendOwesUser: query['owes'] == '1',
+          ),
         );
       },
     ),
@@ -206,6 +223,30 @@ final appRouter = GoRouter(
     ),
   ],
 );
+
+/// Pages that change a group. One can be open when the news arrives that I was removed.
+class _MembersOnly extends ConsumerWidget {
+  const _MembersOnly({required this.groupId, required this.child});
+
+  final String? groupId;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!(ref.watch(removedGroupsProvider).value?.contains(groupId) ?? false)) return child;
+    return Scaffold(
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(kToolbarHeight),
+        child: SplitMateTopBar(title: 'Group', onBack: () => context.go(Routes.groups)),
+      ),
+      body: const EmptyView(
+        icon: Icons.lock_outline,
+        title: 'You are no longer in this group',
+        message: 'You can still look at it from the Groups tab.',
+      ),
+    );
+  }
+}
 
 class _TabShell extends StatelessWidget {
   const _TabShell({required this.shell});

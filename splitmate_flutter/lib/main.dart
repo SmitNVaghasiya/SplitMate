@@ -61,8 +61,11 @@ class _SplitMateAppState extends ConsumerState<SplitMateApp> with WidgetsBinding
     ref.listenManual(removedGroupsProvider, (before, now) {
       final left = ref.read(leftGroupsProvider);
       if (before?.value == null) return; // known since an earlier start
-      final back = left.intersection(before!.value!).difference({...?now.value});
-      if (back.isNotEmpty) ref.read(leftGroupsProvider.notifier).set(left.difference(back));
+      final back = before!.value!.difference({...?now.value});
+      for (final marks in [leftGroupsProvider, hiddenGroupsProvider]) {
+        final marked = ref.read(marks);
+        if (marked.intersection(back).isNotEmpty) ref.read(marks.notifier).set(marked.difference(back));
+      }
       for (final id in {...?now.value}.difference(before.value!).difference(left)) {
         final name = ref.read(groupsProvider).value?.where((g) => g.id == id).firstOrNull?.name ?? 'a group';
         _messenger.currentState?.showSnackBar(SnackBar(
