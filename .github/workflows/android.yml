@@ -80,6 +80,10 @@ jobs:
           path: splitmate_flutter/test/failures/
           retention-days: 3
 
+      # The same in the log, for an agent that can read logs but not download artifacts.
+      - if: failure()
+        run: for f in test/failures/*_testImage.png; do echo "PICTURE $f $(base64 -w0 "$f")"; done
+
       - name: Test times
         if: always()
         run: python ../.github/test_times.py "$(cygpath -m "$RUNNER_TEMP")/layout.json"
