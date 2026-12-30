@@ -14,9 +14,9 @@ concurrency:
   group: emulator-${{ github.ref }}
   cancel-in-progress: true
 env:
-  # Artifact ids: SplitMate 10001 (27 Dec) and 10017 (29 Dec)
-  OLD_APK: 17981171436
-  NEW_APK: 18130345649
+  # Artifact ids: SplitMate 10017 (29 Dec) and 10021 (30 Dec, same code as 10022)
+  OLD_APK: 18130345649
+  NEW_APK: 18229700937
 jobs:
   phone:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[emulator]')
