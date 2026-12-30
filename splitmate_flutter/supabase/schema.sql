@@ -491,7 +491,19 @@ begin
   else
     select s.group_id into v_group from public.settlements s where s.id = v_id;
   end if;
-  if found and (v_group is null or not public.was_removed(v_group)) then raise exception 'bad entry'; end if;
+  if found and (v_group is null or not public.was_removed(v_group)) then
+    if not public.was_removed(p_group) then raise exception 'bad entry'; end if;
+    -- His phone has it in a group he is out of, but it lives somewhere else: only the way back.
+    if p_kind = 'expense' and public.can_access_expense(v_id) then
+      return (select jsonb_build_object('status', 'exists', 'entry', to_jsonb(e), 'parts',
+                coalesce((select jsonb_agg(to_jsonb(ep)) from public.expense_participants ep where ep.expense_id = v_id), '[]'::jsonb))
+              from public.expenses e where e.id = v_id);
+    elsif p_kind = 'settlement' and public.can_access_settlement(v_id) then
+      return (select jsonb_build_object('status', 'exists', 'entry', to_jsonb(s), 'parts', '[]'::jsonb)
+              from public.settlements s where s.id = v_id);
+    end if;
+    return jsonb_build_object('status', 'exists');
+  end if;
   v_group := coalesce(v_group, p_group);
   if auth.uid() is null or not public.was_removed(v_group) then raise exception 'not a removed member'; end if;
   select gm.person_id, gm.updated_at into v_person, v_removed_at from public.group_members gm
@@ -508,8 +520,11 @@ begin
 
   if v_row is null and p_entry->>'deleted_at' is not null then return jsonb_build_object('status', 'gone'); end if;
   if v_row is null then
-    insert into public.group_requests (id, group_id, owner_id, person_id, kind, entry, parts)
-    values (v_id, v_group, auth.uid(), v_person, p_kind, p_entry, p_parts) on conflict (id) do nothing;
+    -- A deleted group cannot answer any more, so that is a no.
+    insert into public.group_requests (id, group_id, owner_id, person_id, kind, entry, parts, status)
+    values (v_id, v_group, auth.uid(), v_person, p_kind, p_entry, p_parts,
+            case when exists (select 1 from public.groups g where g.id = v_group and g.deleted_at is null)
+                 then 'pending' else 'refused' end) on conflict (id) do nothing;
     return jsonb_build_object('status', 'pending');
   end if;
   if (p_entry->>'client_updated_at')::bigint <= (v_row->>'client_updated_at')::bigint then

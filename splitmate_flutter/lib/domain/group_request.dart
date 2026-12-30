@@ -48,10 +48,22 @@ class GroupRequest {
 
   bool get pending => status == GroupRequestStatus.pending;
 
+  /// Null when it cannot be read: one bad request must not stop sync.
+  static GroupRequest? tryFromRemote(Map<String, dynamic> r, {required String? myUid}) {
+    try {
+      return fromRemote(r, myUid: myUid);
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Row of the server's group_requests table.
   static GroupRequest fromRemote(Map<String, dynamic> r, {required String? myUid}) {
     final entry = r['entry'] as Map? ?? const {};
-    final parts = [for (final p in r['parts'] as List? ?? const []) p as Map];
+    final parts = [
+      for (final p in r['parts'] as List? ?? const [])
+        if (p is Map && p['person_id'] is String) p, // the server does not check these
+    ];
     final paid = [for (final p in parts) if ((p['paid_amount'] as num? ?? 0) > 0) p['person_id'] as String];
     final payer = entry['payer_person_id'] as String?;
     return GroupRequest(
@@ -67,7 +79,7 @@ class GroupRequest {
       fromPersonId: entry['from_person_id'] as String?,
       toPersonId: entry['to_person_id'] as String?,
       payerIds: paid.isEmpty ? [?payer] : paid,
-      shares: {for (final p in parts) p['person_id'] as String: (p['share_amount'] as num).toInt()},
+      shares: {for (final p in parts) p['person_id'] as String: (p['share_amount'] as num?)?.toInt() ?? 0},
     );
   }
 }

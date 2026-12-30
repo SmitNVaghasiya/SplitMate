@@ -293,15 +293,19 @@ class FakeRemoteApi implements RemoteApi {
     final table = kind == 'expense' ? 'expenses' : 'settlements';
     final id = entry['id'] as String;
     final theirs = server.row(table, id);
-    groupId = theirs?['group_id'] as String? ?? groupId;
-    if (!server.wasRemoved(userId!, groupId)) throw const RemoteException(RemoteFailure.other, 'not a removed member');
+    final real = theirs?['group_id'] as String? ?? groupId;
+    final elsewhere = theirs != null && !server.wasRemoved(userId!, real);
+    if (!server.wasRemoved(userId!, elsewhere ? groupId : real)) {
+      throw const RemoteException(RemoteFailure.other, 'not a removed member');
+    }
+    if (!elsewhere) groupId = real;
     if (theirs == null) {
       if (entry['deleted_at'] != null) return {'status': 'gone'};
       _request(id, groupId, kind, 'pending', entry, parts);
       return {'status': 'pending'};
     }
     if ((entry['client_updated_at'] as int) <= (theirs['client_updated_at'] as int)) return {'status': 'same'};
-    _request('$id:${entry['client_updated_at']}', groupId, 'change', 'refused', entry);
+    if (!elsewhere) _request('$id:${entry['client_updated_at']}', groupId, 'change', 'refused', entry);
     return {
       'status': 'exists',
       if (server.canRead(userId!, table, theirs)) ...{
@@ -1330,6 +1334,36 @@ void main() {
           category: 'Food', dateMillis: _t0, shares: {l.me: 50, zed: 50});
       await z.service.syncNow();
       await nothingChanged(a, z, l, zed);
+    });
+
+    test('an expense moved into the group they are out of goes back where it was', () async {
+      final (a, z, l, zed) = await zedIsRemoved();
+      final own = await SplitmateRepository(z.db)
+          .createGroup(name: 'Flat', type: 'Home', iconName: 'home', memberIds: [zed]);
+      await tea(z, own, zed, l.me);
+      await z.service.syncNow(); // Flat is up, and the removal is known
+      final id = (await z.db.watchExpensesForGroup(own).first).single.id;
+      await tea(z, l.group, zed, l.me, id: id);
+      for (var i = 0; i < 2; i++) {
+        await z.service.syncNow();
+        expect(z.service.status.message, isNull);
+      }
+      expect(await expensesIn(z, own), ['Tea']);
+      expect(await expensesIn(z, l.group), ['Dinner']);
+      await a.service.syncNow();
+      expect(await expensesIn(a, l.group), ['Dinner']);
+    });
+
+    test('a request that makes no sense does not stop sync', () async {
+      final (a, _, l, zed) = await zedIsRemoved();
+      server.table('group_requests')['bad'] = {'id': 'bad', 'group_id': l.group, 'status': 'pending', 'kind': 'nonsense'};
+      server.table('group_requests')['odd'] = {
+        'id': 'odd', 'group_id': l.group, 'person_id': zed, 'owner_id': 'uz', 'status': 'pending',
+        'kind': 'expense', 'entry': {'amount': 5}, 'parts': [{'id': 'zz'}],
+      };
+      await a.service.syncNow();
+      expect(a.service.status.phase, SyncPhase.idle);
+      expect((await a.service.requestsStream.first).map((r) => r.id), ['odd']);
     });
 
     test('answers: someone else was first, or the entry is wrong; the rest still counts', () async {

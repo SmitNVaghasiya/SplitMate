@@ -178,12 +178,7 @@ select expect('a change to an old expense gives the group''s version back', form
 select expect('but not of one he may not know', format($q$select (public.offer_entry('g1', 'expense', %L)->'entry' is null)::int$q$, :'exp'::jsonb || '{"id":"e6","client_updated_at":999}'), 1);
 select expect('an old copy he sends again is no change', format($q$select (public.offer_entry('g1', 'expense', %L)->>'status' = 'same')::int$q$, :'exp'), 1);
 select expect('one he made and deleted himself is dropped', $q$select (public.offer_entry('g1', 'expense', '{"id":"b9","deleted_at":5}')->>'status' = 'gone')::int$q$, 1);
-do $$ begin
-  perform public.offer_entry('g1', 'expense', '{"id":"e5"}');
-  raise exception 'FAIL: an entry of another group must be refused';
-exception when raise_exception then
-  if sqlerrm <> 'bad entry' then raise; end if;
-end $$;
+select expect('an entry of another group is not shown to him', $q$select (public.offer_entry('g1', 'expense', '{"id":"e5"}') = '{"status":"exists"}')::int$q$, 1);
 do $$ begin
   insert into public.group_requests (id, group_id, owner_id, person_id, kind)
     values ('z', 'g1', '00000000-0000-0000-0000-00000000000b', 'pbob', 'join');
@@ -240,6 +235,11 @@ select allowed('and its expense', 'expenses', :'exp'::jsonb || '{"id":"e5","grou
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
 select expect('C hears about the group', $q$select count(*) from public.groups where id = 'g2' and deleted_at is not null$q$, 1);
 select expect('and about the expense', $q$select count(*) from public.expenses where id = 'e5' and deleted_at is not null$q$, 1);
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select allowed('A deletes the first group', 'groups', :'grp'::jsonb || '{"client_updated_at":999999999999999,"deleted_at":999999999999999}');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select public.offer_entry('g1', 'expense', :'offer'::jsonb || '{"id":"b7"}', :'shares') \g /dev/null
+select expect('nobody is left to answer: a no', $q$select count(*) from public.group_requests where id = 'b7' and status = 'refused'$q$, 1);
 
 \echo 'a creator who was removed is out too'
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';

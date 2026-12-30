@@ -550,7 +550,7 @@ class SyncService {
 
   List<GroupRequest> _readRequests() => [
         for (final r in jsonDecode(_prefs.getString(_requestsKey) ?? '[]') as List)
-          GroupRequest.fromRemote(Map<String, dynamic>.from(r as Map), myUid: _api.userId),
+          ?GroupRequest.tryFromRemote(Map<String, dynamic>.from(r as Map), myUid: _api.userId),
       ];
 
   Future<void> _fetchRequests() async {
