@@ -601,8 +601,9 @@ class _MemberRow extends StatelessWidget {
                 ? 'Admin'
                 : null;
 
-    return ConstrainedBox(
+    return Container(
       constraints: const BoxConstraints(minHeight: 56),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
           UserAvatar.person(person, size: 36),
