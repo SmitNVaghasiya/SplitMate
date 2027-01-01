@@ -16,9 +16,15 @@ Future<void> _open(ScaffoldMessengerState messenger, Uri link) async {
 }
 
 /// The button of a "saved" SnackBar; null when there is nothing to send.
-SnackBarAction? spendwiseAction(ScaffoldMessengerState messenger, Uri? link) => _offered(link)
-    ? SnackBarAction(label: 'Add to SpendWise', onPressed: () => _open(messenger, link!))
-    : null;
+SnackBarAction? spendwiseAction(ScaffoldMessengerState messenger, Uri? link) {
+  if (!_offered(link)) return null;
+  // A SnackBar button never wraps by itself: with large text one line does not fit 360 wide.
+  final large = MediaQuery.textScalerOf(messenger.context).scale(14) > 16;
+  return SnackBarAction(
+    label: large ? 'Add to\nSpendWise' : 'Add to SpendWise',
+    onPressed: () => _open(messenger, link!),
+  );
+}
 
 /// A "saved" SnackBar that stays long enough to tap its button.
 SnackBar savedSnackBar(String text, SnackBarAction? action) => SnackBar(

@@ -455,6 +455,9 @@ void main() {
     await app.expense('Tea', '30', save: false); // Bob owes me 30
     await app.split('Unequally', ['0', '0', '30']);
     await app.saveExpense();
+    // The "saved" SnackBar has a button, so it stays 6 s and would cover the filter menu.
+    await app.t.pump(const Duration(seconds: 6));
+    await app.settle();
     app.shows('You owe as much as you are owed');
     app.hides('You are all settled up in this group');
 
