@@ -95,6 +95,10 @@ class SettleUpController extends Notifier<SettleUpState> {
   void setPaymentMethod(String v) => state = state.copyWith(paymentMethod: v);
   void setNote(String v) => state = state.copyWith(note: v);
 
+  /// The payment [save] recorded; null when it was split over several groups
+  /// (each part is then added from its own page).
+  String? savedId;
+
   /// Records the payment. Returns true on success; otherwise
   /// [SettleUpState.error] holds the message to show.
   Future<bool> save() async {
@@ -124,7 +128,7 @@ class SettleUpController extends Notifier<SettleUpState> {
       final toId = friendPays ? user.id : args.friendId;
       if (args.groupId != null) {
         if (await repo.openDebtInGroup(args.groupId!, fromId, toId) < args.defaultAmount) return _changed();
-        await repo.recordSettlement(
+        savedId = await repo.recordSettlement(
           groupId: args.groupId,
           fromPersonId: fromId,
           toPersonId: toId,
@@ -140,7 +144,7 @@ class SettleUpController extends Notifier<SettleUpState> {
         final open = settleable(balance?.groupBreakdowns ?? const [], ref.read(removedGroupsProvider).value);
         final net = open.fold<int>(0, (sum, b) => sum + b.net);
         if ((friendPays ? net : -net) < args.defaultAmount) return _changed();
-        await repo.settleUpWithFriend(
+        final ids = await repo.settleUpWithFriend(
           friendId: args.friendId,
           currentUserId: user.id,
           breakdowns: open,
@@ -149,6 +153,7 @@ class SettleUpController extends Notifier<SettleUpState> {
           paymentMethod: s.paymentMethod,
           note: note,
         );
+        savedId = ids.length == 1 ? ids.single : null;
       }
       if (ref.mounted) state = state.copyWith(saving: false);
       return true;

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../domain/models.dart';
+import '../../domain/spendwise_link.dart';
 import '../../providers/group_request_providers.dart';
 import '../../providers/providers.dart';
 import '../theme/tokens.dart';
@@ -117,17 +118,25 @@ class _AddMoneyScreenState extends ConsumerState<AddMoneyScreen> {
                       // Money received pays off what the friend owes, group by group.
                       // Only when they owe on balance may it also net off what you owe them.
                       final net = balances.fold<int>(0, (sum, b) => sum + b.net);
+                      final repo = ref.read(repositoryProvider);
+                      final messenger = ScaffoldMessenger.of(context);
+                      Settlement? saved;
                       runAction(
                         context,
-                        () => ref.read(repositoryProvider).settleUpWithFriend(
-                              friendId: friendId,
-                              currentUserId: currentUserId,
-                              breakdowns: net > 0 ? balances : [...balances.where((b) => b.isOwedToUser)],
-                              amount: amount,
-                              friendOwesUser: true,
-                              paymentMethod: 'Cash',
-                              note: note.isEmpty ? null : note,
-                            ),
+                        () async {
+                          final ids = await repo.settleUpWithFriend(
+                            friendId: friendId,
+                            currentUserId: currentUserId,
+                            breakdowns: net > 0 ? balances : [...balances.where((b) => b.isOwedToUser)],
+                            amount: amount,
+                            friendOwesUser: true,
+                            paymentMethod: 'Cash',
+                            note: note.isEmpty ? null : note,
+                          );
+                          // Split over several groups: each part is added from its own page.
+                          if (ids.length == 1) saved = await repo.findSettlement(ids.single);
+                        },
+                        next: () => spendwiseAction(messenger, saved == null ? null : paymentLink(saved!)),
                         success: 'Settlement recorded successfully',
                         failure: 'Failed to record settlement',
                         popOnSuccess: true,

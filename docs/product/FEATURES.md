@@ -40,6 +40,7 @@ This is the single source of truth for what SplitMate has, which version it belo
 | Search | `/search` | Lightweight search over people, groups, expenses by name | done (pending device test) |
 | Balances | `/group/:groupId/balances` | Splitwise-style per-person balance list for a group (who owes whom, "in total") | done (pending device test) |
 | Settlement History | `/settlements` | List of past settlements per friend/group | done (pending device test) |
+| Add to SpendWise | expense, payment, save SnackBar | Opens SpendWise 2 with your paid amount and share, or the payment, filled in. Android only | done (pending device test) |
 | Contacts picker | `/friends` (sheet), Add Expense picker | Find friends by phone number from phone contacts (`flutter_contacts`), with a "Pick from contacts" sheet with search. Moved to V1 on 2026-09-26 | done |
 | Empty / loading / error / success states | all pages | Shared `ErrorView` / `EmptyView` / `LoadingView` (master plan 29–32) | done (pending device test) |
 

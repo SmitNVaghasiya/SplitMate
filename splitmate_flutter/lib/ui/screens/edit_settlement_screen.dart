@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../domain/models.dart';
+import '../../domain/spendwise_link.dart';
 import '../../providers/group_request_providers.dart';
 import '../../providers/providers.dart';
 import '../theme/tokens.dart';
@@ -181,6 +182,8 @@ class _EditFormState extends ConsumerState<_EditForm> {
             controller: _note,
             decoration: const InputDecoration(labelText: 'Note (optional)'),
           ),
+          // Sends the payment as saved, not what is typed above.
+          SpendwiseRow(link: paymentLink(s)),
           const SizedBox(height: 24),
           SizedBox(
             width: double.infinity,

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
 import '../theme/tokens.dart';
+import 'spendwise.dart';
 
 // Shows the add-person dialog; returns the trimmed name, or null when cancelled.
 // When onPickFromContacts is given, an extra "Pick from contacts" button is
@@ -103,20 +104,22 @@ Future<bool> runAction(
   required String failure,
   bool popOnSuccess = true,
   Future<void> Function()? onUndo,
+  // The SnackBar's button after success, when there is no Undo.
+  SnackBarAction? Function()? next,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
   final Object screen = context; // only compared, never used after the await
   if (!_running.add(screen)) return false;
   try {
     await action();
-    messenger.showSnackBar(SnackBar(
-      content: Text(success),
-      duration: Duration(seconds: onUndo == null ? 4 : 8),
-      // Flutter keeps a snackbar with a button until tapped unless told not to.
-      persist: false,
-      action: onUndo == null
-          ? null
-          : SnackBarAction(
+    messenger.showSnackBar(onUndo == null
+        ? savedSnackBar(success, next?.call())
+        : SnackBar(
+            content: Text(success),
+            duration: const Duration(seconds: 8),
+            // Flutter keeps a snackbar with a button until tapped unless told not to.
+            persist: false,
+            action: SnackBarAction(
               label: 'Undo',
               onPressed: () async {
                 try {
@@ -127,7 +130,7 @@ Future<bool> runAction(
                 }
               },
             ),
-    ));
+          ));
     if (popOnSuccess && context.mounted && context.canPop()) context.pop();
     return true;
   } catch (e, st) {

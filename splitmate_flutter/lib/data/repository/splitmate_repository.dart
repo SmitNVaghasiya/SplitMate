@@ -74,10 +74,42 @@ class SplitmateRepository {
       );
 
 
+  static Expense _toExpense(ExpenseRow e, List<ExpenseParticipantRow> parts,
+      Map<String, Person> people, String? groupName, String currentUserId) {
+    Person person(String id) => people[id] ?? Person(id: id, displayName: 'Unknown');
+    return Expense(
+      id: e.id, groupId: e.groupId, groupName: groupName, payer: person(e.payerPersonId),
+      description: e.description, amount: e.amount, splitType: e.splitType,
+      category: e.category, dateMillis: e.dateMillis, note: e.note, updatedAt: e.updatedAt,
+      participants: [
+        for (final p in parts)
+          ExpenseParticipantShare(
+            person: person(p.personId),
+            shareAmount: p.shareAmount,
+            percentage: p.percentage,
+            splitInput: p.splitInput,
+            paidAmount: p.paidAmount,
+          ),
+      ],
+      userShare: parts.where((p) => p.personId == currentUserId).firstOrNull?.shareAmount ?? 0,
+      userNetImpact: _userNetImpact(parts: parts, expense: e, currentUserId: currentUserId),
+    );
+  }
+
+  static Settlement _toSettlement(SettlementRow s, Map<String, Person> people, String? groupName) {
+    Person person(String id) => people[id] ?? Person(id: id, displayName: 'Unknown');
+    return Settlement(
+      id: s.id, groupId: s.groupId, groupName: groupName,
+      fromPerson: person(s.fromPersonId), toPerson: person(s.toPersonId),
+      amount: s.amount, paymentMethod: s.paymentMethod, note: s.note,
+      dateMillis: s.dateMillis, updatedAt: s.updatedAt,
+    );
+  }
+
   // paid_user − share_user, with the legacy fallback: if no participant row of
   // this expense recorded a paidAmount, the expense's payerPersonId is treated
   // as having paid the full amount.
-  int _userNetImpact({
+  static int _userNetImpact({
     required List<ExpenseParticipantRow> parts,
     required ExpenseRow expense,
     required String currentUserId,
@@ -284,37 +316,12 @@ class SplitmateRepository {
         }
 
         final expItems = expenses.map((e) {
-          final payer = peopleMap[e.payerPersonId] ?? Person(id: e.payerPersonId, displayName: 'Unknown');
-          final group = e.groupId != null ? groupsMap[e.groupId!] : null;
-          final parts = partsByExp[e.id] ?? [];
-          final shareList = parts.map((p) => ExpenseParticipantShare(
-                person: peopleMap[p.personId] ?? Person(id: p.personId, displayName: 'Unknown'),
-                shareAmount: p.shareAmount,
-                percentage: p.percentage,
-                splitInput: p.splitInput,
-                paidAmount: p.paidAmount,
-              )).toList();
-          final userPart = parts.where((p) => p.personId == currentUserId).firstOrNull;
-          final userShare = userPart?.shareAmount ?? 0;
-          final userNetImpact = _userNetImpact(parts: parts, expense: e, currentUserId: currentUserId);
-
-          return ExpenseActivityItem(Expense(
-            id: e.id, groupId: e.groupId, groupName: group?.name, payer: payer,
-            description: e.description, amount: e.amount, splitType: e.splitType,
-            category: e.category, dateMillis: e.dateMillis, note: e.note,
-            participants: shareList, userShare: userShare, userNetImpact: userNetImpact,
-          ));
+          return ExpenseActivityItem(_toExpense(e, partsByExp[e.id] ?? [], peopleMap,
+              groupsMap[e.groupId]?.name, currentUserId));
         }).cast<ActivityItem>();
 
         final settleItems = settlements.map((s) {
-          final from = peopleMap[s.fromPersonId] ?? Person(id: s.fromPersonId, displayName: 'Unknown');
-          final to = peopleMap[s.toPersonId] ?? Person(id: s.toPersonId, displayName: 'Unknown');
-          final group = s.groupId != null ? groupsMap[s.groupId!] : null;
-          return SettlementActivityItem(Settlement(
-            id: s.id, groupId: s.groupId, groupName: group?.name,
-            fromPerson: from, toPerson: to, amount: s.amount,
-            paymentMethod: s.paymentMethod, note: s.note, dateMillis: s.dateMillis,
-          ));
+          return SettlementActivityItem(_toSettlement(s, peopleMap, groupsMap[s.groupId]?.name));
         }).cast<ActivityItem>();
 
         final all = [...expItems, ...settleItems];
@@ -373,33 +380,11 @@ class SplitmateRepository {
           partsByExp.putIfAbsent(p.expenseId, () => []).add(p);
         }
 
-        final domainExpenses = tx.expenses.map((e) {
-          final payer = peopleMap[e.payerPersonId] ?? Person(id: e.payerPersonId, displayName: 'Unknown');
-          final parts = partsByExp[e.id] ?? [];
-          final shareList = parts.map((p) => ExpenseParticipantShare(
-                person: peopleMap[p.personId] ?? Person(id: p.personId, displayName: 'Unknown'),
-                shareAmount: p.shareAmount,
-                percentage: p.percentage,
-                splitInput: p.splitInput,
-                paidAmount: p.paidAmount,
-              )).toList();
-          final userShare = parts.where((p) => p.personId == currentUserId).firstOrNull?.shareAmount ?? 0;
-          final userNetImpact = _userNetImpact(parts: parts, expense: e, currentUserId: currentUserId);
-
-          return Expense(
-            id: e.id, groupId: e.groupId, groupName: groupRow.name, payer: payer,
-            description: e.description, amount: e.amount, splitType: e.splitType,
-            category: e.category, dateMillis: e.dateMillis, note: e.note,
-            participants: shareList, userShare: userShare, userNetImpact: userNetImpact,
-          );
-        }).toList();
-
-        final domainSettlements = tx.settlements.map((s) => Settlement(
-              id: s.id, groupId: s.groupId, groupName: groupRow.name,
-              fromPerson: peopleMap[s.fromPersonId] ?? Person(id: s.fromPersonId, displayName: 'Unknown'),
-              toPerson: peopleMap[s.toPersonId] ?? Person(id: s.toPersonId, displayName: 'Unknown'),
-              amount: s.amount, paymentMethod: s.paymentMethod, note: s.note, dateMillis: s.dateMillis,
-            )).toList();
+        final domainExpenses = tx.expenses
+            .map((e) => _toExpense(e, partsByExp[e.id] ?? [], peopleMap, groupRow.name, currentUserId))
+            .toList();
+        final domainSettlements =
+            tx.settlements.map((s) => _toSettlement(s, peopleMap, groupRow.name)).toList();
 
         // People in this group's expenses/settlements who aren't members (D12).
         final memberIds = memberDomains.map((m) => m.id).toSet();
@@ -433,7 +418,8 @@ class SplitmateRepository {
 
   // CRUD Methods
 
-  Future<void> saveExpense({
+  /// Returns the expense's id.
+  Future<String> saveExpense({
     String? id,
     required String? groupId,
     required String payerPersonId,
@@ -519,6 +505,7 @@ class SplitmateRepository {
         now,
       );
     });
+    return expenseId;
   }
 
   // Live expense as the history sees it; null if missing or soft-deleted.
@@ -710,17 +697,7 @@ class SplitmateRepository {
                 friendId == null ||
                 (s.fromPersonId == friendId && s.toPersonId == currentUserId) ||
                 (s.fromPersonId == currentUserId && s.toPersonId == friendId))
-            .map((s) => Settlement(
-                  id: s.id,
-                  groupId: s.groupId,
-                  groupName: s.groupId == null ? null : groupNames[s.groupId],
-                  fromPerson: peopleMap[s.fromPersonId] ?? Person(id: s.fromPersonId, displayName: 'Unknown'),
-                  toPerson: peopleMap[s.toPersonId] ?? Person(id: s.toPersonId, displayName: 'Unknown'),
-                  amount: s.amount,
-                  paymentMethod: s.paymentMethod,
-                  note: s.note,
-                  dateMillis: s.dateMillis,
-                ))
+            .map((s) => _toSettlement(s, peopleMap, groupNames[s.groupId]))
             .toList();
       },
     );
@@ -729,6 +706,28 @@ class SplitmateRepository {
   // One payment, or null when it does not exist / was deleted.
   Stream<Settlement?> settlementStream(String settlementId) =>
       settlementHistoryStream().map((list) => list.where((s) => s.id == settlementId).firstOrNull);
+
+  /// One expense as it is saved now; null when missing or deleted.
+  Future<Expense?> findExpense(String id) async {
+    final l = await _ledger();
+    final e = l.expenses.where((e) => e.id == id).firstOrNull;
+    if (e == null) return null;
+    return _toExpense(
+      e,
+      l.participants.where((p) => p.expenseId == id).toList(),
+      {for (final p in l.people) p.id: _toPerson(p)},
+      l.groups.where((g) => g.id == e.groupId).firstOrNull?.name,
+      l.people.firstWhere((p) => p.isCurrentUser, orElse: () => _fallbackUser(l.people)).id,
+    );
+  }
+
+  Future<Settlement?> findSettlement(String id) async {
+    final l = await _ledger();
+    final s = l.settlements.where((s) => s.id == id).firstOrNull;
+    if (s == null) return null;
+    return _toSettlement(s, {for (final p in l.people) p.id: _toPerson(p)},
+        l.groups.where((g) => g.id == s.groupId).firstOrNull?.name);
+  }
 
   // Nobody in the group owes anything (a missing group counts as settled).
   Future<bool> isGroupSettled(String groupId) async {
@@ -798,6 +797,7 @@ class SplitmateRepository {
               paymentMethod: s.paymentMethod,
               note: s.note,
               dateMillis: s.dateMillis,
+              updatedAt: s.updatedAt,
             ),
             payerDone: debts != null && !debts.any((d) => d.fromPerson.id == s.fromPersonId),
             groupSettled: debts != null && debts.isEmpty,
@@ -863,7 +863,8 @@ class SplitmateRepository {
 
   Future<void> deletePerson(String personId) async => _db.softDeletePerson(personId, await _stamp());
 
-  Future<void> recordSettlement({
+  /// Returns the payment's id.
+  Future<String> recordSettlement({
     String? groupId,
     required String fromPersonId,
     required String toPersonId,
@@ -873,8 +874,9 @@ class SplitmateRepository {
   }) async {
     if (amount <= 0) throw ArgumentError('Amount must be above 0');
     final trimmedNote = note?.trim();
+    final id = _uuid.v4();
     await _db.insertSettlement(SettlementsCompanion.insert(
-      id: _uuid.v4(),
+      id: id,
       groupId: Value(groupId),
       fromPersonId: fromPersonId,
       toPersonId: toPersonId,
@@ -885,11 +887,12 @@ class SplitmateRepository {
       createdAt: _now(),
       updatedAt: await _stamp(),
     ));
+    return id;
   }
 
   // Friend-level settle up (from the friend page): one settlement per bucket
   // the balance lives in, see BalanceEngine.allocateSettlement.
-  Future<void> settleUpWithFriend({
+  Future<List<String>> settleUpWithFriend({
     required String friendId,
     required String currentUserId,
     required List<GroupDebtBreakdown> breakdowns,
@@ -904,16 +907,17 @@ class SplitmateRepository {
       friendOwesUser: friendOwesUser,
     );
     return _db.transaction(() async {
-      for (final a in allocations) {
-        await recordSettlement(
-          groupId: a.groupId,
-          fromPersonId: a.friendPays ? friendId : currentUserId,
-          toPersonId: a.friendPays ? currentUserId : friendId,
-          amount: a.amount,
-          paymentMethod: paymentMethod,
-          note: note,
-        );
-      }
+      return [
+        for (final a in allocations)
+          await recordSettlement(
+            groupId: a.groupId,
+            fromPersonId: a.friendPays ? friendId : currentUserId,
+            toPersonId: a.friendPays ? currentUserId : friendId,
+            amount: a.amount,
+            paymentMethod: paymentMethod,
+            note: note,
+          ),
+      ];
     });
   }
 

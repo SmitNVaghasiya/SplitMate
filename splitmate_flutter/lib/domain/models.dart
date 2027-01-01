@@ -114,6 +114,7 @@ class Expense {
     required this.participants,
     required this.userShare,
     required this.userNetImpact,
+    this.updatedAt = 0,
   });
 
   final String id;
@@ -129,6 +130,7 @@ class Expense {
   final List<ExpenseParticipantShare> participants;
   final int userShare;
   final int userNetImpact;
+  final int updatedAt;
 
   /// People who paid part of it; more than one only when several people paid.
   int get payerCount => participants.where((p) => p.paidAmount > 0).length;
@@ -145,6 +147,7 @@ class Settlement {
     required this.paymentMethod,
     this.note,
     required this.dateMillis,
+    this.updatedAt = 0,
   });
 
   final String id;
@@ -156,6 +159,7 @@ class Settlement {
   final String paymentMethod;
   final String? note;
   final int dateMillis;
+  final int updatedAt;
 }
 
 class PairwiseDebt {

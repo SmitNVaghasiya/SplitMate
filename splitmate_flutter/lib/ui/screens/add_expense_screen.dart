@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../domain/clock.dart';
+import '../../domain/spendwise_link.dart';
 import '../../providers/add_expense_controller.dart';
 import '../../providers/providers.dart';
 import '../theme/tokens.dart';
@@ -507,9 +508,12 @@ class _AddExpenseFormState extends ConsumerState<_AddExpenseForm> {
     final isEdit = widget.args.editExpenseId != null;
     final messenger = ScaffoldMessenger.of(context);
     final router = GoRouter.of(context);
-    final ok = await _ctrl.save();
-    if (!ok) return;
-    messenger.showSnackBar(SnackBar(content: Text(isEdit ? 'Expense updated' : 'Expense saved successfully')));
+    final repo = ref.read(repositoryProvider);
+    final ctrl = _ctrl;
+    if (!await ctrl.save()) return;
+    final saved = isEdit ? null : await repo.findExpense(ctrl.savedId!);
+    messenger.showSnackBar(savedSnackBar(isEdit ? 'Expense updated' : 'Expense saved successfully',
+        spendwiseAction(messenger, saved == null ? null : expenseLink(saved))));
     if (router.canPop()) router.pop();
   }
 }

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../domain/spendwise_link.dart';
 import '../../providers/providers.dart';
 import '../../providers/settle_up_controller.dart';
 import '../theme/tokens.dart';
@@ -88,9 +89,13 @@ class _SettleUpScreenState extends ConsumerState<SettleUpScreen> {
   Future<void> _save() async {
     final messenger = ScaffoldMessenger.of(context);
     final router = GoRouter.of(context);
-    final ok = await ref.read(_provider.notifier).save();
-    if (!ok) return;
-    messenger.showSnackBar(const SnackBar(content: Text('Payment recorded')));
+    final repo = ref.read(repositoryProvider);
+    final ctrl = ref.read(_provider.notifier);
+    if (!await ctrl.save()) return;
+    final id = ctrl.savedId;
+    final saved = id == null ? null : await repo.findSettlement(id);
+    messenger.showSnackBar(savedSnackBar(
+        'Payment recorded', spendwiseAction(messenger, saved == null ? null : paymentLink(saved))));
     if (router.canPop()) router.pop();
   }
 

@@ -356,6 +356,9 @@ class AddExpenseController extends Notifier<AddExpenseState> {
     ));
   }
 
+  /// The expense [save] wrote last.
+  String? savedId;
+
   /// Validates and saves. Returns true on success; otherwise [AddExpenseState.error]
   /// holds the message to show.
   Future<bool> save() async {
@@ -374,7 +377,7 @@ class AddExpenseController extends Notifier<AddExpenseState> {
       _ => const {},
     };
     try {
-      await ref.read(repositoryProvider).saveExpense(
+      savedId = await ref.read(repositoryProvider).saveExpense(
             id: args.editExpenseId,
             groupId: s.groupId,
             payerPersonId: s.singlePayerId,

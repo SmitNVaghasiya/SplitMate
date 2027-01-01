@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../domain/clock.dart';
 import '../../domain/comment_models.dart';
 import '../../domain/models.dart';
+import '../../domain/spendwise_link.dart';
 import '../../providers/comments_providers.dart';
 import '../../providers/group_request_providers.dart';
 import '../../providers/providers.dart';
@@ -136,6 +137,7 @@ class _ExpenseDetailScreenState extends ConsumerState<ExpenseDetailScreen> {
                       const SizedBox(height: 4),
                       for (final part in expense.participants)
                         _participantCard(context, textTheme, part, showPaid: expense.payerCount > 1),
+                      SpendwiseRow(link: expenseLink(expense)),
                       const SizedBox(height: 24),
                       _CommentsSection(expenseId: expense.id),
                       const SizedBox(height: 24),
