@@ -103,8 +103,6 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[apk]')
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    permissions:
-      contents: write # only for the branch test-apk
     steps:
       - uses: actions/checkout@v7
         with:
@@ -178,13 +176,3 @@ jobs:
       - name: Remove the signing key
         if: always()
         run: rm -f android/upload-keystore.jks android/key.properties supabase.env.json
-
-      # Only for this branch: the APK as a single commit, replaced every time.
-      - name: Put it on the branch test-apk
-        if: github.ref == 'refs/heads/claude/spendwise-link'
-        run: |
-          git config --global user.name github-actions
-          git config --global user.email github-actions@users.noreply.github.com
-          cd "$RUNNER_TEMP" && mkdir out && cp splitmate-*.apk out/ && cd out
-          git init -q -b test-apk && git add . && git commit -qm "SplitMate test build from ${GITHUB_SHA:0:7}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" test-apk
